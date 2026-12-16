@@ -13,3 +13,4 @@ packages/trace-schema/src/types.ts
 examples/fixtures/expected.json
 docs/figures/
 packages/trace-schema/src/validators.js
+examples/fixtures/colour-golden.json
