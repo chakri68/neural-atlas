@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from neural_atlas.natlas.testing import save_tiny_model
-from neural_atlas.server.models import ModelRegistry, PrepareError, UnknownModel
+from neural_atlas.server.models import ModelNotUsable, ModelRegistry, PrepareError, UnknownModel
 
 TINY: Path | None = None
 
@@ -200,6 +200,12 @@ def test_prepare_unsupported_aborts_before_weights(hub_mocks):
     assert ei.value.code == "unsupported_model" and calls["snapshot"] == []
 
 
+NOT_FOUND_MSG = (
+    "No model called org/name on Hugging Face, or it is private. "
+    "If it is private, run: hf auth login"
+)
+
+
 @pytest.mark.parametrize(
     "exc_name,code,msg",
     [
@@ -208,7 +214,11 @@ def test_prepare_unsupported_aborts_before_weights(hub_mocks):
             "needs_login",
             "This model needs a Hugging Face login. Run: hf auth login",
         ),
-        ("RepositoryNotFoundError", "not_found", "No model called org/name on Hugging Face."),
+        (
+            "RepositoryNotFoundError",
+            "not_found",
+            NOT_FOUND_MSG,
+        ),
     ],
 )
 def test_prepare_errors(hub_mocks, monkeypatch, exc_name, code, msg):
@@ -261,3 +271,150 @@ def test_prepare_bad_repo_id(hub_mocks, bad):
     with pytest.raises(PrepareError) as ei:
         ModelRegistry([], hf_cache=cache).prepare(bad, lambda m: None)
     assert ei.value.code == "bad_repo_id" and calls["snapshot"] == []
+
+
+# ---- fix round 1 ----
+
+
+def _write_cfg(folder: Path, text: str):
+    (folder / "config.json").write_text(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[1, 2]",
+        '"str"',
+        '{"model_type": ["llama"]}',
+        '{"model_type": {"a": 1}}',
+        '{"model_type": "llama", "text_config": 5, "auto_map": 1}',
+        "[" * 100_000,
+        '{"model_type": "llama", "pad": "' + "x" * (1024 * 1024 + 10) + '"}',
+    ],
+)
+def test_hostile_configs_do_not_break_listing(tmp_path, tiny_dir, text):
+    root = tmp_path / "r"
+    root.mkdir()
+    bad = _copy(tiny_dir, root / "bad")
+    _copy(tiny_dir, root / "good")
+    _write_cfg(bad, text)
+    reg = ModelRegistry([root], hf_cache=None)
+    got = by_label(reg.list())
+    assert got["good"].usable
+    assert not got["bad"].usable
+    assert got["bad"].reason
+    with pytest.raises(ModelNotUsable):
+        reg.resolve(got["bad"].id)
+    assert reg.resolve(got["good"].id)
+
+
+def test_invalid_config_reason(tmp_path, tiny_dir):
+    bad = _copy(tiny_dir, tmp_path / "bad")
+    _write_cfg(bad, '{"model_type": ["x"]}')
+    (e,) = ModelRegistry([bad], hf_cache=None).list()
+    assert e.reason == "config.json is not a valid model config"
+
+
+@pytest.mark.parametrize("value", [True, "3", 2.5, None])
+def test_num_layers_rejects_non_int(tmp_path, tiny_dir, value):
+    d = _copy(tiny_dir, tmp_path / "m")
+    _edit_config(d, num_hidden_layers=value)
+    (e,) = ModelRegistry([d], hf_cache=None).list()
+    assert e.num_layers is None
+
+
+def test_local_weight_symlink_outside(tmp_path, tiny_dir):
+    root = tmp_path / "r"
+    root.mkdir()
+    d = _copy(tiny_dir, root / "m")
+    w = next(d.glob("*.safetensors"))
+    outside = tmp_path / "elsewhere.safetensors"
+    shutil.move(w, outside)
+    w.symlink_to(outside)
+    (e,) = ModelRegistry([root], hf_cache=None).list()
+    assert not e.usable and e.reason == "files link outside the model folder"
+    assert e.size_bytes == 0
+
+
+def test_local_tokenizer_symlink_outside(tmp_path, tiny_dir):
+    root = tmp_path / "r"
+    root.mkdir()
+    d = _copy(tiny_dir, root / "m")
+    t = d / "tokenizer.json"
+    outside = tmp_path / "tok.json"
+    shutil.move(t, outside)
+    t.symlink_to(outside)
+    (e,) = ModelRegistry([root], hf_cache=None).list()
+    assert not e.usable and e.reason == "files link outside the model folder"
+
+
+def test_hub_file_symlinked_outside_repo(tmp_path, tiny_dir):
+    cache = tmp_path / "hub"
+    snap = _fake_hub(cache, tiny_dir)
+    outside = tmp_path / "secret.safetensors"
+    outside.write_bytes(b"x" * 10)
+    w = next(snap.glob("*.safetensors"))
+    w.unlink()
+    w.symlink_to(outside)
+    (e,) = ModelRegistry([], hf_cache=cache).list()
+    assert not e.usable and e.reason == "files link outside the model folder"
+
+
+def test_tokenizer_config_auto_map(tmp_path, tiny_dir):
+    d = _copy(tiny_dir, tmp_path / "m")
+    tc = json.loads((d / "tokenizer_config.json").read_text())
+    tc["auto_map"] = {"AutoTokenizer": ["x.Y", None]}
+    (d / "tokenizer_config.json").write_text(json.dumps(tc))
+    (e,) = ModelRegistry([d], hf_cache=None).list()
+    assert not e.usable and e.reason == "needs custom code"
+
+
+def test_prepare_not_found_message_mentions_private(hub_mocks, monkeypatch):
+    import huggingface_hub
+    from huggingface_hub import errors
+
+    cache, _, _ = hub_mocks
+    monkeypatch.setattr(
+        huggingface_hub,
+        "hf_hub_download",
+        lambda *a, **k: (_ for _ in ()).throw(_hub_error(errors.RepositoryNotFoundError)),
+    )
+    with pytest.raises(PrepareError) as ei:
+        ModelRegistry([], hf_cache=cache).prepare("org/name", lambda m: None)
+    assert ei.value.code == "not_found"
+    assert ei.value.message == (
+        "No model called org/name on Hugging Face, or it is private. "
+        "If it is private, run: hf auth login"
+    )
+
+
+def test_prepare_rejects_bad_commit(hub_mocks, monkeypatch, tmp_path):
+    import huggingface_hub
+
+    cache, calls, _ = hub_mocks
+    evil = tmp_path / "snapshots" / "..evil"
+    evil.mkdir(parents=True)
+    (evil / "config.json").write_text('{"model_type": "llama"}')
+    monkeypatch.setattr(
+        huggingface_hub, "hf_hub_download", lambda *a, **k: str(evil / "config.json")
+    )
+    with pytest.raises(PrepareError) as ei:
+        ModelRegistry([], hf_cache=cache).prepare("org/name", lambda m: None)
+    assert ei.value.code == "download_failed" and calls["snapshot"] == []
+
+
+def test_prepare_oversized_config_unsupported(hub_mocks, monkeypatch):
+    import huggingface_hub
+
+    cache, calls, _ = hub_mocks
+    real = huggingface_hub.hf_hub_download
+
+    def big(*a, **k):
+        p = Path(real(*a, **k))
+        p.write_text("[" * 100_000)
+        return str(p)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", big)
+    with pytest.raises(PrepareError) as ei:
+        ModelRegistry([], hf_cache=cache).prepare("org/name", lambda m: None)
+    assert ei.value.code == "unsupported_model" and calls["snapshot"] == []
