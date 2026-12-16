@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { TraceSummary } from "../trace/provider";
+import { HelpLink } from "./HelpLink";
 import { SPEEDS } from "./store";
 import { tokenText } from "./tokenText";
 
@@ -28,6 +29,11 @@ export function TokenTimeline(p: TokenTimelineProps) {
   return (
     <div className="timeline">
       <div className="controls">
+        <HelpLink
+          page="how-it-works"
+          anchor="reading-your-prompt-and-generating"
+          label="Help: the timeline"
+        />
         <button
           type="button"
           className="icon-btn"

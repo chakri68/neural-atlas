@@ -1,6 +1,7 @@
 import { legendText, type Transform } from "../atlas/colour";
 import type { TraceSummary } from "../trace/provider";
 import { layerPct } from "./format";
+import { HelpLink } from "./HelpLink";
 
 export interface LegendChipProps {
   summary: TraceSummary;
@@ -27,6 +28,11 @@ export function LegendChip(p: LegendChipProps) {
       <span className="chip" data-testid="legend-text">
         {text}
       </span>
+      <HelpLink
+        page="reading-the-atlas"
+        anchor="colour-scales"
+        label="Help: colour scale"
+      />
       <span className="nr">
         <span className="hatch swatch" aria-hidden="true" />
         <span>Not recorded</span>

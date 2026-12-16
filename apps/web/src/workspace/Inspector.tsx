@@ -142,7 +142,14 @@ export function Inspector(p: InspectorProps) {
   return (
     <div className="inspector">
       <section>
-        <h2>Selected neuron</h2>
+        <h2>
+          Selected neuron{" "}
+          <HelpLink
+            page="reading-the-atlas"
+            anchor="the-inspector"
+            label="Help: the inspector"
+          />
+        </h2>
         {unit ? (
           <>
             <div className="big">{`${blockName(unit.layer)} · MLP neuron ${unit.unit}`}</div>
@@ -233,7 +240,14 @@ export function Inspector(p: InspectorProps) {
         </>
       ) : null}
       <section className="ruled small">
-        <h2>Measurement</h2>
+        <h2>
+          Measurement{" "}
+          <HelpLink
+            page="reading-the-atlas"
+            anchor="colour-scales"
+            label="Help: measurement and colour scale"
+          />
+        </h2>
         <div className="kv">
           <span className="muted">Metric</span>
           <span>
@@ -259,7 +273,12 @@ export function Inspector(p: InspectorProps) {
       </section>
       <p className="note">
         Bright means a large value, not an important one.{" "}
-        <HelpLink page="reading-the-colours">Why?</HelpLink>
+        <HelpLink
+          page="reading-the-atlas"
+          anchor="bright-does-not-mean-important"
+        >
+          Why?
+        </HelpLink>
       </p>
     </div>
   );

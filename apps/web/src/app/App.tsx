@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { Docs } from "../docs/Docs";
 import { Landing } from "../landing/Landing";
 import { DropOverlay, pickFile } from "../landing/OpenFile";
 import { Workspace } from "../workspace/Workspace";
@@ -20,13 +21,14 @@ const AtlasDev = import.meta.env.DEV
 export type Route =
   | { name: "landing" }
   | { name: "view" }
-  | { name: "docs"; page: string | null };
+  | { name: "docs"; page: string | null; anchor: string | null };
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
   const [head, ...rest] = path.split("/");
   if (head === "view") return { name: "view" };
-  if (head === "docs") return { name: "docs", page: rest[0] || null };
+  if (head === "docs")
+    return { name: "docs", page: rest[0] || null, anchor: rest[1] || null };
   return { name: "landing" };
 }
 
@@ -70,15 +72,6 @@ function View() {
     default:
       return null;
   }
-}
-
-function Docs({ page }: { page: string | null }) {
-  return (
-    <main className="page">
-      <h2>Docs</h2>
-      {page ? <p>{page}</p> : null}
-    </main>
-  );
 }
 
 export function App() {
@@ -126,7 +119,7 @@ function Page({ route }: { route: Route }) {
     case "view":
       return <View />;
     case "docs":
-      return <Docs page={route.page} />;
+      return <Docs page={route.page} anchor={route.anchor} />;
     default:
       return <Landing />;
   }

@@ -23,10 +23,20 @@ describe("App routing", () => {
     ).toBeTruthy();
   });
 
-  it("#/docs renders the Docs heading", () => {
+  it("#/docs renders the first docs page", () => {
     window.location.hash = "#/docs";
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Docs" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "How it works" }),
+    ).toBeTruthy();
+  });
+
+  it("#/docs/<page>/<anchor> opens that page", () => {
+    window.location.hash = "#/docs/reading-the-atlas/colour-scales";
+    render(<App />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Reading the atlas" }),
+    ).toBeTruthy();
   });
 
   it("#/view with no recording goes back to the landing page", async () => {
