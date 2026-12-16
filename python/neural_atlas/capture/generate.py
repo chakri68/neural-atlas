@@ -14,6 +14,7 @@ import torch
 from torch import nn
 
 from ..adapters.base import CapturePoint
+from ..natlas.chunks import ChunkInfo, ChunkSink
 from .recorder import ActivationRecorder
 
 
@@ -47,6 +48,7 @@ class CaptureResult:
     positions: list[int]  # recorded positions, same for every layer
     stop_reason: str  # "eos" | "max_new_tokens"
     layer_stats: dict[int, dict[str, Any]] = field(default_factory=dict)
+    chunks: list[ChunkInfo] | None = None  # set when a sink was used
 
 
 def _pieces(tokenizer: Any, ids: list[int]) -> list[str]:
@@ -77,6 +79,7 @@ def run_capture(
     storage_dtype: torch.dtype = torch.float16,
     prompt_roles: list[str] | None = None,
     special_ids: set[int] | None = None,
+    sink: ChunkSink | None = None,
 ) -> CaptureResult:
     if not input_ids:
         raise ValueError("prompt is empty")
@@ -93,7 +96,7 @@ def run_capture(
     generated: list[int] = []
     stop_reason = "max_new_tokens"
 
-    with torch.inference_mode(), ActivationRecorder(points, storage_dtype) as rec:
+    with torch.inference_mode(), ActivationRecorder(points, storage_dtype, sink) as rec:
         cache = None
         query = list(input_ids)
         start = 0
@@ -149,12 +152,15 @@ def run_capture(
     recorded_positions: list[int] = []
     stats: dict[int, dict[str, Any]] = {}
     for p in points:
-        pos, vals = rec.layer_values(p.layer)
+        buf = rec.buffers[p.layer]
+        if sink is None:
+            pos, vals = rec.layer_values(p.layer)
+            activations[p.layer] = vals
+        else:
+            pos = buf.positions
         if pos != list(range(len(all_ids) - 1)):
             raise RuntimeError(f"layer {p.layer}: recorded positions are not contiguous")
-        activations[p.layer] = vals
-        recorded_positions = pos
-        buf = rec.buffers[p.layer]
+        recorded_positions = list(pos)
         stats[p.layer] = {
             "max_abs": buf.max_abs,
             "nonfinite": buf.nonfinite,
@@ -169,4 +175,5 @@ def run_capture(
         positions=recorded_positions,
         stop_reason=stop_reason,
         layer_stats=stats,
+        chunks=sink.close() if sink is not None else None,
     )

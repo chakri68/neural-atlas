@@ -8,6 +8,7 @@ from typing import Self
 import torch
 
 from ..adapters.base import CapturePoint
+from ..natlas.chunks import ChunkSink
 
 FP16_MAX = 65504.0
 
@@ -28,7 +29,13 @@ class ActivationRecorder:
     positions processed by that forward.
     """
 
-    def __init__(self, points: list[CapturePoint], storage_dtype: torch.dtype = torch.float16):
+    def __init__(
+        self,
+        points: list[CapturePoint],
+        storage_dtype: torch.dtype = torch.float16,
+        sink: ChunkSink | None = None,
+    ):
+        self.sink = sink
         self.points = points
         self.storage_dtype = storage_dtype
         self.buffers: dict[int, LayerBuffer] = {p.layer: LayerBuffer() for p in points}
@@ -59,7 +66,11 @@ class ActivationRecorder:
             if finite.any():
                 buf.max_abs = max(buf.max_abs, float(vals[finite].abs().max()))
             buf.positions.extend(self._positions)
-            buf.chunks.append(vals.to(self.storage_dtype).clone())
+            stored = vals.to(self.storage_dtype)
+            if self.sink is not None:
+                self.sink.append(point.layer, self._positions, stored)
+            else:
+                buf.chunks.append(stored.clone())
             # Observation only: returning nothing leaves the module's inputs unchanged.
 
         return hook
@@ -87,6 +98,8 @@ class ActivationRecorder:
 
     def layer_values(self, layer: int) -> tuple[list[int], torch.Tensor]:
         """Positions and a [n_positions, width] tensor for one layer, in recorded order."""
+        if self.sink is not None:
+            raise RuntimeError("layer_values is unavailable when streaming to a sink")
         buf = self.buffers[layer]
         width = next(p.width for p in self.points if p.layer == layer)
         if not buf.chunks:
