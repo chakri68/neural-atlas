@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neural Atlas — Landing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#000}
+a{color:#ece7da}a:hover{color:#ffb000}
+.btn:hover{border-color:#cc8a00 !important}
+.btnp:hover{background:#cc8a00 !important;border-color:#cc8a00 !important}
+.card:hover{border-color:#cc8a00 !important}
+:focus-visible{outline:1px solid #ffb000;outline-offset:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #000; color: #ece7da; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 16px 32px; border-bottom: 1px solid #2b2925; background: #0b0b0a">
+    <a href="Main.dc.html" style="font-family: 'Press Start 2P', monospace; font-size: 13px; letter-spacing: -0.5px; color: #ffb000; text-decoration: none; text-shadow: 0 0 14px rgba(255,176,0,0.5)">NEURAL ATLAS</a>
+    <nav style="display: flex; gap: 20px; flex-wrap: wrap">
+      <a href="#examples" style="text-decoration: none">Examples</a>
+      <a href="Docs.dc.html" style="text-decoration: none">Docs</a>
+      <a href="Lab.dc.html" style="text-decoration: none">Local lab</a>
+    </nav>
+    <span style="margin-left: auto; color: #8b8574; font-size: 12px">Runs in your browser · nothing is uploaded</span>
+  </header>
+
+  <main style="max-width: 1200px; margin: 0 auto; padding: 88px 32px 64px; display: flex; flex-direction: column; gap: 72px">
+    <section style="display: flex; flex-direction: column; gap: 22px; max-width: 860px">
+      <div style="color: #8b8574; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em"><span style="color: #ffb000">&gt;</span> Recorded language-model activity</div>
+      <h1 style="margin: 0; font-family: 'Press Start 2P', monospace; font-size: 30px; line-height: 1.55; letter-spacing: -0.5px; color: #ffb000; text-shadow: 0 0 14px rgba(255,176,0,0.5)">An atlas of what a language model computes.</h1>
+      <p style="margin: 0; font-size: 16px; line-height: 1.7; color: #ece7da">Open a recorded inference run and explore it like a map: zoom from the whole network down to a single neuron, then replay how its activity changed as the model read a prompt and wrote its answer.</p>
+      <div style="display: flex; align-items: center; gap: 10px; color: #8b8574; font-size: 12px">
+        <span style="width: 8px; height: 8px; border-radius: 999px; background: #ffb000; box-shadow: 0 0 8px rgba(255,176,0,0.6)"></span>
+        Shows recorded activations — not explanations, reasons or causes.
+      </div>
+    </section>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px">
+      <div class="card" style="background: #0b0b0a; border: 1px solid #2b2925; border-radius: 9px; padding: 28px; display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #ece7da"><span style="color: #ffb000">&gt;</span> Explore a recording</h2>
+        <p style="margin: 0; line-height: 1.7; color: #8b8574">Open a <code style="color: #ece7da">.natlas</code> file or pick an example. No install, no account, no server — the file never leaves your browser.</p>
+        <div style="border: 1px dashed #2b2925; border-radius: 8px; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 14px; background: #000">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8b8574" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
+          <span style="color: #8b8574">Drop a .natlas file here</span>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center">
+            <button class="btnp" style="background: #ffb000; border: 1px solid #ffb000; color: #000; font-weight: 600; border-radius: 8px; padding: 9px 16px; font-family: inherit; font-size: 13px; cursor: pointer; min-height: 44px">Open file…</button>
+            <a href="#examples" class="btn" style="display: inline-flex; align-items: center; background: #000; border: 1px solid #2b2925; color: #ece7da; border-radius: 8px; padding: 9px 16px; text-decoration: none; min-height: 44px; box-sizing: border-box">Browse examples</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="background: #0b0b0a; border: 1px solid #2b2925; border-radius: 9px; padding: 28px; display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #ece7da"><span style="color: #ffb000">&gt;</span> Run your own model</h2>
+        <p style="margin: 0; line-height: 1.7; color: #8b8574">Capture a new recording on your own machine with a small open model. Needs Python and PyTorch; inference never leaves your computer.</p>
+        <pre style="margin: 0; background: #000; border: 1px solid #2b2925; border-radius: 8px; padding: 16px 18px; font-family: inherit; font-size: 13px; line-height: 1.8; color: #ece7da; overflow-x: auto"><span style="color: #6f8f73"># planned CLI</span>
+<span style="color: #ffb000">$</span> pip install neural-atlas
+<span style="color: #ffb000">$</span> neural-atlas serve</pre>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: auto">
+          <a href="Lab.dc.html" class="btn" style="display: inline-flex; align-items: center; background: #000; border: 1px solid #2b2925; color: #ece7da; border-radius: 8px; padding: 9px 16px; text-decoration: none; min-height: 44px; box-sizing: border-box">Open local lab</a>
+          <a href="Docs.dc.html" style="display: inline-flex; align-items: center; color: #8b8574; padding: 9px 4px; min-height: 44px; box-sizing: border-box">Setup guide →</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="examples" style="display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 16px">
+        <h2 style="margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #ece7da"><span style="color: #ffb000">&gt;</span> Example recordings</h2>
+        <span style="color: #8b8574; font-size: 12px">Synthetic placeholders until real recordings are captured.</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px">
+        <sc-for list="{{examples}}" as="ex" hint-placeholder-count="3">
+          <a href="Workspace.dc.html" class="card" style="display: flex; flex-direction: column; gap: 14px; background: #0b0b0a; border: 1px solid #2b2925; border-radius: 9px; padding: 16px; text-decoration: none; color: #ece7da">
+            <div style="display: grid; grid-template-columns: repeat(40, minmax(0, 1fr)); gap: 1px; background: #000; border-radius: 6px; padding: 8px; overflow: hidden" aria-hidden="true">
+              <sc-for list="{{ex.cells}}" as="c" hint-placeholder-count="40">
+                <div style="height: 6px; background: {{c.bg}}"></div>
+              </sc-for>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center">
+              <span style="border-radius: 999px; border: 1px solid #ff6a2b; color: #ffae85; padding: 2px 8px; font-size: 11px">SYNTHETIC</span>
+              <span style="color: #8b8574; font-size: 11px">{{ex.model}}</span>
+            </div>
+            <div style="font-size: 14px; line-height: 1.5">“{{ex.prompt}}”</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+              <span style="border-radius: 999px; border: 1px solid #2b2925; color: #8b8574; padding: 3px 9px; font-size: 11px">MLP neurons</span>
+              <span style="border-radius: 999px; border: 1px solid #2b2925; color: #8b8574; padding: 3px 9px; font-size: 11px">Top-10 logits</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; color: #8b8574; font-size: 12px; font-variant-numeric: tabular-nums; border-top: 1px solid #2b2925; padding-top: 12px">
+              <span>{{ex.tokens}} tokens</span><span>{{ex.size}}</span><span style="color: #ffb000">Open →</span>
+            </div>
+          </a>
+        </sc-for>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 20px">
+      <h2 style="margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #ece7da"><span style="color: #ffb000">&gt;</span> How it works</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px">
+        <div style="border-top: 1px solid #2b2925; padding-top: 16px; display: flex; flex-direction: column; gap: 8px">
+          <span style="color: #ffb000; font-variant-numeric: tabular-nums">01 · Record</span>
+          <p style="margin: 0; line-height: 1.7; color: #8b8574">A model runs once on someone's machine. Its MLP activations for every token are saved into a single <code style="color: #ece7da">.natlas</code> file.</p>
+        </div>
+        <div style="border-top: 1px solid #2b2925; padding-top: 16px; display: flex; flex-direction: column; gap: 8px">
+          <span style="color: #ffb000; font-variant-numeric: tabular-nums">02 · Open</span>
+          <p style="margin: 0; line-height: 1.7; color: #8b8574">Your browser reads the file directly. Nothing is re-run, recomputed or uploaded — it is a frozen recording.</p>
+        </div>
+        <div style="border-top: 1px solid #2b2925; padding-top: 16px; display: flex; flex-direction: column; gap: 8px">
+          <span style="color: #ffb000; font-variant-numeric: tabular-nums">03 · Explore</span>
+          <p style="margin: 0; line-height: 1.7; color: #8b8574">Zoom from all layers to one neuron, step through the answer token by token, and read the exact recorded values.</p>
+        </div>
+      </div>
+      <a href="Docs.dc.html" style="color: #ffb000; align-self: flex-start">Read how it works →</a>
+    </section>
+  </main>
+
+  <footer style="border-top: 1px solid #2b2925; padding: 24px 32px; color: #8b8574; font-size: 11px; display: flex; flex-wrap: wrap; gap: 16px">
+    <span>Neural Atlas (working name)</span><span>Local-first · no account · no telemetry</span>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  hash(n) {
+    n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n = n ^ (n >>> 4);
+    n = Math.imul(n, 0x27d4eb2d); n = n ^ (n >>> 15);
+    return (n >>> 0) / 4294967295;
+  }
+  ramp(t) {
+    const s = [[0,0,0],[38,20,4],[96,52,0],[166,100,0],[255,176,0],[255,231,170]];
+    t = Math.max(0, Math.min(1, t));
+    const x = t * (s.length - 1), i = Math.min(s.length - 2, Math.floor(x)), f = x - i;
+    const a = s[i], b = s[i + 1];
+    return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',') + ')';
+  }
+  cells(seed) {
+    const out = [];
+    for (let r = 0; r < 12; r++) for (let c = 0; c < 40; c++) {
+      const band = 0.55 + 0.45 * Math.sin((r + seed) * 0.9);
+      const v = Math.pow(this.hash(seed * 7919 + r * 40 + c), 5) * band * 1.6;
+      out.push({ bg: this.ramp(v) });
+    }
+    return out;
+  }
+  renderVals() {
+    return {
+      examples: [
+        { prompt: 'What is the capital of India?', model: 'Llama-family · 1B · 16 layers', tokens: 24, size: '≈ 8 MiB', cells: this.cells(1) },
+        { prompt: 'Translate “good morning” into French.', model: 'Llama-family · 1B · 16 layers', tokens: 31, size: '≈ 10 MiB', cells: this.cells(2) },
+        { prompt: 'Write a haiku about autumn rain.', model: 'Llama-family · 1B · 16 layers', tokens: 52, size: '≈ 17 MiB', cells: this.cells(3) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neural Atlas — Local model lab</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#000}
+a{color:#ece7da}a:hover{color:#ffb000}
+.btn:hover{border-color:#cc8a00 !important}
+.opt:hover{border-color:#cc8a00 !important}
+.btnp:hover{background:#cc8a00 !important;border-color:#cc8a00 !important}
+:focus-visible{outline:1px solid #ffb000;outline-offset:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0b0b0a; color: #ece7da; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 14px 28px; border-bottom: 1px solid #2b2925">
+    <a href="Main.dc.html" style="font-family: 'Press Start 2P', monospace; font-size: 12px; letter-spacing: -0.5px; color: #ffb000; text-decoration: none; text-shadow: 0 0 12px rgba(255,176,0,0.5)">NEURAL ATLAS</a>
+    <span style="color: #8b8574">/ local lab</span>
+    <span style="margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8b8574"><span style="width: 8px; height: 8px; border-radius: 999px; background: #ffb000; box-shadow: 0 0 8px rgba(255,176,0,0.6)"></span>Local runtime connected · 127.0.0.1:8765 · CPU</span>
+    <a href="Docs.dc.html" style="font-size: 12px">Docs</a>
+  </header>
+
+  <main style="max-width: 1200px; margin: 0 auto; padding: 40px 28px 64px; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <h1 style="margin: 0; font-family: 'Press Start 2P', monospace; font-size: 18px; line-height: 1.6; letter-spacing: -0.5px; color: #ffb000; text-shadow: 0 0 14px rgba(255,176,0,0.45)">Run your own model</h1>
+      <p style="margin: 0; color: #8b8574; line-height: 1.7; max-width: 720px">Runs entirely on this computer. When it finishes you get a <code style="color: #ece7da">.natlas</code> recording that opens in the same atlas — and in the hosted viewer, without Python.</p>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <form style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <label for="model" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574"><span style="color: #ffb000">&gt;</span> Model</label>
+          <select id="model" style="background: #000; color: #ece7da; border: 1px solid #2b2925; border-radius: 4px; padding: 10px; font-family: inherit; font-size: 13px">
+            <option>[your checkpoint] · Llama-family · 16 layers · cached</option>
+            <option>Add a local model folder…</option>
+          </select>
+          <span style="color: #8b8574; font-size: 12px">Only tested architectures are listed. Downloads happen only when you ask.</span>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <label for="prompt" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574"><span style="color: #ffb000">&gt;</span> Prompt</label>
+          <textarea id="prompt" rows="4" style="background: #000; color: #ece7da; border: 1px solid #2b2925; border-radius: 4px; padding: 10px; font-family: inherit; font-size: 13px; line-height: 1.6; resize: vertical">What is the capital of India?</textarea>
+          <span style="color: #8b8574; font-size: 12px; font-variant-numeric: tabular-nums">18 tokens including the chat template · limit 256</span>
+        </div>
+
+        <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+          <legend style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574; margin-bottom: 8px"><span style="color: #ffb000">&gt;</span> What to record</legend>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px">
+            <sc-for list="{{profiles}}" as="p" hint-placeholder-count="3">
+              <button type="button" class="opt" onClick="{{p.pick}}" style="text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 9px; background: #000; border: 1px solid {{p.border}}; color: #ece7da; font-family: inherit; font-size: 13px; cursor: pointer">
+                <span style="color: {{p.titleColor}}; font-weight: 700">{{p.name}}</span>
+                <span style="color: #8b8574; font-size: 12px; line-height: 1.6">{{p.desc}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </fieldset>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 28px">
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574"><span style="color: #ffb000">&gt;</span> New tokens (max)</span>
+            <div style="display: flex; gap: 6px">
+              <sc-for list="{{lens}}" as="n" hint-placeholder-count="3">
+                <button type="button" onClick="{{n.pick}}" style="border-radius: 999px; padding: 6px 14px; font-family: inherit; font-size: 12px; cursor: pointer; background: #000; border: 1px solid {{n.border}}; color: {{n.color}}; font-weight: {{n.weight}}">{{n.n}}</button>
+              </sc-for>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574"><span style="color: #ffb000">&gt;</span> Decoding</span>
+            <span style="padding: 6px 0">Greedy (deterministic)</span>
+          </div>
+        </div>
+
+        <details style="border: 1px dashed #2b2925; border-radius: 6px; padding: 10px 14px; color: #8b8574">
+          <summary style="cursor: pointer">Advanced: layer range, positions, disk budget, attention</summary>
+        </details>
+
+        <div style="display: flex; gap: 10px; flex-wrap: wrap">
+          <button type="button" class="btnp" style="background: #ffb000; border: 1px solid #ffb000; color: #000; font-weight: 600; border-radius: 8px; padding: 11px 20px; font-family: inherit; font-size: 13px; cursor: pointer; min-height: 44px">Start capture</button>
+          <button type="button" class="btn" style="background: #000; border: 1px solid #2b2925; color: #ece7da; border-radius: 8px; padding: 11px 20px; font-family: inherit; font-size: 13px; cursor: pointer; min-height: 44px">Estimate only</button>
+        </div>
+      </form>
+
+      <aside style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 16px; font-variant-numeric: tabular-nums">
+        <section style="background: #000; border: 1px solid #2b2925; border-radius: 9px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574; font-weight: 500"><span style="color: #ffb000">&gt;</span> Estimated recording size</h2>
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+            <div style="display: flex; justify-content: space-between; gap: 12px"><span style="color: #8b8574">{{r.label}}</span><span>{{r.value}}</span></div>
+          </sc-for>
+          <div style="display: flex; justify-content: space-between; border-top: 1px solid #2b2925; padding-top: 10px; font-weight: 700"><span>Total, up to</span><span style="color: #ffb000">{{total}}</span></div>
+          <span style="color: #8b8574; font-size: 12px; line-height: 1.6">For {{positions}} token positions. Generation may stop early at the end-of-text token.</span>
+        </section>
+
+        <section style="background: #000; border: 1px solid #2b2925; border-radius: 9px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+          <h2 style="margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574; font-weight: 500"><span style="color: #ffb000">&gt;</span> Progress</h2>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px">
+            <span style="border-radius: 999px; border: 1px solid #ffb000; color: #ffb000; padding: 3px 9px; font-size: 11px; font-weight: 700">ready</span>
+            <span style="border-radius: 999px; border: 1px solid #2b2925; color: #8b8574; padding: 3px 9px; font-size: 11px">loading model</span>
+            <span style="border-radius: 999px; border: 1px solid #2b2925; color: #8b8574; padding: 3px 9px; font-size: 11px">reading prompt</span>
+            <span style="border-radius: 999px; border: 1px solid #2b2925; color: #8b8574; padding: 3px 9px; font-size: 11px">generating</span>
+            <span style="border-radius: 999px; border: 1px solid #2b2925; color: #8b8574; padding: 3px 9px; font-size: 11px">saving</span>
+          </div>
+          <div style="min-height: 64px; border: 1px dashed #2b2925; border-radius: 6px; padding: 10px; color: #8b8574; line-height: 1.6">The answer will stream here as it is generated. The atlas opens when the recording is saved.</div>
+        </section>
+
+        <p style="margin: 0; padding: 12px 14px; border-radius: 8px; background: rgba(255,106,43,0.09); border: 1px solid rgba(255,106,43,0.45); color: #ffae85; font-size: 12px; line-height: 1.6">Recordings contain your prompt, the answer and internal activations. Think before you share the file.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { profile: 'Standard', maxNew: 64 }; }
+  mib(b) { return (b / 1048576).toFixed(1) + ' MiB'; }
+  renderVals() {
+    const { profile, maxNew } = this.state;
+    const defs = [
+      { name: 'Compact', desc: 'MLP neurons on 8 of 16 layers, float16. Smallest files.' },
+      { name: 'Standard', desc: 'All MLP neurons, every token, float16, top-10 predictions. Recommended.' },
+      { name: 'Detailed', desc: 'Adds the residual stream, float32 storage. Larger and slower.' }
+    ];
+    const profiles = defs.map((d) => ({
+      ...d, pick: () => this.setState({ profile: d.name }),
+      border: d.name === profile ? '#ffb000' : '#2b2925', titleColor: d.name === profile ? '#ffb000' : '#ece7da'
+    }));
+    const lens = [32, 64, 128].map((n) => ({
+      n, pick: () => this.setState({ maxNew: n }),
+      border: n === maxNew ? '#ffb000' : '#2b2925', color: n === maxNew ? '#ffb000' : '#8b8574', weight: n === maxNew ? 700 : 400
+    }));
+    const N = 18 + maxNew;
+    const layers = profile === 'Compact' ? 8 : 16, bytes = profile === 'Detailed' ? 4 : 2;
+    const mlp = layers * 8192 * N * bytes;
+    const resid = profile === 'Detailed' ? 16 * 2048 * N * 4 : 0;
+    const tiles = (mlp + resid) / 3;
+    const rows = [
+      { label: 'MLP neurons (' + layers + ' layers)', value: this.mib(mlp) },
+      { label: 'Residual stream', value: resid ? this.mib(resid) : 'not recorded' },
+      { label: 'Zoom-out tiles', value: this.mib(tiles) }
+    ];
+    return { profiles, lens, rows, total: this.mib(mlp + resid + tiles), positions: N };
+  }
+}
+</script>
+</body>
+</html>

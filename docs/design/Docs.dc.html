@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neural Atlas — Docs</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#000}
+a{color:#ece7da}a:hover{color:#ffb000}
+.nav:hover{background:#000 !important;color:#ece7da !important}
+.hatch{background:repeating-linear-gradient(45deg,#2b2925 0 2px,#0b0b0a 2px 6px)}
+:focus-visible{outline:1px solid #ffb000;outline-offset:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0b0b0a; color: #ece7da; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 14px 28px; border-bottom: 1px solid #2b2925">
+    <a href="Main.dc.html" style="font-family: 'Press Start 2P', monospace; font-size: 12px; letter-spacing: -0.5px; color: #ffb000; text-decoration: none; text-shadow: 0 0 12px rgba(255,176,0,0.5)">NEURAL ATLAS</a>
+    <span style="color: #8b8574">/ docs</span>
+    <label style="margin-left: auto; display: flex; align-items: center; gap: 8px; background: #000; border: 1px solid #2b2925; border-radius: 6px; padding: 6px 10px; min-width: 260px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8b8574" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+      <input type="text" placeholder="Search docs" aria-label="Search docs" style="background: transparent; border: 0; color: #ece7da; font-family: inherit; font-size: 13px; outline: none; flex: 1">
+    </label>
+    <a href="Workspace.dc.html" style="color: #ffb000">Back to atlas →</a>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; max-width: 1360px; margin: 0 auto">
+    <nav style="flex: 1 1 240px; max-width: 280px; padding: 24px 16px; border-right: 1px solid #2b2925; display: flex; flex-direction: column; gap: 18px" aria-label="Docs sections">
+      <sc-for list="{{groups}}" as="g" hint-placeholder-count="6">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <h2 style="margin: 0 0 6px 8px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574"><span style="color: #ffb000">&gt;</span> {{g.title}}</h2>
+          <sc-for list="{{g.items}}" as="it" hint-placeholder-count="4">
+            <a href="#" class="nav" style="padding: 6px 8px; border-radius: 5px; text-decoration: none; border: 1px solid {{it.border}}; color: {{it.color}}; background: {{it.bg}}">{{it.label}}</a>
+          </sc-for>
+        </div>
+      </sc-for>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; padding: 40px 48px 64px; display: flex; flex-direction: column; gap: 22px; max-width: 820px">
+      <div style="color: #8b8574; font-size: 12px">Docs / How it works</div>
+      <h1 style="margin: 0; font-family: 'Press Start 2P', monospace; font-size: 20px; line-height: 1.6; letter-spacing: -0.5px; color: #ffb000; text-shadow: 0 0 14px rgba(255,176,0,0.45)">Prompt vs generation</h1>
+      <p style="margin: 0; font-size: 15px; line-height: 1.75">A language model works in two phases. First it <b>reads your prompt</b> in one pass. Then it <b>generates the answer</b> one token at a time, feeding each new token back in to predict the next. The timeline at the bottom of the atlas follows exactly this order.</p>
+
+      <figure style="margin: 0; background: #000; border: 1px solid #2b2925; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 22px">
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <span style="color: #8b8574; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em">1 · Reading your prompt — one forward pass</span>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+            <div style="display: flex; gap: 4px; padding: 6px; border: 1px solid #ffb000; border-radius: 8px">
+              <span style="padding: 5px 8px; border: 1px solid #2b2925; border-radius: 5px">What</span>
+              <span style="padding: 5px 8px; border: 1px solid #2b2925; border-radius: 5px; white-space: pre">␣is</span>
+              <span style="padding: 5px 8px; border: 1px solid #2b2925; border-radius: 5px; white-space: pre">␣the</span>
+              <span style="padding: 5px 8px; border: 1px solid #2b2925; border-radius: 5px; white-space: pre">␣capital</span>
+            </div>
+            <span style="color: #ffb000">→ predicts</span>
+            <span style="padding: 5px 8px; border: 1px dashed #ffb000; border-radius: 5px; color: #ffb000; white-space: pre">␣of</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <span style="color: #8b8574; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em">2 · Generating — one pass per new token</span>
+          <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+            <span style="padding: 5px 8px; border: 1px solid #2b2925; border-radius: 5px; white-space: pre">␣of</span>
+            <span style="color: #8b8574">→</span>
+            <span style="padding: 5px 8px; border: 1px solid #2b2925; border-radius: 5px; white-space: pre">␣India</span>
+            <span style="color: #8b8574">→</span>
+            <span style="padding: 5px 8px; border: 1px dashed #ffb000; border-radius: 5px; color: #ffb000">?</span>
+            <span class="hatch" style="padding: 5px 10px; border: 1px solid #2b2925; border-radius: 5px; color: #8b8574; font-size: 12px">last token: never fed back in, so not recorded</span>
+          </div>
+        </div>
+        <figcaption style="color: #8b8574; font-size: 12px; line-height: 1.6">Solid boxes are tokens the model processed. Dashed boxes are what it predicted from them. The activations at a token belong to predicting the <i>next</i> one.</figcaption>
+      </figure>
+
+      <h2 style="margin: 12px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em"><span style="color: #ffb000">&gt;</span> What you see in the atlas</h2>
+      <ul style="margin: 0; padding-left: 20px; line-height: 1.85; color: #ece7da">
+        <li>Each <b>step</b> on the timeline is one token position — the prompt tokens first, then each generated token.</li>
+        <li>The inspector shows the token at that step and the token it <b>predicted</b>.</li>
+        <li>The very last generated token shows a <span class="hatch" style="padding: 0 6px; border-radius: 3px">hatched</span> “Not recorded” state. That is honest, not a bug.</li>
+      </ul>
+
+      <aside style="display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border-radius: 9px; background: rgba(255,106,43,0.09); border: 1px solid rgba(255,106,43,0.45)">
+        <b style="color: #ffae85">Bright is not the same as important</b>
+        <p style="margin: 0; line-height: 1.7; color: #ece7da">A large activation means a neuron produced a large number for this token. It does not prove that neuron caused the answer. Proving that needs experiments such as switching the neuron off, which Neural Atlas does not run.</p>
+      </aside>
+
+      <h2 style="margin: 12px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em"><span style="color: #ffb000">&gt;</span> Keyboard shortcuts</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px">
+        <sc-for list="{{keys}}" as="k" hint-placeholder-count="6">
+          <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2b2925; padding: 6px 0">
+            <span style="color: #8b8574">{{k.what}}</span>
+            <kbd style="font-family: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid #2b2925; border-bottom-width: 2px; border-radius: 5px; background: #000">{{k.key}}</kbd>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid #2b2925; padding-top: 20px; margin-top: 12px; flex-wrap: wrap">
+        <a href="#" style="text-decoration: none; display: flex; flex-direction: column; gap: 4px"><span style="color: #8b8574; font-size: 11px">← Previous</span><span>What is a forward pass?</span></a>
+        <a href="#" style="text-decoration: none; display: flex; flex-direction: column; gap: 4px; text-align: right"><span style="color: #8b8574; font-size: 11px">Next →</span><span>Activations and neurons</span></a>
+      </div>
+    </main>
+
+    <aside style="flex: 1 1 200px; max-width: 240px; padding: 40px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 12px">
+      <span style="color: #8b8574; text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px">On this page</span>
+      <a href="#" style="color: #ffb000; text-decoration: none">Two phases</a>
+      <a href="#" style="color: #8b8574; text-decoration: none">What you see in the atlas</a>
+      <a href="#" style="color: #8b8574; text-decoration: none">Bright ≠ important</a>
+      <a href="#" style="color: #8b8574; text-decoration: none">Keyboard shortcuts</a>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const active = 'Prompt vs generation';
+    const g = (title, labels) => ({ title, items: labels.map((label) => ({
+      label, border: label === active ? '#ffb000' : 'transparent',
+      color: label === active ? '#ffb000' : '#8b8574', bg: label === active ? '#000' : 'transparent'
+    })) });
+    return {
+      groups: [
+        g('Getting started', ['What is Neural Atlas?', 'Opening a recording']),
+        g('How it works', ['What is a forward pass?', 'Prompt vs generation', 'Activations and neurons', 'Bright ≠ important']),
+        g('Reading the atlas', ['Zoom levels', 'The timeline', 'Colour scales', 'Missing data', 'The inspector']),
+        g('Recordings', ['Inside a .natlas file', 'Privacy', 'Synthetic examples']),
+        g('Local model lab', ['Install', 'Supported models', 'Capture profiles']),
+        g('Reference', ['Glossary', 'File format', 'Writing an adapter'])
+      ],
+      keys: [
+        { what: 'Play / pause', key: 'Space' }, { what: 'Previous / next token', key: '← →' },
+        { what: 'Zoom in / out', key: '+ −' }, { what: 'Fit to model', key: 'F' },
+        { what: 'Clear selection', key: 'Esc' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

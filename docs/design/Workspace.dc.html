@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neural Atlas — Workspace</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#000}
+a{color:#ece7da}a:hover{color:#ffb000}
+.btn:hover{border-color:#cc8a00 !important}
+.row:hover{background:#000 !important}
+.tok:hover{border-color:#cc8a00 !important}
+.hatch{background:repeating-linear-gradient(45deg,#2b2925 0 2px,#0b0b0a 2px 6px) !important}
+:focus-visible{outline:1px solid #ffb000;outline-offset:1px}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 820px; display: flex; flex-direction: column; background: #0b0b0a; color: #ece7da; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; overflow: hidden">
+
+  <header style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid #2b2925; flex-wrap: wrap">
+    <a href="Main.dc.html" style="font-family: 'Press Start 2P', monospace; font-size: 11px; letter-spacing: -0.5px; color: #ffb000; text-decoration: none; text-shadow: 0 0 12px rgba(255,176,0,0.5)">NEURAL ATLAS</a>
+    <span style="color: #8b8574">/</span>
+    <span>capital-of-india.natlas</span>
+    <span style="border-radius: 999px; border: 1px solid #ff6a2b; color: #ffae85; padding: 2px 8px; font-size: 11px">SYNTHETIC</span>
+    <span style="color: #8b8574; font-size: 12px">Llama-family 1B · MLP neurons · float16</span>
+    <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap">
+      <button class="btn" style="background: #000; color: #ece7da; border: 1px solid #2b2925; border-radius: 8px; padding: 7px 12px; font-family: inherit; font-size: 13px; cursor: pointer">Open</button>
+      <button disabled="disabled" title="Comparison arrives after v1" style="background: #000; color: #8b8574; border: 1px solid #2b2925; border-radius: 8px; padding: 7px 12px; font-family: inherit; font-size: 13px; opacity: 0.6">Compare</button>
+      <button class="btn" style="background: #000; color: #ece7da; border: 1px solid #2b2925; border-radius: 8px; padding: 7px 12px; font-family: inherit; font-size: 13px; cursor: pointer">Export</button>
+      <a href="Docs.dc.html" class="btn" style="background: #000; color: #ece7da; border: 1px solid #2b2925; border-radius: 8px; padding: 7px 12px; text-decoration: none">Docs</a>
+    </div>
+  </header>
+
+  <div style="flex: 1; display: flex; min-height: 0">
+    <aside style="width: 220px; flex-shrink: 0; border-right: 1px solid #2b2925; padding: 14px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px">
+      <h2 style="margin: 0 0 8px 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574; font-weight: 500"><span style="color: #ffb000">&gt;</span> Model</h2>
+      <div style="padding: 5px 8px; color: #8b8574; display: flex; justify-content: space-between"><span>Embedding</span><span style="font-size: 11px">not recorded</span></div>
+      <sc-for list="{{layers}}" as="l" hint-placeholder-count="16">
+        <div class="row" style="display: flex; flex-direction: column; gap: 4px; padding: 5px 8px; border-radius: 6px; border: 1px solid {{l.border}}; background: {{l.bg}}; cursor: pointer">
+          <div style="display: flex; justify-content: space-between; align-items: center"><span>{{l.name}}</span><span style="width: 60px; height: 4px; background: #2b2925; border-radius: 999px; overflow: hidden"><span style="display: block; height: 4px; width: {{l.bar}}; background: #cc8a00"></span></span></div>
+          <sc-if value="{{l.open}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 2px; padding: 4px 0 2px 12px; font-size: 12px">
+              <span style="color: #ffb000">MLP neurons · 8,192</span>
+              <span style="color: #8b8574">Residual stream · not recorded</span>
+            </div>
+          </sc-if>
+        </div>
+      </sc-for>
+    </aside>
+
+    <main style="flex: 1; min-width: 0; padding: 12px; display: flex">
+      <div style="flex: 1; position: relative; background: #000; border-radius: 16px; border: 1px solid #2b2925; overflow: hidden; cursor: crosshair; background-image: linear-gradient(#0d0c0b 1px, transparent 1px), linear-gradient(90deg, #0d0c0b 1px, transparent 1px); background-size: 32px 32px">
+        <div style="position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; z-index: 2">
+          <span style="border-radius: 999px; border: 1px solid #ffb000; color: #ffb000; padding: 3px 10px; font-size: 11px; font-weight: 700; background: #000">MLP neurons</span>
+          <span style="border-radius: 999px; border: 1px solid #2b2925; color: #8b8574; padding: 3px 10px; font-size: 11px; background: #000">Metric: |value| at token</span>
+          <span style="border-radius: 999px; border: 1px solid #2b2925; color: #ece7da; padding: 3px 10px; font-size: 11px; background: #000; font-variant-numeric: tabular-nums">Scale: per layer · p99</span>
+          <button style="border-radius: 999px; border: 1px dashed #2b2925; color: #8b8574; padding: 3px 10px; font-size: 11px; background: #000; font-family: inherit; cursor: pointer">Compare layers</button>
+          <div style="margin-left: auto; display: flex; gap: 6px; align-items: center">
+            <span style="color: #8b8574; font-size: 11px">L0 · Whole model</span>
+            <button aria-label="Zoom in" style="width: 28px; height: 28px; background: #000; border: 1px solid #2b2925; border-radius: 6px; color: #ece7da; font-family: inherit; cursor: pointer">+</button>
+            <button aria-label="Zoom out" style="width: 28px; height: 28px; background: #000; border: 1px solid #2b2925; border-radius: 6px; color: #ece7da; font-family: inherit; cursor: pointer">−</button>
+            <button style="height: 28px; background: #000; border: 1px solid #2b2925; border-radius: 6px; color: #ece7da; font-family: inherit; font-size: 11px; cursor: pointer; padding: 0 8px">Fit</button>
+          </div>
+        </div>
+
+        <div style="position: absolute; top: 56px; left: 24px; right: 170px; bottom: 56px; display: flex; flex-direction: column; gap: 9px; overflow: hidden">
+          <sc-for list="{{strips}}" as="s" hint-placeholder-count="16">
+            <div style="display: flex; align-items: center; gap: 12px">
+              <span style="width: 64px; flex-shrink: 0; color: {{s.labelColor}}; font-size: 11px">{{s.name}}</span>
+              <div class="{{s.cls}}" style="flex: 1; display: grid; grid-template-columns: repeat(64, minmax(0, 1fr)); gap: 1px; border-radius: 3px">
+                <sc-for list="{{s.cells}}" as="c" hint-placeholder-count="64">
+                  <div style="height: 7px; background: {{c.bg}}; outline: {{c.outline}}; outline-offset: 1px"></div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+
+        <sc-if value="{{showHover}}" hint-placeholder-val="{{ true }}">
+          <div style="position: absolute; top: {{hoverTop}}; left: 52%; z-index: 3; background: #0b0b0a; border: 1px solid #cc8a00; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; box-shadow: 0 12px 40px rgba(0,0,0,0.6); font-variant-numeric: tabular-nums">
+            <span style="color: #ffb000">Block 05 · units 3,392–3,423</span>
+            <span>max |value| <b>{{cellMax}}</b> at this token</span>
+            <span style="color: #8b8574">Aggregated cell · zoom in for single neurons</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{notRecorded}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 3; background: #0b0b0a; border: 1px solid #2b2925; border-radius: 8px; padding: 14px 18px; max-width: 360px; line-height: 1.6; text-align: center">
+            <b>Not recorded.</b> <span style="color: #8b8574">The final token was emitted but never fed back through the model, so no activations exist for it.</span>
+          </div>
+        </sc-if>
+
+        <div style="position: absolute; left: 24px; bottom: 16px; display: flex; align-items: center; gap: 10px; font-size: 11px; color: #8b8574; font-variant-numeric: tabular-nums">
+          <span>0</span>
+          <span style="width: 160px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, #000, #261404, #603400, #a66400, #ffb000, #ffe7aa); border: 1px solid #2b2925"></span>
+          <span>p99 (per layer)</span>
+          <span class="hatch" style="width: 14px; height: 10px; border-radius: 2px; margin-left: 10px"></span>
+          <span>Not recorded</span>
+        </div>
+
+        <div style="position: absolute; right: 16px; bottom: 16px; width: 128px; background: #0b0b0a; border: 1px solid #2b2925; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 2px" aria-label="Minimap">
+          <sc-for list="{{mini}}" as="m" hint-placeholder-count="16">
+            <div style="height: 4px; border-radius: 1px; background: {{m.bg}}; outline: {{m.outline}}"></div>
+          </sc-for>
+        </div>
+      </div>
+    </main>
+
+    <aside style="width: 300px; flex-shrink: 0; border-left: 1px solid #2b2925; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; font-variant-numeric: tabular-nums">
+      <section style="display: flex; flex-direction: column; gap: 6px">
+        <h2 style="margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574; font-weight: 500"><span style="color: #ffb000">&gt;</span> Selected neuron</h2>
+        <div style="font-size: 15px">Block 05 · MLP neuron 3,412</div>
+        <code style="color: #8b8574; font-size: 11px">mlp.intermediate[3412] · input to model.layers.5.mlp.down_proj</code>
+      </section>
+      <section style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #2b2925; padding-top: 14px">
+        <div style="color: #8b8574; font-size: 12px">At token {{activePos}} <span style="color: #ece7da">{{activePiece}}</span> → predicts <span style="color: #ece7da">{{predicted}}</span></div>
+        <div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 28px; color: #ffb000; text-shadow: 0 0 10px rgba(255,176,0,0.35)">{{valueText}}</span><span style="color: #8b8574; font-size: 11px">recorded value · float16</span></div>
+        <div style="display: flex; justify-content: space-between"><span style="color: #8b8574">Rank in layer</span><span>{{rankText}}</span></div>
+      </section>
+      <section style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #2b2925; padding-top: 14px">
+        <div style="display: flex; justify-content: space-between; color: #8b8574; font-size: 12px"><span>History · all tokens</span><span>|value|</span></div>
+        <div style="display: flex; align-items: flex-end; gap: 3px; height: 56px">
+          <sc-for list="{{hist}}" as="h" hint-placeholder-count="18">
+            <div class="{{h.cls}}" style="flex: 1; height: {{h.height}}; background: {{h.bg}}; border-radius: 2px 2px 0 0"></div>
+          </sc-for>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <button class="btn" onClick="{{goPeak}}" style="flex: 1; background: #000; color: #ece7da; border: 1px solid #2b2925; border-radius: 8px; padding: 7px 10px; font-family: inherit; font-size: 12px; cursor: pointer">Go to peak (␣India)</button>
+          <button class="btn" style="background: #000; color: #ece7da; border: 1px solid #2b2925; border-radius: 8px; padding: 7px 10px; font-family: inherit; font-size: 12px; cursor: pointer">Export</button>
+        </div>
+      </section>
+      <section style="display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #2b2925; padding-top: 14px; font-size: 12px">
+        <h2 style="margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b8574; font-weight: 500"><span style="color: #ffb000">&gt;</span> Measurement</h2>
+        <div style="display: flex; justify-content: space-between"><span style="color: #8b8574">Metric</span><span>|value| at token</span></div>
+        <div style="display: flex; justify-content: space-between"><span style="color: #8b8574">Scale</span><span>per layer · p99 = 2.31</span></div>
+        <div style="display: flex; justify-content: space-between"><span style="color: #8b8574">Coverage</span><span>17 of 18 tokens</span></div>
+        <div style="display: flex; justify-content: space-between"><span style="color: #8b8574">Stored as</span><span>float16 (computed float32)</span></div>
+      </section>
+      <p style="margin: 0; padding: 10px 12px; border: 1px solid #2b2925; border-radius: 8px; color: #8b8574; font-size: 12px; line-height: 1.6">Bright means a large value, not an important one. <a href="Docs.dc.html" style="color: #ffb000">Why?</a></p>
+    </aside>
+  </div>
+
+  <footer style="border-top: 1px solid #2b2925; padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums">
+      <button aria-label="Previous token" onClick="{{prev}}" class="btn" style="width: 32px; height: 32px; background: #000; border: 1px solid #2b2925; border-radius: 6px; color: #ece7da; cursor: pointer; display: grid; place-items: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+      <button aria-label="Play" style="width: 32px; height: 32px; background: #ffb000; border: 1px solid #ffb000; border-radius: 6px; color: #000; cursor: pointer; display: grid; place-items: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"></path></svg></button>
+      <button aria-label="Next token" onClick="{{next}}" class="btn" style="width: 32px; height: 32px; background: #000; border: 1px solid #2b2925; border-radius: 6px; color: #ece7da; cursor: pointer; display: grid; place-items: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+      <span style="color: #8b8574; margin-left: 6px">Token {{activePos}} / 17</span>
+      <span style="color: #8b8574">· 4 tokens/s</span>
+      <span style="margin-left: auto; color: #8b8574; font-size: 12px">Space play · ←/→ step · F fit · Esc clear</span>
+    </div>
+    <div style="display: flex; gap: 18px; overflow-x: auto; padding-bottom: 2px">
+      <div style="display: flex; flex-direction: column; gap: 6px; flex-shrink: 0">
+        <span style="color: #8b8574; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em">Reading your prompt</span>
+        <div style="display: flex; gap: 4px">
+          <sc-for list="{{promptToks}}" as="t" hint-placeholder-count="10">
+            <button class="tok" onClick="{{t.pick}}" style="font-family: inherit; font-size: 12px; padding: 5px 7px; border-radius: 5px; cursor: pointer; white-space: pre; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}">{{t.piece}}</button>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px; flex-shrink: 0">
+        <span style="color: #8b8574; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em">Generating</span>
+        <div style="display: flex; gap: 4px">
+          <sc-for list="{{genToks}}" as="t" hint-placeholder-count="8">
+            <button class="tok {{t.cls}}" onClick="{{t.pick}}" style="font-family: inherit; font-size: 12px; padding: 5px 7px; border-radius: 5px; cursor: pointer; white-space: pre; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}">{{t.piece}}</button>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { active: 9 }; }
+  hash(n) {
+    n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n = n ^ (n >>> 4);
+    n = Math.imul(n, 0x27d4eb2d); n = n ^ (n >>> 15);
+    return (n >>> 0) / 4294967295;
+  }
+  ramp(t) {
+    const s = [[0,0,0],[38,20,4],[96,52,0],[166,100,0],[255,176,0],[255,231,170]];
+    t = Math.max(0, Math.min(1, t));
+    const x = t * (s.length - 1), i = Math.min(s.length - 2, Math.floor(x)), f = x - i;
+    const a = s[i], b = s[i + 1];
+    return 'rgb(' + a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(',') + ')';
+  }
+  unit(t) {
+    if (t === 17) return null;
+    if (t === 7) return 2.48;
+    return (this.hash(t * 131 + 5) - 0.42) * 2.4;
+  }
+  renderVals() {
+    const a = this.state.active, set = (v) => this.setState({ active: Math.max(0, Math.min(17, v)) });
+    const pieces = ['<|begin|>', '<|user|>', 'What', ' is', ' the', ' capital', ' of', ' India', '?', '<|assistant|>', 'The', ' capital', ' of', ' India', ' is', ' New', ' Delhi', '.'];
+    const shown = (p) => p.replace(/^ /, '␣');
+    const v = this.unit(a), nr = v === null;
+    const toks = pieces.map((p, i) => ({
+      piece: shown(p), pick: () => set(i), cls: i === 17 ? 'hatch' : '',
+      border: i === a ? '#ffb000' : '#2b2925', bg: i === a ? '#1a1200' : '#000', color: i === a ? '#ffb000' : (i === 17 ? '#8b8574' : '#ece7da')
+    }));
+    const layerAct = [];
+    const strips = [];
+    for (let L = 0; L < 16; L++) {
+      const cells = [];
+      let sum = 0;
+      for (let i = 0; i < 192; i++) {
+        let x = Math.pow(this.hash(L * 100003 + i * 31 + a * 7777), 5) * (0.7 + L * 0.03) * 1.5;
+        if (L === 5 && i === 106 && !nr) x = Math.abs(v) / 2.31;
+        sum += x;
+        cells.push({ bg: nr ? 'transparent' : this.ramp(x), outline: L === 5 && i === 106 ? '1px solid #ffb000' : 'none' });
+      }
+      layerAct.push(sum / 192);
+      strips.push({ name: 'Block ' + String(L).padStart(2, '0'), cells, cls: nr ? 'hatch' : '', labelColor: L === 5 ? '#ffb000' : '#8b8574' });
+    }
+    const maxAct = Math.max(...layerAct);
+    const layers = layerAct.map((m, L) => ({
+      name: 'Block ' + String(L).padStart(2, '0'), bar: nr ? '0%' : Math.round(m / maxAct * 100) + '%', open: L === 5,
+      border: L === 5 ? '#ffb000' : 'transparent', bg: L === 5 ? '#000' : 'transparent'
+    }));
+    const mini = layerAct.map((m, L) => ({ bg: nr ? '#2b2925' : this.ramp(m / maxAct * 0.8), outline: 'none' }));
+    const hist = pieces.map((p, t) => {
+      const u = this.unit(t);
+      return u === null ? { height: '56px', bg: 'transparent', cls: 'hatch' }
+        : { height: Math.max(3, Math.round(Math.abs(u) / 2.6 * 56)) + 'px', bg: t === a ? '#ffb000' : '#5a4a2a', cls: '' };
+    });
+    const rank = nr ? '—' : Math.max(1, Math.round(8192 * Math.pow(Math.max(0, 1 - Math.abs(v) / 2.6), 3))).toLocaleString('en-US') + ' of 8,192';
+    return {
+      layers, strips, mini, hist,
+      promptToks: toks.slice(0, 10), genToks: toks.slice(10),
+      activePos: a, activePiece: shown(pieces[a]), predicted: a < 17 ? shown(pieces[a + 1]) : '— (end)',
+      valueText: nr ? 'Not recorded' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2),
+      rankText: rank, notRecorded: nr, showHover: !nr,
+      hoverTop: (56 + 5 * 32 - 72) + 'px', cellMax: nr ? '—' : Math.abs(v).toFixed(2),
+      prev: () => set(a - 1), next: () => set(a + 1), goPeak: () => set(7)
+    };
+  }
+}
+</script>
+</body>
+</html>
