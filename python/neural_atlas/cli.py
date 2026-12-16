@@ -63,22 +63,14 @@ def capture_prompt(
     from .adapters.gated_mlp import GatedMLPAdapter
     from .capture.generate import run_capture
     from .capture.raw_writer import write_raw_capture
+    from .capture.roles import prompt_token_roles
 
     tok = tokenizer
     adapter = GatedMLPAdapter()
     points = adapter.capture_points(model)
 
-    if raw or not getattr(tok, "chat_template", None):
-        ids = tok(prompt, add_special_tokens=True)["input_ids"]
-        templated = False
-    else:
-        ids = tok.apply_chat_template(
-            [{"role": "user", "content": prompt}], add_generation_prompt=True, tokenize=True
-        )
-        if isinstance(ids, dict) or hasattr(ids, "keys"):
-            ids = ids["input_ids"]
-        templated = True
-    ids = [int(i) for i in ids]
+    templated = not raw and bool(getattr(tok, "chat_template", None))
+    ids, roles = prompt_token_roles(tok, prompt, chat_template=templated)
     if len(ids) > max_prompt_tokens:
         print(f"prompt is {len(ids)} tokens; limit is {max_prompt_tokens}", file=sys.stderr)
         return None
@@ -90,6 +82,9 @@ def capture_prompt(
         g = gen_cfg.eos_token_id
         eos_ids |= set(g if isinstance(g, list) else [g])
 
+    if revision is None:
+        revision = getattr(model.config, "_commit_hash", None)
+
     t1 = time.perf_counter()
     result = run_capture(
         model,
@@ -99,6 +94,8 @@ def capture_prompt(
         tokenizer=tok,
         eos_token_ids=eos_ids,
         storage_dtype=getattr(torch, STORAGE[storage]),
+        prompt_roles=roles,
+        special_ids=set(tok.all_special_ids),
     )
     capture_s = time.perf_counter() - t1
 

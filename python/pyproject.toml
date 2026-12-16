@@ -37,6 +37,7 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["network: needs a tokenizer downloaded from the Hugging Face hub (skips if unavailable)"]
 
 [tool.ruff]
 line-length = 100

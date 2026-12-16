@@ -24,6 +24,7 @@ class TokenRecord:
     piece: str
     phase: str  # "prompt" | "generated"
     recorded: bool
+    role: str = "content"  # "special" | "template" | "content" | "generated"
 
 
 @dataclass
@@ -54,6 +55,16 @@ def _pieces(tokenizer: Any, ids: list[int]) -> list[str]:
     return [str(p) for p in tokenizer.convert_ids_to_tokens(ids)]
 
 
+def _role(
+    i: int, token_id: int, n_prompt: int, prompt_roles: list[str] | None, special: set[int]
+) -> str:
+    if token_id in special:
+        return "special"
+    if i >= n_prompt:
+        return "generated"
+    return prompt_roles[i] if prompt_roles is not None else "content"
+
+
 def run_capture(
     model: nn.Module,
     input_ids: list[int],
@@ -64,11 +75,16 @@ def run_capture(
     eos_token_ids: set[int] | None = None,
     top_k: int = 10,
     storage_dtype: torch.dtype = torch.float16,
+    prompt_roles: list[str] | None = None,
+    special_ids: set[int] | None = None,
 ) -> CaptureResult:
     if not input_ids:
         raise ValueError("prompt is empty")
     if max_new_tokens < 1:
         raise ValueError("max_new_tokens must be >= 1")
+    if prompt_roles is not None and len(prompt_roles) != len(input_ids):
+        raise ValueError("prompt_roles must have one entry per prompt token")
+    special = special_ids or set()
     eos = eos_token_ids or set()
     device = next(model.parameters()).device
     model.eval()
@@ -124,6 +140,7 @@ def run_capture(
             piece=pieces[i],
             phase="prompt" if i < n_prompt else "generated",
             recorded=i < len(all_ids) - 1,
+            role=_role(i, t, n_prompt, prompt_roles, special),
         )
         for i, t in enumerate(all_ids)
     ]

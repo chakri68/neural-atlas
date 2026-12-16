@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -33,9 +34,18 @@ class FakeTokenizer:
     chat_template = "x"
     eos_token_id = None
 
+    all_special_ids = ()
+
     def apply_chat_template(self, messages, add_generation_prompt, tokenize):
-        n = len(messages[0]["content"].split())
-        return list(range(2, 2 + n))
+        assert not tokenize
+        return "<u> " + messages[0]["content"]
+
+    def __call__(self, text, return_offsets_mapping=False, add_special_tokens=True):
+        words = list(re.finditer(r"\S+", text))
+        out = {"input_ids": [2 + i for i in range(len(words))]}
+        if return_offsets_mapping:
+            out["offset_mapping"] = [m.span() for m in words]
+        return out
 
     def convert_ids_to_tokens(self, ids):
         return [f"t{i}" for i in ids]
