@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,7 +56,10 @@ def run_suite(
     summary_path = out_dir / "suite-summary.json"
     previous: dict[str, dict[str, Any]] = {}
     if summary_path.exists():
-        previous = {p["id"]: p for p in json.loads(summary_path.read_text())["prompts"]}
+        try:
+            previous = {p["id"]: p for p in json.loads(summary_path.read_text())["prompts"]}
+        except (ValueError, KeyError, TypeError):
+            previous = {}
 
     statuses: dict[str, str] = {}
     entries: list[dict[str, Any]] = []
@@ -64,7 +68,10 @@ def run_suite(
         entry: dict[str, Any] = {"id": p.id, "category": p.category}
         if target.exists():
             status = "skipped-existing"
-            entry.update({k: v for k, v in previous.get(p.id, {}).items() if k != "status"})
+            details = {k: v for k, v in previous.get(p.id, {}).items() if k != "status"}
+            if "n_tokens" not in details:
+                details.update(_details_from_manifest(target))
+            entry.update(details)
             print(f"[{p.id}] skipped, {target} already exists")
         else:
             summary = capture_prompt(model, tokenizer, p.prompt, out=target, **capture_kwargs)
@@ -82,6 +89,31 @@ def run_suite(
         entry["status"] = status
         statuses[p.id] = status
         entries.append(entry)
+        _write_summary(summary_path, entries)
 
-    summary_path.write_text(json.dumps({"prompts": entries}, indent=2, ensure_ascii=False) + "\n")
+    _write_summary(summary_path, entries)
     return statuses
+
+
+def _write_summary(path: Path, entries: list[dict[str, Any]]) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps({"prompts": entries}, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, path)
+
+
+def _details_from_manifest(capture_dir: Path) -> dict[str, Any]:
+    """Recover summary fields for an existing capture from its manifest and tokens."""
+    try:
+        manifest = json.loads((capture_dir / "manifest.json").read_text())
+        details: dict[str, Any] = {
+            "n_tokens": manifest["num_tokens"],
+            "stop_reason": manifest["stop_reason"],
+            "answer": manifest["generation"]["answer_text"],
+        }
+        if "capture" in manifest.get("timing_s", {}):
+            details["capture_s"] = manifest["timing_s"]["capture"]
+        tokens = json.loads((capture_dir / "tokens.json").read_text())
+        details["n_prompt"] = sum(1 for t in tokens if t.get("phase") == "prompt")
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return details

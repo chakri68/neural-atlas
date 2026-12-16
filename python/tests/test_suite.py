@@ -69,3 +69,43 @@ def test_run_suite_skips_existing_and_too_long(tiny_gemma, tmp_path):
     assert second["c"] == "skipped-existing"
     summary = json.loads((out / "suite-summary.json").read_text())
     assert {p["id"] for p in summary["prompts"]} == {"a", "b", "c"}
+
+
+def _suite_setup():
+    from neural_atlas.capture.suite import SuitePrompt
+
+    prompts = [SuitePrompt("a", "x", "one two three"), SuitePrompt("c", "x", "four five six")]
+    kwargs = {
+        "max_new_tokens": 3,
+        "max_prompt_tokens": 256,
+        "storage": "float16",
+        "raw": False,
+        "model_id": "tiny",
+        "revision": None,
+        "dtype": "float32",
+    }
+    return prompts, kwargs
+
+
+def test_corrupt_summary_does_not_break_rerun(tiny_gemma, tmp_path):
+    prompts, kwargs = _suite_setup()
+    out = tmp_path / "suite"
+    run_suite(tiny_gemma, FakeTokenizer(), prompts, out, **kwargs)
+    (out / "suite-summary.json").write_text('{"prompts": [{"id": "a"')
+    second = run_suite(tiny_gemma, FakeTokenizer(), prompts, out, **kwargs)
+    assert second == {"a": "skipped-existing", "c": "skipped-existing"}
+    json.loads((out / "suite-summary.json").read_text())
+
+
+def test_rerun_without_summary_recovers_details_from_manifest(tiny_gemma, tmp_path):
+    prompts, kwargs = _suite_setup()
+    out = tmp_path / "suite"
+    run_suite(tiny_gemma, FakeTokenizer(), prompts, out, **kwargs)
+    original = {p["id"]: p for p in json.loads((out / "suite-summary.json").read_text())["prompts"]}
+    (out / "suite-summary.json").unlink()
+    run_suite(tiny_gemma, FakeTokenizer(), prompts, out, **kwargs)
+    again = {p["id"]: p for p in json.loads((out / "suite-summary.json").read_text())["prompts"]}
+    for pid in ("a", "c"):
+        assert again[pid]["status"] == "skipped-existing"
+        for key in ("n_tokens", "n_prompt", "stop_reason", "answer"):
+            assert again[pid][key] == original[pid][key]
