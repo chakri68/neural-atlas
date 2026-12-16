@@ -1,0 +1,191 @@
+{
+ "note": "Synthetic fixture. layer0_values are float16-stored values widened to float.",
+ "layer0_values": [
+  [
+   4.8220157623291016e-05,
+   0.0002887248992919922,
+   0.0146026611328125,
+   -0.0020694732666015625,
+   -0.00395965576171875,
+   0.00018846988677978516,
+   -0.003143310546875,
+   -0.007183074951171875
+  ],
+  [
+   7.224082946777344e-05,
+   0.00122833251953125,
+   0.0034847259521484375,
+   -0.0007658004760742188,
+   0.00635528564453125,
+   -0.004344940185546875,
+   -0.0007424354553222656,
+   -0.0126495361328125
+  ],
+  [
+   -0.0052032470703125,
+   0.0023097991943359375,
+   2.8789043426513672e-05,
+   -0.001918792724609375,
+   0.0023174285888671875,
+   0.0008254051208496094,
+   -0.0005307197570800781,
+   0.0012874603271484375
+  ]
+ ],
+ "tokens": [
+  {
+   "position": 0,
+   "token_id": 2,
+   "piece": "2",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "special"
+  },
+  {
+   "position": 1,
+   "token_id": 17,
+   "piece": "17",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "template"
+  },
+  {
+   "position": 2,
+   "token_id": 33,
+   "piece": "33",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "template"
+  },
+  {
+   "position": 3,
+   "token_id": 5,
+   "piece": "5",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "content"
+  },
+  {
+   "position": 4,
+   "token_id": 61,
+   "piece": "61",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "content"
+  },
+  {
+   "position": 5,
+   "token_id": 8,
+   "piece": "8",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "content"
+  },
+  {
+   "position": 6,
+   "token_id": 44,
+   "piece": "44",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "content"
+  },
+  {
+   "position": 7,
+   "token_id": 12,
+   "piece": "12",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "content"
+  },
+  {
+   "position": 8,
+   "token_id": 9,
+   "piece": "9",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "content"
+  },
+  {
+   "position": 9,
+   "token_id": 70,
+   "piece": "70",
+   "phase": "prompt",
+   "recorded": true,
+   "role": "content"
+  },
+  {
+   "position": 10,
+   "token_id": 72,
+   "piece": "72",
+   "phase": "generated",
+   "recorded": true,
+   "role": "generated"
+  },
+  {
+   "position": 11,
+   "token_id": 72,
+   "piece": "72",
+   "phase": "generated",
+   "recorded": true,
+   "role": "generated"
+  },
+  {
+   "position": 12,
+   "token_id": 95,
+   "piece": "95",
+   "phase": "generated",
+   "recorded": true,
+   "role": "generated"
+  },
+  {
+   "position": 13,
+   "token_id": 95,
+   "piece": "95",
+   "phase": "generated",
+   "recorded": false,
+   "role": "generated"
+  }
+ ],
+ "stats_headline": {
+  "pct_levels": [
+   1,
+   5,
+   25,
+   50,
+   75,
+   95,
+   99,
+   99.9,
+   100
+  ],
+  "layer0_percentiles_all": [
+   2.4451017379760744e-05,
+   9.559988975524903e-05,
+   0.0007697343826293945,
+   0.0024356842041015625,
+   0.005606651306152344,
+   0.013109970092773447,
+   0.019185028076171874,
+   0.028283752441406303,
+   0.028778076171875
+  ],
+  "layer0_percentiles_content": [
+   2.4918317794799805e-05,
+   0.00011403262615203859,
+   0.0008202791213989258,
+   0.0023365020751953125,
+   0.0051517486572265625,
+   0.011954879760742181,
+   0.019159393310546873,
+   0.02517797851562542,
+   0.027984619140625
+  ],
+  "layer0_count_all": 624,
+  "layer0_count_content": 480,
+  "layer0_max": {
+   "value": 0.028778076171875,
+   "position": 0,
+   "unit": 1.0
+  }
+ }
+}

@@ -7,9 +7,11 @@ import torch
 from neural_atlas.adapters.gated_mlp import GatedMLPAdapter
 from neural_atlas.analysis import report
 from neural_atlas.capture.generate import run_capture
-from neural_atlas.capture.raw_writer import write_raw_capture
+from neural_atlas.natlas.chunks import ChunkSink
+from neural_atlas.natlas.writer import write_natlas
 
 from .conftest import PROMPT
+from .test_natlas_writer import METADATA
 
 
 @pytest.fixture(scope="module")
@@ -17,11 +19,12 @@ def captures(tiny_gemma, tmp_path_factory):
     root = tmp_path_factory.mktemp("suite")
     points = GatedMLPAdapter().capture_points(tiny_gemma)
     for name, n in (("alpha", 3), ("beta", 6)):
+        sink = ChunkSink(root / f".{name}", {p.layer: p.width for p in points}, torch.float16)
         result = run_capture(
-            tiny_gemma, PROMPT, points, max_new_tokens=n, storage_dtype=torch.float16
+            tiny_gemma, PROMPT, points, max_new_tokens=n, storage_dtype=torch.float16, sink=sink
         )
-        write_raw_capture(result, root / name, {"model": {"checkpoint": "tiny"}})
-    return root, [report.load_capture(root / n) for n in ("alpha", "beta")]
+        write_natlas(result, root / f"{name}.natlas", METADATA)
+    return root, [report.load_capture(root / f"{n}.natlas") for n in ("alpha", "beta")]
 
 
 def test_load_capture_shapes_and_pieces(captures):
@@ -35,8 +38,8 @@ def test_load_capture_shapes_and_pieces(captures):
 
 def test_find_capture_dirs_accepts_single_and_suite(captures):
     root, _ = captures
-    assert [p.name for p in report.find_capture_dirs(root)] == ["alpha", "beta"]
-    assert [p.name for p in report.find_capture_dirs(root / "beta")] == ["beta"]
+    assert [p.name for p in report.find_capture_dirs(root)] == ["alpha.natlas", "beta.natlas"]
+    assert [p.name for p in report.find_capture_dirs(root / "beta.natlas")] == ["beta.natlas"]
 
 
 def test_make_figures_writes_expected_files(captures, tmp_path):

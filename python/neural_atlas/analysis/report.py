@@ -1,4 +1,4 @@
-"""Turn raw captures into PNG figures and a JSON summary.
+"""Turn `.natlas` captures into PNG figures and a JSON summary.
 
 Describes activation magnitudes only; it never assigns meaning to neurons.
 """
@@ -28,7 +28,7 @@ from neural_atlas.analysis.stats import (
     token_rms,
     top_neurons,
 )
-from neural_atlas.capture.raw_writer import read_raw_capture
+from neural_atlas.natlas.reader import open_natlas
 
 BG = "#000000"
 FG = "#ece7da"
@@ -49,20 +49,21 @@ class Capture:
 
 def load_capture(path: Path) -> Capture:
     path = Path(path)
-    raw = read_raw_capture(path)
-    layers = raw["activations"]
-    acts = np.stack([layers[k].float().numpy() for k in sorted(layers)]).astype(np.float32)
-    pieces = [t["piece"] for t in raw["tokens"] if t["recorded"]]
+    arc = open_natlas(path)
+    layers = sorted({c["layer"] for c in arc.tensor_index["chunks"]})
+    acts = np.stack([arc.layer(i).float().numpy() for i in layers]).astype(np.float32)
+    pieces = [t["piece"] for t in arc.tokens if t["recorded"]]
     if len(pieces) != acts.shape[1]:
         raise ValueError(f"{path}: {len(pieces)} recorded tokens but T={acts.shape[1]}")
-    return Capture(path.name, acts, pieces, raw["manifest"])
+    return Capture(path.stem, acts, pieces, arc.manifest)
 
 
 def find_capture_dirs(path: Path) -> list[Path]:
+    """Capture files under ``path``: the file itself, or every ``*.natlas`` inside a folder."""
     path = Path(path)
-    if (path / "manifest.json").exists():
+    if path.is_file():
         return [path]
-    return sorted(p for p in path.iterdir() if p.is_dir() and (p / "manifest.json").exists())
+    return sorted(p for p in path.iterdir() if p.is_file() and p.suffix == ".natlas")
 
 
 def display_piece(piece: str) -> str:

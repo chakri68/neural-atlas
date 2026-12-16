@@ -225,7 +225,9 @@ recording.natlas
   checksums.json
 ```
 
-### Manifest (illustrative)
+### Manifest (illustrative; superseded by `packages/trace-schema`)
+
+The JSON Schemas in [`packages/trace-schema`](../packages/trace-schema) are normative for format v1. The example below is illustrative only and may differ from them.
 
 ```json
 {
@@ -277,6 +279,8 @@ recording.natlas
 Raw tensor chunks use safetensors, never pickle or executable Python serialization. Browser reader implements bounded safetensors header parsing and typed-array access; it must validate shapes, byte offsets, endianness and dtype. Use a shared JSON Schema for metadata and cross-language fixture tests.
 
 ### Tile format
+
+**Ruling (M3):** Tiles are optional in format v1. When `tiles/index.json` is absent, the viewer derives coarser levels by max-|x| pooling of stored raw chunks in a Web Worker. This is display aggregation of recorded values, not model computation.
 
 Precompute a pyramid using 2x2 aggregation over deterministic feature grids. **The finest level is not stored as tiles:** full-resolution views and hover values read directly from the raw safetensors chunks, so the pixels and the inspector always show the same numbers. Pyramid tiles cover only the coarser levels (level 1 and up). Store numeric tile values (e.g. FP16 max absolute magnitude, FP32 sum of squares and valid count where needed), not merely screenshots. Provide tile dimensions, metric, coverage and position index. Preserve signed raw chunks for exact stored-value inspection. Low-resolution aggregation must not silently erase missingness. Use lazy tile loading and binary packing; the logical path example above need not imply one ZIP entry per tiny tile in production. Group tiles into indexed packs to limit archive overhead.
 

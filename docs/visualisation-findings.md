@@ -107,8 +107,8 @@ The panel shows layer 19 of the arithmetic recording: the layer whose p99/p50 ra
 | `symlog` (`c = p50`, ceiling = **max**) | 0.08–0.15 | 2–17% | 0.07–0.14 / 0.31–0.53 |
 | `percentile` | 0.48 in every layer | 75% in every layer | 0.50 / 0.99 |
 
-- **Linear** shows token rows and scattered high cells clearly. However, all of the top 1% saturates to one colour, and that 1% spans 12× to 1,000× in magnitude. Most of the grid is near-black.
-- **Percentile** looks the same in every layer and every recording because it equalises the histogram by construction. The median value is drawn at half brightness, which hides the 57% near-zero sparsity. Differences in magnitude disappear: p99 and a value 900× larger look almost identical. This makes it the most misleading of the three about magnitudes.
+- **Linear** shows token rows and scattered high cells clearly. However, all of the top 1% saturates to one colour, and that 1% spans about 12× to 1,065× in magnitude (max/p99 over all layers and recordings). Most of the grid is near-black.
+- **Percentile** looks the same in every layer and every recording because it equalises the histogram by construction. The median value is drawn at half brightness, which hides the 57% near-zero sparsity. Differences in magnitude disappear: p99 and a value 1,000× larger look almost identical. This makes it the most misleading of the three about magnitudes.
 - **Symlog** is the only transform that keeps ordering across the whole range, tail included. It also makes the few index columns that stay high across many tokens stand out, which is the outlier-channel structure that spec §4 points to. Its weakness is the ceiling. Because it normalises to the layer **max**, one template outlier squashes the whole layer. In layers 10 and 11, where the max comes from `<start_of_turn>`, only 2% of cells exceed 0.25 and p99 lands at 0.31.
 - Variant checked for the decision: symlog with `c = p50`, ceiling = **p99.9**, clipped above, with both statistics computed over non-template positions. Under it, p50 lands at 0.13–0.20 and p99 at 0.60–0.76 (arithmetic, layers 0, 1, 5, 10–12, 19, 24, 25). Over all recordings, mean output is 0.18–0.23 and 27–41% of cells exceed 0.25, on the same layers. Layer 11 now looks much like layer 19 rather than near-black, judged by eye from a scratch rendering that is not committed. Only the top 0.1% saturates.
 
@@ -126,10 +126,12 @@ The panel shows layer 19 of the arithmetic recording: the layer whose p99/p50 ra
 
 ### Follow-ups for Milestone 3
 
-- (a) `to_unit` in `stats.py` still uses the M2 definition (ceiling = max). Change the ceiling to p99.9 over content positions, with tests, when `stats.json` is written.
-- (b) Add a template/content `role` to `tokens.json` at capture time. Content-position statistics need it.
-- (c) Write activation chunks incrementally to bound memory (spec §9); `run_capture` currently holds the whole run in RAM.
-- (d) Resolve and pin the model revision (`config._commit_hash`); it is `null` in every manifest today.
+Items a–d were done in Milestone 3 (`.natlas` v1); e is for the browser port in Milestone 4.
+
+- [x] (a) `to_unit` ceiling moved from max to p99.9 over content positions, with tests, when `stats.json` was written.
+- [x] (b) Add a template/content `role` to `tokens.json` at capture time. Content-position statistics need it.
+- [x] (c) Write activation chunks incrementally to bound memory (spec §9).
+- [x] (d) Resolve and pin the model revision (`config._commit_hash`).
 - (e) The browser port must mirror the percentile transform's (0,0) anchor and handle NaN in `token_rms`.
 
 ## Gallery implications
