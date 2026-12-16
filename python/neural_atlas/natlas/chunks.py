@@ -62,7 +62,7 @@ class ChunkSink:
                 "already held"
             )
         self._next_pos[layer] += len(positions)
-        self._pending[layer].append(values.to(self.storage_dtype))
+        self._pending[layer].append(values.detach().to(self.storage_dtype).clone())
         self._pending_n[layer] += len(positions)
         per = positions_per_chunk(width, self._bytes)
         while self._pending_n[layer] >= per:

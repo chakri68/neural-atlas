@@ -58,3 +58,25 @@ def test_sink_rejects_gap(tmp_path):
     sink.append(0, [0, 1], torch.zeros(2, 4))
     with pytest.raises(ValueError, match="contiguous"):
         sink.append(0, [3], torch.zeros(1, 4))
+
+
+def test_sink_owns_appended_data(tmp_path):
+    sink = ChunkSink(tmp_path, {0: 4}, torch.float32)
+    vals = torch.arange(8, dtype=torch.float32).reshape(2, 4)
+    expected = vals.clone()
+    sink.append(0, [0, 1], vals)
+    vals.zero_()
+    infos = sink.close()
+    assert torch.equal(read_layer(infos, 0), expected)
+
+
+def test_sink_carries_remainders_across_chunks(tmp_path, monkeypatch):
+    monkeypatch.setattr(chunks, "CHUNK_TARGET_BYTES", 24)  # width 4 * 2 bytes -> 3 per chunk
+    sink = ChunkSink(tmp_path, {0: 4}, torch.float16)
+    full = torch.arange(32, dtype=torch.float16).reshape(8, 4)
+    sink.append(0, [0, 1, 2, 3, 4], full[:5])
+    for i in (5, 6, 7):
+        sink.append(0, [i], full[i : i + 1])
+    infos = sink.close()
+    assert [(c.position_start, c.position_end) for c in infos] == [(0, 3), (3, 6), (6, 8)]
+    assert torch.equal(read_layer(infos, 0), full)
