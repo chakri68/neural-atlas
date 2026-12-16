@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from ..cli import CaptureSummary, resolve_revision
+from .model_io import CaptureSummary, resolve_revision
 
 # The profile is implied by capture.storage_dtype; the manifest has no profile field.
 PROFILE_STORAGE = {"standard": "float16", "detailed": "float32"}
@@ -29,6 +29,8 @@ class CaptureRequest:
 
 @dataclass
 class Estimate:
+    """``per_layer_bytes`` is the largest single layer; ``total_bytes`` sums every layer."""
+
     prompt_tokens: int
     max_positions: int
     total_bytes: int
@@ -51,6 +53,20 @@ def _text_config(config: Any) -> Any:
     return getattr(config, "text_config", None) or config
 
 
+def _layer_widths(value: Any, n_layers: int) -> list[int]:
+    def ok(w: Any) -> bool:
+        return isinstance(w, int) and not isinstance(w, bool) and w > 0
+
+    if ok(value):
+        return [value] * n_layers
+    if isinstance(value, (list, tuple)) and len(value) == n_layers and all(ok(w) for w in value):
+        return list(value)
+    raise ValueError(
+        f"intermediate_size must be a positive int or a list of {n_layers} positive ints, "
+        f"got {value!r}"
+    )
+
+
 def _prompt_ids(tokenizer: Any, req: CaptureRequest) -> tuple[list[int], list[str], bool]:
     from .roles import prompt_token_roles
 
@@ -62,15 +78,19 @@ def _prompt_ids(tokenizer: Any, req: CaptureRequest) -> tuple[list[int], list[st
 def estimate(model_config: Any, tokenizer: Any, req: CaptureRequest) -> Estimate:
     """Upper-bound archive tensor size from the config and tokenizer alone (no weights)."""
     cfg = _text_config(model_config)
+    n_layers = getattr(cfg, "num_hidden_layers", None)
+    if not isinstance(n_layers, int) or isinstance(n_layers, bool) or n_layers < 1:
+        raise ValueError(f"num_hidden_layers must be a positive int, got {n_layers!r}")
+    widths = _layer_widths(getattr(cfg, "intermediate_size", None), n_layers)
     ids, _, _ = _prompt_ids(tokenizer, req)
     # The last emitted token is never fed back, so recorded positions = prompt + new - 1.
     max_positions = len(ids) + req.max_new_tokens - 1
-    per_layer = max_positions * int(cfg.intermediate_size) * _BYTES[PROFILE_STORAGE[req.profile]]
+    unit = max_positions * _BYTES[PROFILE_STORAGE[req.profile]]
     return Estimate(
         prompt_tokens=len(ids),
         max_positions=max_positions,
-        total_bytes=per_layer * int(cfg.num_hidden_layers),
-        per_layer_bytes=per_layer,
+        total_bytes=unit * sum(widths),
+        per_layer_bytes=unit * max(widths),
     )
 
 
@@ -89,6 +109,7 @@ def capture_to_file(
 ) -> CaptureSummary | Cancelled:
     """Capture one prompt into ``out``.
 
+    ``progress.total`` is an upper bound (``max_new_tokens``): generation may stop earlier at EOS.
     Raises ``PromptTooLong`` before any forward pass. Returns ``Cancelled`` (and writes
     nothing) when ``should_stop`` fires.
     """
@@ -141,11 +162,12 @@ def capture_to_file(
             emit(
                 {"type": "token", "position": i, "piece": piece, "token_id": tid, "phase": "prompt"}
             )
-        emit({"type": "phase", "state": "decoding"})
         done = 0
 
         def on_token(position: int, token_id: int, piece: str) -> None:
             nonlocal done
+            if done == 0:  # the prefill forward has finished
+                emit({"type": "phase", "state": "decoding"})
             done += 1
             emit(
                 {

@@ -199,8 +199,9 @@ def save_tiny_model(directory: Path, kind: str = "gemma") -> Path:
         model_cls = LlamaForCausalLM
     else:
         raise ValueError(f"unknown tiny model kind {kind!r}")
-    torch.manual_seed(0)
-    model = model_cls(cfg).eval()
+    with torch.random.fork_rng():  # leave the caller's global RNG untouched
+        torch.manual_seed(0)
+        model = model_cls(cfg).eval()
     with torch.no_grad():
         model.lm_head.weight.mul_(20.0)
     directory = Path(directory)

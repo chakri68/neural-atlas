@@ -1,6 +1,11 @@
+import tempfile
+import zipfile
+from types import SimpleNamespace
+
 import pytest
 import torch
 from safetensors.torch import load_file
+from transformers import AutoTokenizer
 
 from neural_atlas.adapters.gated_mlp import GatedMLPAdapter
 from neural_atlas.capture.session import (
@@ -43,9 +48,9 @@ def run(loaded, tmp_path, req=None, **kw):
     )
 
 
-def test_tiny_tokenizer_offline(tiny_dir):
-    from transformers import AutoTokenizer
-
+def test_tiny_tokenizer_offline(tiny_dir, monkeypatch):
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
     tok = AutoTokenizer.from_pretrained(tiny_dir)
     assert len(tok) == 97
     ids = tok(PROMPT, add_special_tokens=False)["input_ids"]
@@ -81,6 +86,10 @@ def test_event_order(loaded, tmp_path):
     assert events[-1] == {"type": "phase", "state": "finalizing"}
     tokens = [e for e in events if e["type"] == "token"]
     assert [t["position"] for t in tokens] == list(range(len(tokens)))
+    assert len(tokens) == summary.n_tokens
+    recorded = open_natlas(summary.out).tokens
+    assert [t["token_id"] for t in tokens] == [t["token_id"] for t in recorded]
+    assert [t["piece"] for t in tokens] == [t["piece"] for t in recorded]
     n = summary.n_prompt
     assert all(t["phase"] == "prompt" for t in tokens[:n])
     assert all(t["phase"] == "generated" for t in tokens[n:])
@@ -146,12 +155,8 @@ def test_estimate_matches_actual_bytes(loaded, tmp_path, profile):
     assert est.max_positions == summary.n_tokens - 1
     assert est.prompt_tokens == summary.n_prompt
     total = 0
-    import zipfile
-
     with zipfile.ZipFile(summary.out) as z:
         for c in arc.tensor_index["chunks"]:
-            import tempfile
-
             with tempfile.TemporaryDirectory() as d:
                 z.extract(c["entry"], d)
                 t = load_file(f"{d}/{c['entry']}")["values"]
@@ -172,3 +177,76 @@ def test_prompt_too_long_before_any_forward(loaded, tmp_path, monkeypatch):
         run(loaded, tmp_path, CaptureRequest(PROMPT, max_prompt_tokens=3))
     assert e.value.limit == 3 and e.value.n > 3
     assert list(tmp_path.iterdir()) == []
+
+
+def test_decoding_phase_starts_after_prefill_forward(loaded, tmp_path, monkeypatch):
+    model, _ = loaded
+    events = []
+    seen = []
+    original = type(model).forward
+
+    def spy(self, *a, **k):
+        phases = [e["state"] for e in events if e["type"] == "phase"]
+        seen.append(phases[-1])
+        return original(self, *a, **k)
+
+    monkeypatch.setattr(type(model), "forward", spy)
+    run(loaded, tmp_path, on_event=events.append)
+    assert seen[0] == "prefill"
+    assert set(seen[1:]) == {"decoding"}
+
+
+def test_on_event_error_mid_decode_leaves_nothing(loaded, tmp_path):
+    n = {"gen": 0}
+
+    def boom(e):
+        if e["type"] == "token" and e["phase"] == "generated":
+            n["gen"] += 1
+            if n["gen"] == 2:
+                raise RuntimeError("listener failed")
+
+    with pytest.raises(RuntimeError, match="listener failed"):
+        run(loaded, tmp_path, CaptureRequest(PROMPT, max_new_tokens=8), on_event=boom)
+    assert list(tmp_path.iterdir()) == []
+
+
+def _cfg(**kw):
+    base = {"num_hidden_layers": 3}
+    return SimpleNamespace(**{**base, **kw})
+
+
+def test_estimate_per_layer_width_list(loaded):
+    _, tok = loaded
+    req = CaptureRequest(PROMPT, max_new_tokens=5)
+    est = estimate(_cfg(intermediate_size=[10, 20, 30]), tok, req)
+    assert est.total_bytes == est.max_positions * 60 * 2
+
+
+def test_estimate_uses_text_config(loaded):
+    _, tok = loaded
+    req = CaptureRequest(PROMPT, max_new_tokens=5)
+    cfg = SimpleNamespace(text_config=_cfg(intermediate_size=7))
+    est = estimate(cfg, tok, req)
+    assert est.total_bytes == est.max_positions * 7 * 3 * 2
+
+
+@pytest.mark.parametrize("bad", [[1, 2], None, "48", 0, [1, 2, "x"], True])
+def test_estimate_rejects_bad_widths(loaded, bad):
+    _, tok = loaded
+    with pytest.raises(ValueError, match="intermediate_size"):
+        estimate(_cfg(intermediate_size=bad), tok, CaptureRequest(PROMPT))
+
+
+def test_save_tiny_model_is_deterministic(tmp_path):
+    a = save_tiny_model(tmp_path / "a")
+    b = save_tiny_model(tmp_path / "b")
+    for name in ("model.safetensors", "tokenizer.json"):
+        assert (a / name).read_bytes() == (b / name).read_bytes()
+
+
+def test_save_tiny_model_keeps_global_rng(tmp_path):
+    torch.manual_seed(123)
+    expect = torch.rand(3)
+    torch.manual_seed(123)
+    save_tiny_model(tmp_path / "m")
+    assert torch.equal(torch.rand(3), expect)
