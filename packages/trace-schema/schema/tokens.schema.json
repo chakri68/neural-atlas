@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neural-atlas.dev/schema/tokens.schema.json",
+  "title": "natlas tokens",
+  "type": "array",
+  "items": {
+    "type": "object", "additionalProperties": false,
+    "required": ["position","token_id","piece","phase","role","recorded"],
+    "properties": {
+      "position": {"type": "integer", "minimum": 0},
+      "token_id": {"type": "integer", "minimum": 0},
+      "piece": {"type": "string"},
+      "phase": {"enum": ["prompt","generated"]},
+      "role": {"enum": ["special","template","content","generated"]},
+      "recorded": {"type": "boolean"}
+    }
+  }
+}

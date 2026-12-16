@@ -8,6 +8,7 @@ dependencies = [
   "transformers>=5.27,<5.40",
   "safetensors>=0.4",
   "numpy>=1.26",
+  "jsonschema>=4.21",
 ]
 
 [project.scripts]

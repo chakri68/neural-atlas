@@ -77,6 +77,7 @@ def test_run_suite_skips_existing_and_too_long(tiny_gemma, tmp_path):
     second = run_suite(tiny_gemma, FakeTokenizer(), prompts, out, **kwargs)
     assert second["a"] == "skipped-existing"
     assert second["c"] == "skipped-existing"
+    assert (out / "a.natlas").is_file() and not (out / "b.natlas").exists()
     summary = json.loads((out / "suite-summary.json").read_text())
     assert {p["id"] for p in summary["prompts"]} == {"a", "b", "c"}
 

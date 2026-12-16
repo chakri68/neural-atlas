@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neural-atlas.dev/schema/model.schema.json",
+  "title": "natlas model description",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["components"],
+  "properties": {
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kind","layer","width","module_path","hook","semantics"],
+        "properties": {
+          "kind": {"type": "string"},
+          "layer": {"type": "integer", "minimum": 0},
+          "width": {"type": "integer", "minimum": 1},
+          "module_path": {"type": "string"},
+          "hook": {"enum": ["forward_pre","forward"]},
+          "semantics": {"type": "string"}
+        }
+      }
+    }
+  }
+}

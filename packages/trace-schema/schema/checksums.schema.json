@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neural-atlas.dev/schema/checksums.schema.json",
+  "title": "natlas checksums",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["algorithm","entries"],
+  "properties": {
+    "algorithm": {"const": "sha256"},
+    "entries": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    }
+  }
+}

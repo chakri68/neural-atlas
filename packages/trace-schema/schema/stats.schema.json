@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neural-atlas.dev/schema/stats.schema.json",
+  "title": "natlas stats",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pct_levels","kinds"],
+  "$defs": {
+    "percentiles": {"type": "array", "items": {"type": "number"}, "minItems": 9, "maxItems": 9},
+    "kind": {
+      "type": "object", "additionalProperties": false,
+      "required": ["layers","shared_content_percentiles","excluded_positions"],
+      "properties": {
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["layer","percentiles_all","percentiles_content","count_all","count_content","nonfinite","max","hist","token_rms"],
+            "properties": {
+              "layer": {"type": "integer", "minimum": 0},
+              "percentiles_all": {"$ref": "#/$defs/percentiles"},
+              "percentiles_content": {"oneOf": [{"$ref": "#/$defs/percentiles"}, {"type": "null"}]},
+              "count_all": {"type": "integer", "minimum": 0},
+              "count_content": {"type": "integer", "minimum": 0},
+              "nonfinite": {"type": "integer", "minimum": 0},
+              "max": {
+                "type": "object", "additionalProperties": false,
+                "required": ["value","position","unit"],
+                "properties": {
+                  "value": {"type": ["number","null"]},
+                  "position": {"type": ["integer","null"], "minimum": 0},
+                  "unit": {"type": ["number","null"]}
+                }
+              },
+              "hist": {
+                "type": "object", "additionalProperties": false,
+                "required": ["edges","counts","below"],
+                "properties": {
+                  "edges": {"type": "array", "items": {"type": "number"}},
+                  "counts": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+                  "below": {"type": "integer", "minimum": 0}
+                }
+              },
+              "token_rms": {"type": "array", "items": {"type": ["number","null"]}}
+            }
+          }
+        },
+        "shared_content_percentiles": {"oneOf": [{"$ref": "#/$defs/percentiles"}, {"type": "null"}]},
+        "excluded_positions": {"type": "array", "items": {"type": "integer", "minimum": 0}}
+      }
+    }
+  },
+  "properties": {
+    "pct_levels": {"type": "array", "items": {"type": "number"}, "minItems": 9, "maxItems": 9},
+    "kinds": {"type": "object", "additionalProperties": {"$ref": "#/$defs/kind"}}
+  }
+}

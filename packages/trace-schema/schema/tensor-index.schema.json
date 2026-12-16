@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neural-atlas.dev/schema/tensor-index.schema.json",
+  "title": "natlas tensor index",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["chunks"],
+  "properties": {
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kind","layer","entry","tensor","position_start","position_end","shape","dtype"],
+        "properties": {
+          "kind": {"type": "string"},
+          "layer": {"type": "integer", "minimum": 0},
+          "entry": {"type": "string", "pattern": "^tensors/[A-Za-z0-9_./-]+\\.safetensors$"},
+          "tensor": {"const": "values"},
+          "position_start": {"type": "integer", "minimum": 0},
+          "position_end": {"type": "integer", "minimum": 1},
+          "shape": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+          "dtype": {"enum": ["float16","float32"]}
+        }
+      }
+    }
+  }
+}

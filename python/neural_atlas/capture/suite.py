@@ -64,7 +64,7 @@ def run_suite(
     statuses: dict[str, str] = {}
     entries: list[dict[str, Any]] = []
     for p in prompts:
-        target = out_dir / p.id
+        target = out_dir / f"{p.id}.natlas"
         entry: dict[str, Any] = {"id": p.id, "category": p.category}
         if target.exists():
             status = "skipped-existing"
@@ -101,19 +101,17 @@ def _write_summary(path: Path, entries: list[dict[str, Any]]) -> None:
     os.replace(tmp, path)
 
 
-def _details_from_manifest(capture_dir: Path) -> dict[str, Any]:
-    """Recover summary fields for an existing capture from its manifest and tokens."""
+def _details_from_manifest(archive: Path) -> dict[str, Any]:
+    """Recover summary fields for an existing capture from its `.natlas` archive."""
+    from ..natlas.reader import open_natlas
+
     try:
-        manifest = json.loads((capture_dir / "manifest.json").read_text())
-        details: dict[str, Any] = {
-            "n_tokens": manifest["num_tokens"],
-            "stop_reason": manifest["stop_reason"],
-            "answer": manifest["generation"]["answer_text"],
+        arc = open_natlas(archive)
+        return {
+            "n_tokens": len(arc.tokens),
+            "n_prompt": sum(1 for t in arc.tokens if t.get("phase") == "prompt"),
+            "stop_reason": arc.manifest["capture"]["stop_reason"],
+            "answer": arc.manifest["text"]["answer"],
         }
-        if "capture" in manifest.get("timing_s", {}):
-            details["capture_s"] = manifest["timing_s"]["capture"]
-        tokens = json.loads((capture_dir / "tokens.json").read_text())
-        details["n_prompt"] = sum(1 for t in tokens if t.get("phase") == "prompt")
     except (OSError, ValueError, KeyError, TypeError):
         return {}
-    return details

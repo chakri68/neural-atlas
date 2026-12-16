@@ -21,7 +21,17 @@ def no_model(monkeypatch):
     ],
 )
 def test_capture_rejects_out_of_range_limits(no_model, tmp_path, flag, value):
-    argv = ["capture", "--model", "m", "--prompt", "p", "--out", str(tmp_path / "o"), flag, value]
+    argv = [
+        "capture",
+        "--model",
+        "m",
+        "--prompt",
+        "p",
+        "--out",
+        str(tmp_path / "o.natlas"),
+        flag,
+        value,
+    ]
     with pytest.raises(SystemExit) as e:
         cli.main(argv)
     assert e.value.code == 2
@@ -48,14 +58,14 @@ def test_suite_rejects_out_of_range_limits(no_model, tmp_path, flag, value):
 
 
 def test_limits_accept_boundaries(no_model, tmp_path):
-    out = tmp_path / "exists"
+    out = tmp_path / "exists.natlas"
     out.mkdir()
     argv = ["capture", "--model", "m", "--prompt", "p", "--out", str(out)]
     assert cli.main([*argv, "--max-new-tokens", "128", "--max-prompt-tokens", "256"]) == 2
 
 
 def test_capture_existing_out_exits_before_loading_model(no_model, tmp_path, capsys):
-    out = tmp_path / "exists"
+    out = tmp_path / "exists.natlas"
     out.mkdir()
     code = cli.main(["capture", "--model", "m", "--prompt", "p", "--out", str(out)])
     assert code == 2
@@ -64,7 +74,7 @@ def test_capture_existing_out_exits_before_loading_model(no_model, tmp_path, cap
 
 def test_dtype_defaults_are_float32():
     p = cli.build_parser()
-    cap = p.parse_args(["capture", "--model", "m", "--prompt", "p", "--out", "o"])
+    cap = p.parse_args(["capture", "--model", "m", "--prompt", "p", "--out", "o.natlas"])
     suite = p.parse_args(["capture-suite", "--model", "m", "--suite", "s", "--out-dir", "d"])
     assert cap.dtype == suite.dtype == "float32"
 

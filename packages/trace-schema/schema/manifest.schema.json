@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neural-atlas.dev/schema/manifest.schema.json",
+  "title": "natlas manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format","schema_version","trace_id","status","provenance","created_at","model","runtime","capture","text","layout_version","files"],
+  "properties": {
+    "format": {"const": "natlas"},
+    "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "trace_id": {"type": "string", "minLength": 1},
+    "status": {"enum": ["complete","partial","cancelled"]},
+    "provenance": {"enum": ["recorded","synthetic"]},
+    "created_at": {"type": "string", "minLength": 1},
+    "model": {
+      "type": "object", "additionalProperties": false,
+      "required": ["architecture","family","checkpoint","revision","num_layers","hidden_size","intermediate_size","vocab_size"],
+      "properties": {
+        "architecture": {"type": "string"},
+        "family": {"type": "string"},
+        "checkpoint": {"type": "string"},
+        "revision": {"type": ["string","null"]},
+        "num_layers": {"type": "integer", "minimum": 1},
+        "hidden_size": {"type": "integer", "minimum": 1},
+        "intermediate_size": {"type": "integer", "minimum": 1},
+        "vocab_size": {"type": "integer", "minimum": 1}
+      }
+    },
+    "runtime": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name","torch_version","transformers_version","python","device","compute_dtype","attention_backend"],
+      "properties": {
+        "name": {"type": "string"},
+        "torch_version": {"type": "string"},
+        "transformers_version": {"type": "string"},
+        "python": {"type": "string"},
+        "device": {"type": "string"},
+        "compute_dtype": {"type": "string"},
+        "attention_backend": {"type": "string"}
+      }
+    },
+    "capture": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tensor_kinds","storage_dtype","batch_size","use_cache","decoding","max_new_tokens","chat_template","stop_reason"],
+      "properties": {
+        "tensor_kinds": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+        "storage_dtype": {"enum": ["float16","float32"]},
+        "batch_size": {"const": 1},
+        "use_cache": {"const": true},
+        "decoding": {"const": "greedy"},
+        "max_new_tokens": {"type": "integer", "minimum": 1},
+        "chat_template": {"type": "boolean"},
+        "stop_reason": {"type": "string"}
+      }
+    },
+    "text": {
+      "type": "object", "additionalProperties": false,
+      "required": ["prompt","answer"],
+      "properties": {"prompt": {"type": "string"}, "answer": {"type": "string"}}
+    },
+    "layout_version": {"const": "1"},
+    "files": {
+      "type": "object", "additionalProperties": false,
+      "required": ["model","tokens","events","tensors","stats","checksums"],
+      "properties": {
+        "model": {"const": "model.json"},
+        "tokens": {"const": "tokens.json"},
+        "events": {"const": "events.json"},
+        "tensors": {"const": "tensors/index.json"},
+        "stats": {"const": "stats.json"},
+        "checksums": {"const": "checksums.json"}
+      }
+    }
+  }
+}

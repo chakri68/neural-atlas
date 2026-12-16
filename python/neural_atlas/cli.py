@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import platform
+import shutil
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 DTYPES = {"bfloat16": "bfloat16", "float32": "float32"}
@@ -54,7 +55,6 @@ def capture_prompt(
     model_id: str,
     revision: str | None,
     dtype: str,
-    load_s: float | None = None,
 ) -> CaptureSummary | None:
     """Capture one prompt into ``out``; returns None if the prompt is too long."""
     import torch
@@ -62,8 +62,9 @@ def capture_prompt(
 
     from .adapters.gated_mlp import GatedMLPAdapter
     from .capture.generate import run_capture
-    from .capture.raw_writer import write_raw_capture
     from .capture.roles import prompt_token_roles
+    from .natlas.chunks import ChunkSink
+    from .natlas.writer import write_natlas
 
     tok = tokenizer
     adapter = GatedMLPAdapter()
@@ -85,52 +86,52 @@ def capture_prompt(
     if revision is None:
         revision = getattr(model.config, "_commit_hash", None)
 
-    t1 = time.perf_counter()
-    result = run_capture(
-        model,
-        ids,
-        points,
-        max_new_tokens=max_new_tokens,
-        tokenizer=tok,
-        eos_token_ids=eos_ids,
-        storage_dtype=getattr(torch, STORAGE[storage]),
-        prompt_roles=roles,
-        special_ids=set(tok.all_special_ids),
-    )
-    capture_s = time.perf_counter() - t1
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f".{out.name}.chunks.", dir=out.parent))
+    try:
+        sink = ChunkSink(work, {p.layer: p.width for p in points}, getattr(torch, STORAGE[storage]))
+        t1 = time.perf_counter()
+        result = run_capture(
+            model,
+            ids,
+            points,
+            max_new_tokens=max_new_tokens,
+            tokenizer=tok,
+            eos_token_ids=eos_ids,
+            storage_dtype=getattr(torch, STORAGE[storage]),
+            prompt_roles=roles,
+            special_ids=set(tok.all_special_ids),
+            sink=sink,
+        )
+        capture_s = time.perf_counter() - t1
 
-    n_prompt = len(ids)
-    answer = tok.decode([t.token_id for t in result.tokens[n_prompt:]], skip_special_tokens=True)
-    timing = {"capture": round(capture_s, 2)}
-    if load_s is not None:
-        timing = {"load": round(load_s, 2), **timing}
-    metadata = {
-        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "provenance": "recorded",
-        "model": {
-            "checkpoint": model_id,
-            "revision": revision,
-            **{k: v for k, v in adapter.describe_topology(model).items() if k != "layers"},
-        },
-        "runtime": {
-            "name": "pytorch",
-            "torch_version": torch.__version__,
-            "transformers_version": transformers.__version__,
-            "python": platform.python_version(),
-            "device": "cpu",
-            "compute_dtype": dtype,
-            "attention_backend": "eager",
-        },
-        "generation": {
-            "decoding": "greedy",
-            "max_new_tokens": max_new_tokens,
-            "chat_template": templated,
-            "prompt_text": prompt,
-            "answer_text": answer,
-        },
-        "timing_s": timing,
-    }
-    written = write_raw_capture(result, Path(out), metadata)
+        n_prompt = len(ids)
+        answer = tok.decode(
+            [t.token_id for t in result.tokens[n_prompt:]], skip_special_tokens=True
+        )
+        metadata = {
+            "provenance": "recorded",
+            "model": {
+                "checkpoint": model_id,
+                "revision": revision,
+                **{k: v for k, v in adapter.describe_topology(model).items() if k != "layers"},
+            },
+            "runtime": {
+                "name": "pytorch",
+                "torch_version": torch.__version__,
+                "transformers_version": transformers.__version__,
+                "python": platform.python_version(),
+                "device": "cpu",
+                "compute_dtype": dtype,
+                "attention_backend": "eager",
+            },
+            "capture": {"max_new_tokens": max_new_tokens, "chat_template": templated},
+            "text": {"prompt": prompt, "answer": answer},
+        }
+        written = write_natlas(result, out, metadata)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     overflow = [s for s, v in result.layer_stats.items() if v["fp16_overflow"]]
     print(f"answer: {answer!r}")
     print(
@@ -163,12 +164,13 @@ def _bounded_int(lo: int, hi: int):
 
 
 def _capture(args: argparse.Namespace) -> int:
+    if not str(args.out).endswith(".natlas"):
+        print(f"error: --out {args.out} must end in .natlas", file=sys.stderr)
+        return 2
     if Path(args.out).exists():
         print(f"error: --out {args.out} already exists", file=sys.stderr)
         return 2
-    t0 = time.perf_counter()
     model, tok = load_model(args.model, args.revision, args.dtype)
-    load_s = time.perf_counter() - t0
     summary = capture_prompt(
         model,
         tok,
@@ -181,7 +183,6 @@ def _capture(args: argparse.Namespace) -> int:
         model_id=args.model,
         revision=args.revision,
         dtype=args.dtype,
-        load_s=load_s,
     )
     return 2 if summary is None else 0
 
