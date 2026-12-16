@@ -1,4 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { Landing } from "../landing/Landing";
+import { DropOverlay, pickFile } from "../landing/OpenFile";
+import { Workspace } from "../workspace/Workspace";
+import { ErrorScreen, LoadingScreen } from "./ErrorScreen";
+import { cancelOpen, closeSession, failSession, useSession } from "./session";
 
 // Dev-only atlas harness; the DEV constant drops it (and its chunk) from production builds.
 const AtlasDev = import.meta.env.DEV
@@ -18,26 +23,46 @@ export function parseHash(hash: string): Route {
   return { name: "landing" };
 }
 
-function Landing() {
-  return (
-    <main className="page">
-      <h1 className="title">Neural Atlas</h1>
-      <section>
-        <h2>Explore a recording</h2>
-      </section>
-      <section>
-        <h2>Run your own model</h2>
-      </section>
-    </main>
-  );
-}
-
-function Workspace() {
-  return (
-    <main className="page">
-      <h2>Workspace</h2>
-    </main>
-  );
+function View() {
+  const session = useSession();
+  useEffect(() => {
+    if (session.status === "idle") window.location.replace("#/");
+  }, [session.status]);
+  switch (session.status) {
+    case "open":
+      return (
+        <Workspace
+          key={session.summary.manifest.trace_id}
+          provider={session.provider}
+          summary={session.summary}
+          source={session.source}
+          onOpen={pickFile}
+          note={session.note}
+          onError={(e) => failSession(e)}
+        />
+      );
+    case "loading":
+      return (
+        <LoadingScreen
+          name={session.name}
+          progress={session.progress}
+          onCancel={() => {
+            cancelOpen();
+            window.location.hash = "#/";
+          }}
+        />
+      );
+    case "error":
+      return (
+        <ErrorScreen
+          name={session.name}
+          message={session.message}
+          details={session.details}
+        />
+      );
+    default:
+      return null;
+  }
 }
 
 function Docs({ page }: { page: string | null }) {
@@ -63,9 +88,22 @@ export function App() {
       </Suspense>
     );
   const route = parseHash(hash);
+  return (
+    <>
+      <Page route={route} />
+      <DropOverlay />
+    </>
+  );
+}
+
+function Page({ route }: { route: Route }) {
+  // Returning to the landing page closes the recording (terminates its worker).
+  useEffect(() => {
+    if (route.name === "landing") closeSession();
+  }, [route.name]);
   switch (route.name) {
     case "view":
-      return <Workspace />;
+      return <View />;
     case "docs":
       return <Docs page={route.page} />;
     default:

@@ -30,9 +30,11 @@ describe("production build", () => {
     // purpose: Pixi v8 keeps its `new Function` code paths in the bundle even though
     // `pixi.js/unsafe-eval` replaces them at runtime, so a text check there cannot pass. That the
     // page really runs under the CSP (no 'unsafe-eval') is checked by the e2e suite (Task 9).
-    for (const f of readdirSync(assets).filter((f) =>
+    const workerFiles = readdirSync(assets).filter((f) =>
       /^worker.*\.js$/.test(f),
-    )) {
+    );
+    expect(workerFiles.length).toBeGreaterThan(0);
+    for (const f of workerFiles) {
       expect(readFileSync(join(assets, f), "utf8")).not.toMatch(CODEGEN);
     }
     const css = readdirSync(assets).filter((f) => f.endsWith(".css"));

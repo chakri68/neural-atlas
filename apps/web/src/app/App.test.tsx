@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
+import { closeSession, openRecording } from "./session";
 
 afterEach(() => {
   cleanup();
+  closeSession();
   window.location.hash = "";
 });
 
@@ -27,10 +29,22 @@ describe("App routing", () => {
     expect(screen.getByRole("heading", { name: "Docs" })).toBeTruthy();
   });
 
-  it("#/view renders the workspace placeholder", () => {
+  it("#/view with no recording goes back to the landing page", async () => {
     window.location.hash = "#/view";
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Workspace" })).toBeTruthy();
+    await waitFor(() => expect(window.location.hash).toBe("#/"));
+  });
+
+  it("opening a non-.natlas file shows the error screen with the exact message", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    await openRecording({ file: new File(["x"], "notes.txt") });
+    expect(
+      await screen.findByText(
+        "This file isn't a valid Neural Atlas recording.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Details")).toBeTruthy();
   });
 });
 

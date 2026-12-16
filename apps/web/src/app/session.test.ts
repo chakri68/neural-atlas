@@ -1,0 +1,205 @@
+import { createHash } from "node:crypto";
+import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHandlers } from "../trace/handlers";
+import { ArchiveTraceProvider } from "../trace/provider";
+import { serve } from "../trace/rpc";
+import {
+  cancelOpen,
+  closeSession,
+  exportRecording,
+  getSession,
+  openRecording,
+  setProviderFactory,
+} from "./session";
+
+// jsdom rewrites import.meta.url, so resolve fixtures from the package directory (cwd).
+const fixture = (name: string): Uint8Array =>
+  new Uint8Array(
+    readFileSync(resolve(process.cwd(), "../../examples/fixtures", name)),
+  );
+
+const created: ArchiveTraceProvider[] = [];
+function inProcess() {
+  const p = new ArchiveTraceProvider(() => {
+    const { port1, port2 } = new MessageChannel();
+    serve(port2, createHandlers());
+    return {
+      port: port1,
+      terminate: () => {
+        port1.close();
+        port2.close();
+      },
+    };
+  });
+  created.push(p);
+  return p;
+}
+
+// jsdom's File cannot cross a MessageChannel; Node's can (as a browser File does to a Worker).
+const fileOf = (name: string, bytes = fixture(name)) =>
+  new NodeFile([bytes as unknown as ArrayBuffer], name) as unknown as File;
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+beforeEach(() => {
+  created.length = 0;
+  setProviderFactory(inProcess);
+  window.location.hash = "#/";
+});
+afterEach(() => {
+  closeSession();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("openRecording", () => {
+  it("opens a file, routes to #/view and holds the summary", async () => {
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    const s = getSession();
+    expect(s.status).toBe("open");
+    if (s.status === "open") expect(s.summary.tokens).toHaveLength(14);
+    expect(window.location.hash).toBe("#/view");
+  });
+
+  it("closes the previous provider when a second recording opens", async () => {
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    const first = created[0]!;
+    const close = vi.spyOn(first, "close");
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(created).toHaveLength(2);
+  });
+
+  it("closeSession closes the provider and returns to idle", async () => {
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    const close = vi.spyOn(created[0]!, "close");
+    closeSession();
+    expect(close).toHaveBeenCalled();
+    expect(getSession().status).toBe("idle");
+  });
+
+  it("routes a version-2 recording to the exact version message", async () => {
+    await openRecording({ file: fileOf("tiny-bad-version.natlas") });
+    const s = getSession();
+    expect(s.status).toBe("error");
+    if (s.status === "error") {
+      expect(s.message).toMatch(
+        /^This recording was made by a newer version of Neural Atlas \(format 2\)\. Update the viewer to open it\.$/,
+      );
+    }
+    expect(window.location.hash).toBe("#/view");
+  });
+
+  it("routes a bad-path recording to the invalid message, details kept", async () => {
+    await openRecording({ file: fileOf("tiny-bad-path.natlas") });
+    const s = getSession();
+    expect(s.status).toBe("error");
+    if (s.status === "error") {
+      expect(s.message).toBe("This file isn't a valid Neural Atlas recording.");
+      expect(s.details.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("rejects files that are not .natlas without opening them", async () => {
+    await openRecording({ file: new File(["hello"], "notes.txt") });
+    const s = getSession();
+    expect(s.status).toBe("error");
+    if (s.status === "error")
+      expect(s.message).toBe("This file isn't a valid Neural Atlas recording.");
+    expect(created).toHaveLength(0);
+  });
+
+  it("reports a damaged recording via fail()", async () => {
+    const { failSession } = await import("./session");
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    const { NatlasError } = await import("../trace/errors");
+    failSession(new NatlasError("damaged", { entry: "tensors/x.safetensors" }));
+    const s = getSession();
+    expect(s.status).toBe("error");
+    if (s.status === "error")
+      expect(s.message).toBe(
+        "This recording is damaged: tensors/x.safetensors doesn't match its checksum.",
+      );
+  });
+});
+
+describe("fetching by URL", () => {
+  it("fetches same-origin, reports progress and opens", async () => {
+    const bytes = fixture("tiny-valid.natlas");
+    vi.stubGlobal("Blob", NodeBlob); // see fileOf: jsdom Blobs cannot reach the in-process worker
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: string) => {
+        const r = new Response(bytes as BodyInit, {
+          headers: { "content-length": String(bytes.length) },
+        });
+        Object.defineProperty(r, "url", { value: new URL(u, location.href) });
+        return r;
+      }),
+    );
+    const seen: (number | null)[] = [];
+    const unsub = (await import("./session")).subscribe(() => {
+      const s = getSession();
+      if (s.status === "loading") seen.push(s.progress);
+    });
+    await openRecording({ url: "./examples/tiny-synthetic.natlas", name: "t" });
+    unsub();
+    expect(getSession().status).toBe("open");
+    expect(seen.length).toBeGreaterThan(0);
+  });
+
+  it("refuses URLs on another origin without fetching", async () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    await openRecording({ url: "https://evil.example/x.natlas", name: "x" });
+    expect(f).not.toHaveBeenCalled();
+    expect(getSession().status).toBe("error");
+  });
+
+  it("cancelOpen aborts the fetch and returns to idle", async () => {
+    let signal: AbortSignal | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_u: string, init?: RequestInit) =>
+          new Promise((_res, rej) => {
+            signal = init?.signal ?? undefined;
+            signal?.addEventListener("abort", () =>
+              rej(new DOMException("aborted", "AbortError")),
+            );
+          }),
+      ),
+    );
+    const p = openRecording({ url: "./examples/a.natlas", name: "a" });
+    expect(getSession().status).toBe("loading");
+    cancelOpen();
+    await p;
+    expect(signal?.aborted).toBe(true);
+    expect(getSession().status).toBe("idle");
+  });
+});
+
+describe("exportRecording", () => {
+  it("downloads the original bytes unchanged under the original name", async () => {
+    const bytes = fixture("tiny-valid.natlas");
+    await openRecording({ file: fileOf("mine.natlas", bytes) });
+    let blob: Blob | undefined;
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      blob = b;
+      return "blob:x";
+    });
+    URL.revokeObjectURL = vi.fn();
+    let download = "";
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      download = this.download;
+    });
+    exportRecording();
+    expect(download).toBe("mine.natlas");
+    const out = new Uint8Array(await blob!.arrayBuffer());
+    expect(sha(out)).toBe(sha(bytes));
+  });
+});

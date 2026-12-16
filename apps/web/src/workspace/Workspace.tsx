@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
+import { downloadBlob } from "../app/session";
 import { AtlasCanvas } from "../atlas/AtlasCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
@@ -20,6 +21,8 @@ export interface WorkspaceProps {
   summary: TraceSummary;
   /** The opened bytes, kept for Export. */
   source: { blob: Blob; name: string };
+  /** Licence note of a gallery recording, shown in the top bar. */
+  note?: string;
   onOpen?: () => void;
   /** Called on verification or rendering failures (Task 7 shows the error screen). */
   onError?: (err: unknown) => void;
@@ -36,6 +39,7 @@ export function Workspace({
   provider,
   summary,
   source,
+  note,
   onOpen,
   onError,
 }: WorkspaceProps) {
@@ -95,14 +99,7 @@ export function Workspace({
   const legendLayer = s.selection?.layer ?? s.hover?.layer ?? 0;
   const activeLayer = s.selection?.layer ?? null;
 
-  const exportBytes = () => {
-    const url = URL.createObjectURL(source.blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = source.name;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const exportBytes = () => downloadBlob(source.blob, source.name);
 
   if (fatal !== null) {
     return (
@@ -120,6 +117,7 @@ export function Workspace({
       <TopBar
         summary={summary}
         name={source.name}
+        note={note}
         kind={kind}
         leftOpen={s.leftOpen}
         rightOpen={s.rightOpen}

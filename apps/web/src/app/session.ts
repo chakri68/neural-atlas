@@ -1,0 +1,200 @@
+/**
+ * The one open recording. Holds the provider, the summary and the original Blob (for Export),
+ * closes the previous provider whenever a new recording opens, and routes to `#/view`.
+ * Every failure becomes `{status: "error"}` with the exact user message.
+ */
+import { useSyncExternalStore } from "react";
+import { NatlasError, invalid } from "../trace/errors";
+import {
+  ArchiveTraceProvider,
+  type TraceProvider,
+  type TraceSummary,
+} from "../trace/provider";
+
+export type OpenSource =
+  | { file: File }
+  /** `note` is the gallery licence note, shown in the workspace top bar. */
+  | { url: string; name: string; note?: string };
+
+export type Session =
+  | { status: "idle" }
+  | {
+      status: "loading";
+      name: string;
+      /** 0..1 when the size is known, otherwise null (indeterminate). */
+      progress: number | null;
+    }
+  | {
+      status: "open";
+      provider: TraceProvider;
+      summary: TraceSummary;
+      source: { blob: Blob; name: string };
+      note?: string;
+    }
+  | { status: "error"; name: string; message: string; details: string[] };
+
+let state: Session = { status: "idle" };
+let provider: TraceProvider | null = null;
+let abort: AbortController | null = null;
+let generation = 0;
+let makeProvider: () => TraceProvider = () => new ArchiveTraceProvider();
+const listeners = new Set<() => void>();
+
+function set(next: Session) {
+  state = next;
+  for (const l of [...listeners]) l();
+}
+
+export const getSession = (): Session => state;
+export function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+export const useSession = (): Session =>
+  useSyncExternalStore(subscribe, getSession, getSession);
+
+/** Test hook: replaces how providers are created (the browser one needs a real Worker). */
+export function setProviderFactory(f: () => TraceProvider): void {
+  makeProvider = f;
+}
+
+function teardown() {
+  abort?.abort();
+  abort = null;
+  provider?.close();
+  provider = null;
+}
+
+/** Closes the recording (terminating its worker) and returns to the idle state. */
+export function closeSession(): void {
+  generation++;
+  teardown();
+  if (state.status !== "idle") set({ status: "idle" });
+}
+
+/** Cancels an in-flight download or open and goes back to the landing page. */
+export function cancelOpen(): void {
+  closeSession();
+}
+
+const NATLAS_RE = /\.natlas$/i;
+
+function describeError(e: unknown): {
+  message: string;
+  details: string[];
+} {
+  if (e instanceof NatlasError)
+    return { message: e.userMessage, details: e.details };
+  const err = invalid();
+  return {
+    message: err.userMessage,
+    details: [e instanceof Error ? e.message : String(e)],
+  };
+}
+
+/** Stops rendering and shows the error screen (also used by the workspace on damaged chunks). */
+export function failSession(e: unknown, name?: string): void {
+  generation++;
+  const keep =
+    name ?? (state.status === "open" ? state.source.name : "recording");
+  teardown();
+  set({ status: "error", name: keep, ...describeError(e) });
+  if (window.location.hash !== "#/view") window.location.hash = "#/view";
+}
+
+function checkSameOrigin(url: string): URL {
+  let u: URL;
+  try {
+    u = new URL(url, window.location.href);
+  } catch {
+    throw invalid(`not a valid URL: ${url}`);
+  }
+  if (u.origin !== window.location.origin)
+    throw invalid(`recordings can only be loaded from this site: ${u.origin}`);
+  return u;
+}
+
+async function download(
+  url: string,
+  signal: AbortSignal,
+  onProgress: (p: number | null) => void,
+): Promise<Blob> {
+  const u = checkSameOrigin(url);
+  const res = await fetch(u.href, { signal, credentials: "omit" });
+  if (res.url) checkSameOrigin(res.url);
+  if (!res.ok) throw invalid(`download failed: HTTP ${res.status}`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  const body = res.body;
+  if (!body) return res.blob();
+  const reader = body.getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let got = 0;
+  onProgress(total ? 0 : null);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value as Uint8Array<ArrayBuffer>);
+    got += value.byteLength;
+    onProgress(total ? Math.min(got / total, 1) : null);
+  }
+  return new Blob(parts, { type: "application/octet-stream" });
+}
+
+export async function openRecording(source: OpenSource): Promise<void> {
+  const name = "file" in source ? source.file.name : source.name;
+  const mine = ++generation;
+  teardown();
+  const ctl = new AbortController();
+  abort = ctl;
+  set({ status: "loading", name, progress: null });
+  if (window.location.hash !== "#/view") window.location.hash = "#/view";
+  let next: TraceProvider | null = null;
+  try {
+    let blob: Blob;
+    if ("file" in source) {
+      if (!NATLAS_RE.test(source.file.name))
+        throw invalid("only .natlas files can be opened");
+      blob = source.file;
+    } else {
+      blob = await download(source.url, ctl.signal, (progress) => {
+        if (mine === generation) set({ status: "loading", name, progress });
+      });
+    }
+    if (mine !== generation) return;
+    next = makeProvider();
+    provider = next;
+    const summary = await next.open(blob, name);
+    if (mine !== generation) {
+      next.close();
+      return;
+    }
+    set({
+      status: "open",
+      provider: next,
+      summary,
+      source: { blob, name: "file" in source ? source.file.name : name },
+      ...("note" in source && source.note ? { note: source.note } : {}),
+    });
+  } catch (e) {
+    if (mine !== generation) {
+      next?.close();
+      return;
+    }
+    failSession(e, name);
+  }
+}
+
+/** Downloads the original bytes, unchanged, under the original file name. */
+export function exportRecording(): void {
+  if (state.status !== "open") return;
+  downloadBlob(state.source.blob, state.source.name);
+}
+
+export function downloadBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}

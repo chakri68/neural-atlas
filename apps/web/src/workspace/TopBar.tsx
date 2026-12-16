@@ -4,6 +4,7 @@ import { kindLabel } from "./format";
 export interface TopBarProps {
   summary: TraceSummary;
   name: string;
+  note?: string | undefined;
   kind: string;
   leftOpen: boolean;
   rightOpen: boolean;
@@ -36,6 +37,7 @@ export function TopBar(p: TopBarProps) {
       {m.provenance === "synthetic" ? (
         <span className="badge">SYNTHETIC</span>
       ) : null}
+      {p.note ? <span className="muted small">{p.note}</span> : null}
       <span className="muted small">
         {`${m.model.family} · ${kindLabel(p.kind)} · ${m.capture.storage_dtype}`}
       </span>
