@@ -18,3 +18,8 @@ Every object schema sets `additionalProperties: false`. Format version: `schema_
 Arrays and strings carry `maxItems` / `maxLength` caps (for example at most 1,048,576 tokens,
 4,096 layers per kind and 100,000 chunks) so a reader that validates with the schemas alone gets
 bounded work on untrusted files. The caps sit well above real recordings.
+
+`stats.json` `shared_content_percentiles` pools content-position |x| over all layers of a kind.
+Its last value (max) is exact. The levels below max are exact when each layer has at most
+1,000,000 finite content values, and otherwise estimated from a seeded uniform sample of
+1,000,000 values per layer. `max.unit` is the unit (column) index of the layer max.

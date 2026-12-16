@@ -9,7 +9,9 @@ from neural_atlas.capture.generate import TokenRecord
 from neural_atlas.natlas.chunks import ChunkInfo, read_layer
 
 CONTENT_ROLES = ("content", "generated")
-# Cap on |x| values kept per layer for the cross-layer pooled percentiles.
+# Cap on |x| values sampled per layer for the cross-layer pooled percentiles. Below the cap the
+# pooled percentiles are exact; above it they are estimated from a seeded uniform sample, and
+# the pooled max is always exact.
 SHARED_SAMPLE_PER_LAYER = 1_000_000
 
 
@@ -32,6 +34,8 @@ def build_stats(
     layer_ids = sorted({c.layer for c in chunks if c.kind == kind})
     layers: list[dict] = []
     pooled: list[np.ndarray] = []
+    pooled_max = -1.0
+    rng = np.random.default_rng(0)
     for layer in layer_ids:
         x = read_layer([c for c in chunks if c.kind == kind], layer).float().numpy()
         if x.shape[0] != len(recorded):
@@ -43,6 +47,8 @@ def build_stats(
         has_content = content_rows.size > 0
         x_content = x[content_rows] if has_content else None
         stats_content = layer_stats(x_content) if has_content else None
+        if stats_content is not None and stats_content["count"] == 0:
+            stats_content = None  # every content value is non-finite: no content scale
         finite = np.where(np.isfinite(absx), absx, -1.0)
         flat = int(np.argmax(finite))
         row, col = divmod(flat, absx.shape[1])
@@ -78,15 +84,20 @@ def build_stats(
         if has_content:
             vals = np.abs(x_content.astype(np.float32)).ravel()
             vals = vals[np.isfinite(vals)]
+            if vals.size:
+                pooled_max = max(pooled_max, float(vals.max()))
             if vals.size > SHARED_SAMPLE_PER_LAYER:
-                step = int(np.ceil(vals.size / SHARED_SAMPLE_PER_LAYER))
-                vals = vals[::step]
+                # A seeded uniform sample: a fixed stride over the row-major slice would only
+                # ever see the columns it lands on whenever the stride divides the width.
+                pick = rng.choice(vals.size, SHARED_SAMPLE_PER_LAYER, replace=False)
+                vals = vals[np.sort(pick)]
             pooled.append(vals.copy())
     shared = None
     if pooled:
         allv = np.concatenate(pooled)
         if allv.size:
             shared = [float(v) for v in np.percentile(allv, PCT_LEVELS)]
+            shared[-1] = pooled_max  # the max is exact even when the rest is estimated
     return {
         "pct_levels": _json_pct_levels(),
         "kinds": {
