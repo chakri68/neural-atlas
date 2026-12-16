@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   GUTTER,
   LAYER_GAP,
+  componentWidths,
   fitCamera,
+  hoverPosition,
+  hoverUnit,
+  tileGeometry,
   layerDataRects,
   layerTop,
   nonFiniteCells,
@@ -15,8 +19,8 @@ import {
 
 describe("units layout", () => {
   it("picks units 0-47 of a width-48 layer and nothing in the trailing cells", () => {
-    const L = unitsLayout(3, 48);
-    expect(L.rows).toBe(1);
+    const L = unitsLayout(Array<number>(3).fill(48));
+    expect(L.layerRows).toEqual([1, 1, 1]);
     for (let c = 0; c < 128; c++) {
       const hit = pickUnit(L, GUTTER + c + 0.5, 0.5);
       expect(hit).toEqual(c < 48 ? { layer: 0, unit: c } : null);
@@ -24,8 +28,8 @@ describe("units layout", () => {
   });
 
   it("places unit 6911 of a width-6912 layer at (127, 53)", () => {
-    const L = unitsLayout(26, 6912);
-    expect(L.rows).toBe(54);
+    const L = unitsLayout(Array<number>(26).fill(6912));
+    expect(L.layerRows[0]).toBe(54);
     const r = unitRect(L, 0, 6911);
     expect(r).toEqual({ x: GUTTER + 127, y: 53, w: 1, h: 1 });
     expect(pickUnit(L, GUTTER + 127.5, 53.5)).toEqual({
@@ -46,7 +50,7 @@ describe("units layout", () => {
   });
 
   it("stacks layers with a 4-cell gap that is not pickable", () => {
-    const L = unitsLayout(3, 256);
+    const L = unitsLayout(Array<number>(3).fill(256));
     expect(layerTop(L, 0)).toBe(0);
     expect(layerTop(L, 1)).toBe(6);
     expect(layerTop(L, 2)).toBe(12);
@@ -59,7 +63,7 @@ describe("units layout", () => {
   });
 
   it("does not pick the gutter, outside the world, or past the last layer", () => {
-    const L = unitsLayout(2, 300);
+    const L = unitsLayout(Array<number>(2).fill(300));
     expect(pickUnit(L, 3, 0.5)).toBeNull();
     expect(pickUnit(L, GUTTER - 0.01, 0.5)).toBeNull();
     expect(pickUnit(L, GUTTER + 128.5, 0.5)).toBeNull();
@@ -71,13 +75,13 @@ describe("units layout", () => {
   });
 
   it("gives hatch rects that cover data cells only, never trailing cells", () => {
-    expect(layerDataRects(unitsLayout(3, 48), 1)).toEqual([
+    expect(layerDataRects(unitsLayout(Array<number>(3).fill(48)), 1)).toEqual([
       { x: GUTTER, y: 5, w: 48, h: 1 },
     ]);
-    expect(layerDataRects(unitsLayout(1, 6912), 0)).toEqual([
-      { x: GUTTER, y: 0, w: 128, h: 54 },
-    ]);
-    expect(layerDataRects(unitsLayout(1, 300), 0)).toEqual([
+    expect(layerDataRects(unitsLayout(Array<number>(1).fill(6912)), 0)).toEqual(
+      [{ x: GUTTER, y: 0, w: 128, h: 54 }],
+    );
+    expect(layerDataRects(unitsLayout(Array<number>(1).fill(300)), 0)).toEqual([
       { x: GUTTER, y: 0, w: 128, h: 2 },
       { x: GUTTER, y: 2, w: 44, h: 1 },
     ]);
@@ -119,5 +123,116 @@ describe("fitCamera", () => {
     // The world centre lands in the centre of the margin box.
     expect(cam.x + 50 * cam.scale).toBe(80 + 250);
     expect(cam.y + 25 * cam.scale).toBe(20 + 180);
+  });
+});
+
+describe("per-layer widths", () => {
+  it("reads widths per kind and layer from model.json components", () => {
+    const comps = [
+      { kind: "mlp.intermediate", layer: 0, width: 48 },
+      { kind: "mlp.intermediate", layer: 2, width: 300 },
+      { kind: "resid", layer: 1, width: 7 },
+    ];
+    expect(componentWidths(comps, "mlp.intermediate", 3)).toEqual([
+      48,
+      null,
+      300,
+    ]);
+  });
+
+  it("stacks layers of different widths by their own row counts", () => {
+    const L = unitsLayout([48, 300, 129]);
+    expect(L.layerRows).toEqual([1, 3, 2]);
+    expect(L.tops).toEqual([0, 5, 12]);
+    expect(L.worldHeight).toBe(14);
+    expect(pickUnit(L, GUTTER + 0.5, 5.5)).toEqual({ layer: 1, unit: 0 });
+    expect(pickUnit(L, GUTTER + 43.5, 7.5)).toEqual({ layer: 1, unit: 299 });
+    expect(pickUnit(L, GUTTER + 44.5, 7.5)).toBeNull();
+    expect(pickUnit(L, GUTTER + 0.5, 13.5)).toEqual({ layer: 2, unit: 128 });
+    expect(pickUnit(L, GUTTER + 1.5, 13.5)).toBeNull();
+    expect(pickUnit(L, GUTTER + 0.5, 9.5)).toBeNull();
+    expect(unitRect(L, 2, 128)).toEqual({ x: GUTTER, y: 13, w: 1, h: 1 });
+    expect(layerDataRects(L, 2)).toEqual([
+      { x: GUTTER, y: 12, w: 128, h: 1 },
+      { x: GUTTER, y: 13, w: 1, h: 1 },
+    ]);
+  });
+});
+
+describe("tileGeometry", () => {
+  it("maps pooled cell (i, j) onto world cells [i*2^k, (i+1)*2^k) for 54 rows", () => {
+    const L = unitsLayout(Array<number>(2).fill(6912));
+    for (const level of [1, 2, 3]) {
+      const n = 2 ** level;
+      const tileCols = Math.ceil(128 / n);
+      const tileRows = Math.ceil(54 / n);
+      const g = tileGeometry(L, 1, level, tileCols, tileRows);
+      // The sprite covers exactly the layer grid: nothing spills into the gap.
+      expect(g.rect).toEqual({ x: GUTTER, y: 58, w: 128, h: 54 });
+      // The texture frame is the part of the tile that lies over the grid.
+      expect(g.frame).toEqual({ w: 128 / n, h: 54 / n });
+      expect(g.frame.h).toBeLessThanOrEqual(tileRows);
+      // One texel spans exactly 2^k world cells in both directions.
+      expect(g.rect.w / g.frame.w).toBe(n);
+      expect(g.rect.h / g.frame.h).toBe(n);
+      const j = tileRows - 1;
+      const y0 = g.rect.y + j * (g.rect.h / g.frame.h);
+      expect(y0).toBe(58 + j * n);
+    }
+  });
+
+  it("uses the whole tile at full resolution", () => {
+    const L = unitsLayout([48]);
+    expect(tileGeometry(L, 0, 0, 128, 1)).toEqual({
+      rect: { x: GUTTER, y: 0, w: 128, h: 1 },
+      frame: { w: 128, h: 1 },
+    });
+  });
+});
+
+describe("hover", () => {
+  const L = unitsLayout(Array<number>(3).fill(48));
+  const all = () => true;
+
+  it("reports a recorded unit without a flag", () => {
+    expect(hoverUnit(L, GUTTER + 5.5, 5.5, true, all)).toEqual({
+      layer: 1,
+      unit: 5,
+    });
+  });
+
+  it("derives Not recorded from the position, not from what is drawn", () => {
+    expect(hoverUnit(L, GUTTER + 5.5, 5.5, false, all)).toEqual({
+      layer: 1,
+      unit: 5,
+      notRecorded: true,
+    });
+  });
+
+  it("marks a missing layer as Not recorded", () => {
+    expect(hoverUnit(L, GUTTER + 5.5, 5.5, true, (l) => l !== 1)).toEqual({
+      layer: 1,
+      unit: 5,
+      notRecorded: true,
+    });
+  });
+
+  it("returns null for trailing cells even at an unrecorded position", () => {
+    expect(hoverUnit(L, GUTTER + 50.5, 5.5, false, all)).toBeNull();
+  });
+
+  it("overview: maps rows to layer ids and flags unrecorded tokens", () => {
+    const O = overviewLayout(2, 4);
+    const rec = (p: number) => p < 3;
+    expect(hoverPosition(O, 1.5, 1.5, [0, 5], rec)).toEqual({
+      layer: 5,
+      position: 1,
+    });
+    expect(hoverPosition(O, 3.5, 0.5, [0, 5], rec)).toEqual({
+      layer: 0,
+      position: 3,
+      notRecorded: true,
+    });
+    expect(hoverPosition(O, 4.5, 0.5, [0, 5], rec)).toBeNull();
   });
 });

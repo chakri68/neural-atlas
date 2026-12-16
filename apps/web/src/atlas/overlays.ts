@@ -3,6 +3,7 @@ import {
   BufferImageSource,
   Container,
   Graphics,
+  Rectangle,
   Sprite,
   Text,
   Texture,
@@ -48,6 +49,7 @@ export function rgbaTexture(
   width: number,
   height: number,
   addressMode: "clamp-to-edge" | "repeat" = "clamp-to-edge",
+  frame?: { w: number; h: number },
 ): Texture {
   const source = new BufferImageSource({
     resource: new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength),
@@ -59,7 +61,10 @@ export function rgbaTexture(
     alphaMode: "premultiply-alpha-on-upload",
   });
   countTexture(1);
-  return new Texture({ source });
+  return new Texture({
+    source,
+    ...(frame && { frame: new Rectangle(0, 0, frame.w, frame.h) }),
+  });
 }
 
 export function destroyCountedTexture(t: Texture): void {
@@ -103,10 +108,6 @@ export class HatchLayer {
 
   showAll(on: boolean): void {
     for (const id of this.groups.keys()) this.show(id, on);
-  }
-
-  isShown(id: number): boolean {
-    return this.groups.get(id)?.[0]?.visible ?? false;
   }
 
   /** Keep one texel per CSS pixel at any zoom. */

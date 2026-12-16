@@ -20,18 +20,21 @@ import {
 import type { TraceProvider, TraceSummary, UnitTile } from "../trace/provider";
 import type { Palette, Transform } from "./colour";
 import {
+  componentWidths,
   fitCamera,
+  hoverPosition,
+  hoverUnit,
   layerDataRects,
   layerRect,
   layerTop,
   nonFiniteCells,
   overviewLayout,
-  pickPosition,
-  pickUnit,
   positionRect,
+  tileGeometry,
   unitRect,
   unitsLayout,
   type AtlasLayout,
+  type HoverCell,
   type Margins,
   type OverviewLayout,
   type PositionCell,
@@ -53,8 +56,10 @@ import { TextureCache } from "./textures";
 
 export type AtlasView = "overview" | "units";
 export type Cell = UnitCell | PositionCell;
-/** A hovered cell; `notRecorded` marks the unrecorded token or a missing layer. */
-export type HoverCell = Cell & { notRecorded?: true };
+export type { HoverCell };
+
+/** A worker tile plus the part of it that lies over the layer grid (see tileGeometry). */
+type FramedTile = UnitTile & { frame?: { w: number; h: number } };
 
 export interface CameraCommand {
   type: "fit" | "zoomIn" | "zoomOut" | "focus";
@@ -104,10 +109,20 @@ class TileTexture {
   readonly texture: Texture;
   readonly recorded: boolean;
   readonly nonFinite: number[];
+  readonly width: number;
+  readonly height: number;
 
-  constructor(img: UnitTile) {
-    this.texture = rgbaTexture(img.rgba, img.width, img.height);
+  constructor(img: FramedTile) {
+    this.texture = rgbaTexture(
+      img.rgba,
+      img.width,
+      img.height,
+      "clamp-to-edge",
+      img.frame,
+    );
     this.recorded = img.recorded;
+    this.width = img.width;
+    this.height = img.height;
     this.nonFinite = img.recorded ? nonFiniteCells(img.rgba) : [];
   }
 
@@ -133,7 +148,7 @@ export class AtlasEngine {
   private readonly outlines = new Outlines();
   private readonly labels = new LayerLabels();
   private readonly minimap: Minimap;
-  private readonly cache = new TextureCache<TileTexture, UnitTile>(
+  private readonly cache = new TextureCache<TileTexture, FramedTile>(
     (img) => new TileTexture(img),
   );
   private layerSprites: Sprite[] = [];
@@ -141,6 +156,13 @@ export class AtlasEngine {
   /** Key of the texture each main sprite shows (index = layer; overview uses 0). */
   private shown: (string | null)[] = [];
   private miniShown: (string | null)[] = [];
+  /** Token position of the texture each main / minimap sprite shows. */
+  private shownPos: (number | null)[] = [];
+  private miniPos: (number | null)[] = [];
+  /** Width per layer for the current kind (null: no component in model.json). */
+  private widths: (number | null)[] = [];
+  /** Layers whose tile came back `recorded: false` at a recorded position (no chunk). */
+  private missingLayers = new Set<number>();
   private readonly pending = new Set<string>();
   private requests = new AbortController();
   private paramsKey = "";
@@ -291,6 +313,8 @@ export class AtlasEngine {
       this.requests = new AbortController();
       this.pending.clear();
     }
+    // Hover depends only on state (token, layer), so report it now, not on the next frame.
+    if (!initial) this.updateHover();
     this.wake();
   }
 
@@ -348,10 +372,18 @@ export class AtlasEngine {
     const { summary, view } = this.state;
     const tokens = summary.tokens.length;
     if (view === "units") {
-      const L = unitsLayout(
+      this.widths = componentWidths(
+        summary.model.components,
+        this.kind,
         summary.manifest.model.num_layers,
-        summary.manifest.model.intermediate_size,
       );
+      this.missingLayers = new Set();
+      // A layer with no component still gets a (hatched) slot of the most common size.
+      const known = this.widths.filter((w): w is number => w !== null);
+      const fallback = known.length
+        ? Math.max(...known)
+        : summary.manifest.model.intermediate_size;
+      const L = unitsLayout(this.widths.map((w) => w ?? fallback));
       this.layout = L;
       this.layerSprites.forEach((s) => s.destroy());
       this.layerSprites = Array.from({ length: L.layers }, (_, l) => {
@@ -363,6 +395,8 @@ export class AtlasEngine {
         return s;
       });
       this.shown = Array.from({ length: L.layers }, () => null);
+      this.shownPos = Array.from({ length: L.layers }, () => null);
+      this.miniPos = Array.from({ length: L.layers }, () => null);
       const groups = new Map<number, Rect[]>();
       for (let l = 0; l < L.layers; l++) groups.set(l, layerDataRects(L, l));
       this.hatch.setRegions(groups);
@@ -414,9 +448,14 @@ export class AtlasEngine {
     return k ? k.layers.map((l) => l.layer).sort((a, b) => a - b) : [];
   }
 
-  private hasLayerStats(layer: number): boolean {
+  /** Whether `layer` has data for the current kind (independent of the token). */
+  private layerAvailable(layer: number): boolean {
     const k = this.state.summary.stats.kinds[this.kind];
-    return !!k?.layers.some((l) => l.layer === layer);
+    return (
+      this.widths[layer] != null &&
+      !this.missingLayers.has(layer) &&
+      !!k?.layers.some((l) => l.layer === layer)
+    );
   }
 
   private fitCamera(): SavedCamera {
@@ -560,53 +599,76 @@ export class AtlasEngine {
   private syncUnits(L: UnitsLayout, scale: number): void {
     this.level = chooseLevel(scale, this.level);
     const vis = this.visibleWorld();
-    const stride = L.rows + L.gap;
-    const first = Math.max(0, Math.floor(vis.y / stride));
-    const last = Math.min(L.layers - 1, Math.floor((vis.y + vis.h) / stride));
+    const position = this.state.position;
     const recordedPos = this.positionRecorded();
     const miniLevel = idealLevel(this.minimap.cellPx);
     const markers: Rect[] = [];
 
     for (let l = 0; l < L.layers; l++) {
       const sprite = this.layerSprites[l]!;
-      if (!recordedPos || !this.hasLayerStats(l)) {
+      // The hatch follows the token and the layer at once, never a tile still in flight.
+      const available = recordedPos && this.layerAvailable(l);
+      this.hatch.show(l, !available);
+      // Never show another token's data: hide it until this token's tile arrives.
+      if (!available || this.shownPos[l] !== position) {
         sprite.visible = false;
         this.shown[l] = null;
-        this.hatch.show(l, true);
+        this.shownPos[l] = null;
+      }
+      if (!available || this.miniPos[l] !== position) {
         this.minimap.setTexture(l, null, layerRect(L, l));
         this.miniShown[l] = null;
-        continue;
+        this.miniPos[l] = null;
       }
-      if (l >= first && l <= last) {
+      if (!available) continue;
+
+      const top = layerTop(L, l);
+      const inView = top + L.layerRows[l]! >= vis.y && top <= vis.y + vis.h;
+      if (inView) {
         const tt = this.ensureUnitTile(l, this.level);
-        if (tt) {
-          const key = this.unitKey(l, this.level);
+        if (tt && this.noteRecorded(l, tt)) {
+          const g = tileGeometry(L, l, this.level, tt.width, tt.height);
           sprite.texture = tt.texture;
-          const r = layerRect(L, l);
-          sprite.position.set(r.x, r.y);
-          sprite.width = r.w;
-          sprite.height = r.h;
-          sprite.visible = tt.recorded;
-          this.hatch.show(l, !tt.recorded);
-          this.shown[l] = key;
+          sprite.position.set(g.rect.x, g.rect.y);
+          sprite.width = g.rect.w;
+          sprite.height = g.rect.h;
+          sprite.visible = true;
+          this.shown[l] = this.unitKey(l, this.level);
+          this.shownPos[l] = position;
           if (this.level === 0 && scale >= MARKER_PX)
             this.collectMarkers(L, l, tt, vis, markers);
         }
       }
       const mini = this.ensureUnitTile(l, miniLevel);
-      if (mini) {
+      if (mini && this.noteRecorded(l, mini)) {
         this.minimap.setTexture(l, mini.texture, layerRect(L, l));
         this.miniShown[l] = this.unitKey(l, miniLevel);
+        this.miniPos[l] = position;
       }
     }
     this.outlines.setMarkers(markers);
     this.outlines.setCursor(null);
+    const minRows = Math.min(...L.layerRows);
     this.labels.layout(
       this.viewport.toScreen(L.gutter, 0).x - LABEL_GAP_PX,
-      (l) => this.viewport.toScreen(0, layerTop(L, l) + L.rows / 2).y,
-      stride * scale,
+      (l) =>
+        this.viewport.toScreen(0, layerTop(L, l) + (L.layerRows[l] ?? 1) / 2).y,
+      (minRows + L.gap) * scale,
       this.app.screen.height,
     );
+  }
+
+  /**
+   * A tile with `recorded: false` at a recorded token means the layer has no chunk: remember
+   * that (so hatch and hover say "Not recorded" from now on) and report false.
+   */
+  private noteRecorded(layer: number, tt: TileTexture): boolean {
+    if (tt.recorded) return true;
+    if (!this.missingLayers.has(layer)) {
+      this.missingLayers.add(layer);
+      this.needsRender = true;
+    }
+    return false;
   }
 
   private collectMarkers(
@@ -671,8 +733,9 @@ export class AtlasEngine {
 
   private ensureUnitTile(layer: number, level: number): TileTexture | null {
     const s = this.state;
-    return this.ensureTile(this.unitKey(layer, level), (signal) =>
-      s.provider.getUnitTile(
+    const L = this.layout;
+    return this.ensureTile(this.unitKey(layer, level), async (signal) => {
+      const tile = await s.provider.getUnitTile(
         {
           kind: this.kind,
           layer,
@@ -683,14 +746,17 @@ export class AtlasEngine {
           scaleMode: s.scaleMode,
         },
         signal,
-      ),
-    );
+      );
+      if (L.view !== "units") return tile;
+      const { frame } = tileGeometry(L, layer, level, tile.width, tile.height);
+      return { ...tile, frame };
+    });
   }
 
   /** The cached texture for `key`, or null after starting a request for it. */
   private ensureTile(
     key: string,
-    fetch: (signal: AbortSignal) => Promise<UnitTile>,
+    fetch: (signal: AbortSignal) => Promise<FramedTile>,
   ): TileTexture | null {
     const hit = this.cache.get(key);
     if (hit) return hit;
@@ -718,22 +784,18 @@ export class AtlasEngine {
 
   private pick(wx: number, wy: number): HoverCell | null {
     const L = this.layout;
-    if (L.view === "units") {
-      const c = pickUnit(L, wx, wy);
-      if (!c) return null;
-      const notRecorded =
-        !this.positionRecorded() ||
-        !this.hasLayerStats(c.layer) ||
-        this.hatch.isShown(c.layer);
-      return notRecorded ? { ...c, notRecorded: true } : c;
-    }
-    const c = pickPosition(L, wx, wy);
-    if (!c) return null;
-    const layer = this.overviewLayers()[c.layer] ?? c.layer;
-    const recorded = this.state.summary.tokens[c.position]?.recorded === true;
-    return recorded
-      ? { layer, position: c.position }
-      : { layer, position: c.position, notRecorded: true };
+    if (L.view === "units")
+      return hoverUnit(L, wx, wy, this.positionRecorded(), (l) =>
+        this.layerAvailable(l),
+      );
+    const tokens = this.state.summary.tokens;
+    return hoverPosition(
+      L,
+      wx,
+      wy,
+      this.overviewLayers(),
+      (p) => tokens[p]?.recorded === true,
+    );
   }
 
   private cellRect(cell: Cell): Rect | null {
@@ -741,7 +803,8 @@ export class AtlasEngine {
     if (L.view === "units") {
       if (!("unit" in cell)) return null;
       if (cell.layer < 0 || cell.layer >= L.layers) return null;
-      if (cell.unit < 0 || cell.unit >= L.width) return null;
+      if (cell.unit < 0 || cell.unit >= (L.widths[cell.layer] ?? 0))
+        return null;
       return unitRect(L, cell.layer, cell.unit);
     }
     if (!("position" in cell)) return null;
@@ -784,9 +847,11 @@ export class AtlasEngine {
       offsetY: o.y,
       canvas: { left: r.left, top: r.top, width: r.width, height: r.height },
       layers: L.layers,
-      width: L.view === "units" ? L.width : L.positions,
+      width: L.view === "units" ? (L.widths[0] ?? 0) : L.positions,
+      widths: L.view === "units" ? L.widths : [],
+      tops: L.view === "units" ? L.tops : [],
       cols: L.view === "units" ? L.cols : L.positions,
-      rows: L.view === "units" ? L.rows : L.layers,
+      rows: L.view === "units" ? (L.layerRows[0] ?? 0) : L.layers,
       gutter: L.view === "units" ? L.gutter : 0,
       gap: L.view === "units" ? L.gap : 0,
       level: L.view === "units" ? this.level : 0,

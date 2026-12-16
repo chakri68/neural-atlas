@@ -17,8 +17,11 @@ export interface DebugLayout {
   /** The canvas's client rectangle. */
   canvas: { left: number; top: number; width: number; height: number };
   layers: number;
-  /** Units per layer (units view) or token positions (overview). */
+  /** Units in layer 0 (units view) or token positions (overview). */
   width: number;
+  /** Units view: units per layer and each layer's top row (world cells). */
+  widths: number[];
+  tops: number[];
   cols: number;
   rows: number;
   gutter: number;

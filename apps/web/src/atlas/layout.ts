@@ -27,15 +27,21 @@ export interface PositionCell {
 export interface UnitsLayout {
   view: "units";
   layers: number;
-  /** Units per layer. */
-  width: number;
+  /** Units per layer (index = layer). */
+  widths: number[];
+  /** Grid rows per layer: ceil(width / 128), at least 1. */
+  layerRows: number[];
+  /** y0 of each layer: layers stack top to bottom with a fixed gap. */
+  tops: number[];
   cols: number;
-  rows: number;
   gutter: number;
   gap: number;
   worldWidth: number;
   worldHeight: number;
 }
+
+/** A unit or position cell; `notRecorded` marks the unrecorded token or a missing layer. */
+export type HoverCell = (UnitCell | PositionCell) & { notRecorded?: true };
 
 export interface OverviewLayout {
   view: "overview";
@@ -47,19 +53,42 @@ export interface OverviewLayout {
 
 export type AtlasLayout = UnitsLayout | OverviewLayout;
 
-export function unitsLayout(layers: number, width: number): UnitsLayout {
-  const rows = Math.max(1, Math.ceil(width / GRID_COLS));
+export function unitsLayout(widths: number[]): UnitsLayout {
+  const layerRows = widths.map((w) => Math.max(1, Math.ceil(w / GRID_COLS)));
+  const tops: number[] = [];
+  let y = 0;
+  for (const r of layerRows) {
+    tops.push(y);
+    y += r + LAYER_GAP;
+  }
   return {
     view: "units",
-    layers,
-    width,
+    layers: widths.length,
+    widths,
+    layerRows,
+    tops,
     cols: GRID_COLS,
-    rows,
     gutter: GUTTER,
     gap: LAYER_GAP,
     worldWidth: GUTTER + GRID_COLS,
-    worldHeight: Math.max(0, layers * (rows + LAYER_GAP) - LAYER_GAP),
+    worldHeight: Math.max(0, y - LAYER_GAP),
   };
+}
+
+/**
+ * Width per layer for `kind`, from model.json components (index = layer; null when the layer
+ * has no component of that kind).
+ */
+export function componentWidths(
+  components: readonly { kind: string; layer: number; width: number }[],
+  kind: string,
+  layers: number,
+): (number | null)[] {
+  const out: (number | null)[] = Array.from({ length: layers }, () => null);
+  for (const c of components)
+    if (c.kind === kind && c.layer >= 0 && c.layer < layers)
+      out[c.layer] = c.width;
+  return out;
 }
 
 export function overviewLayout(
@@ -77,14 +106,14 @@ export function overviewLayout(
 
 /** y0(l): top row of layer `l`. */
 export const layerTop = (L: UnitsLayout, layer: number): number =>
-  layer * (L.rows + L.gap);
+  L.tops[layer] ?? 0;
 
 /** The full grid rectangle of a layer (cols x rows), where its tile sprite goes. */
 export const layerRect = (L: UnitsLayout, layer: number): Rect => ({
   x: L.gutter,
   y: layerTop(L, layer),
   w: L.cols,
-  h: L.rows,
+  h: L.layerRows[layer] ?? 1,
 });
 
 export const unitRect = (
@@ -113,12 +142,70 @@ export function pickUnit(
   const cx = Math.floor(wx - L.gutter);
   const ry = Math.floor(wy);
   if (cx < 0 || cx >= L.cols || ry < 0) return null;
-  const stride = L.rows + L.gap;
-  const layer = Math.floor(ry / stride);
-  const row = ry - layer * stride;
-  if (layer >= L.layers || row >= L.rows) return null;
-  const unit = row * L.cols + cx;
-  return unit < L.width ? { layer, unit } : null;
+  for (let layer = 0; layer < L.layers; layer++) {
+    const row = ry - L.tops[layer]!;
+    if (row < 0) return null;
+    if (row >= L.layerRows[layer]!) continue;
+    const unit = row * L.cols + cx;
+    return unit < L.widths[layer]! ? { layer, unit } : null;
+  }
+  return null;
+}
+
+/**
+ * Hover in the units view. "Not recorded" comes from the token and the layer alone, never from
+ * what happens to be drawn, so it is right before the tile arrives.
+ */
+export function hoverUnit(
+  L: UnitsLayout,
+  wx: number,
+  wy: number,
+  positionRecorded: boolean,
+  layerAvailable: (layer: number) => boolean,
+): HoverCell | null {
+  const c = pickUnit(L, wx, wy);
+  if (!c) return null;
+  return positionRecorded && layerAvailable(c.layer)
+    ? c
+    : { ...c, notRecorded: true };
+}
+
+/** Hover in the overview. `layerIds[row]` is the layer drawn in that row. */
+export function hoverPosition(
+  L: OverviewLayout,
+  wx: number,
+  wy: number,
+  layerIds: readonly number[],
+  tokenRecorded: (position: number) => boolean,
+): HoverCell | null {
+  const c = pickPosition(L, wx, wy);
+  if (!c) return null;
+  const cell = { layer: layerIds[c.layer] ?? c.layer, position: c.position };
+  return tokenRecorded(c.position) ? cell : { ...cell, notRecorded: true };
+}
+
+/**
+ * Where a (possibly pooled) layer tile goes. The sprite covers exactly the layer grid, and the
+ * texture frame is the matching part of the tile, so texel (i, j) of a level-k tile lands on
+ * world cells [i*2^k, (i+1)*2^k) and the round-up remainder is clipped instead of spilling into
+ * the gap or stretching the cells.
+ */
+export function tileGeometry(
+  L: UnitsLayout,
+  layer: number,
+  level: number,
+  tileCols: number,
+  tileRows: number,
+): { rect: Rect; frame: { w: number; h: number } } {
+  const rect = layerRect(L, layer);
+  const n = 2 ** level;
+  return {
+    rect,
+    frame: {
+      w: Math.min(tileCols, rect.w / n),
+      h: Math.min(tileRows, rect.h / n),
+    },
+  };
 }
 
 export function pickPosition(
@@ -136,8 +223,9 @@ export function pickPosition(
 /** Rectangles covering a layer's data cells only (never trailing empty cells). */
 export function layerDataRects(L: UnitsLayout, layer: number): Rect[] {
   const top = layerTop(L, layer);
-  const full = Math.floor(L.width / L.cols);
-  const rest = L.width % L.cols;
+  const width = L.widths[layer] ?? 0;
+  const full = Math.floor(width / L.cols);
+  const rest = width % L.cols;
   const out: Rect[] = [];
   if (full > 0) out.push({ x: L.gutter, y: top, w: L.cols, h: full });
   if (rest > 0) out.push({ x: L.gutter, y: top + full, w: rest, h: 1 });

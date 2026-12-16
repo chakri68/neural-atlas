@@ -5,6 +5,12 @@ import { build } from "vite";
 import { describe, expect, it } from "vitest";
 import { CSP } from "../csp";
 
+/**
+ * Runtime code generation, minified or not. Minifiers drop the `new` from `new Function(...)`,
+ * so a bare `Function(` call (not `isFunction(` or `x.Function(`) must also count.
+ */
+const CODEGEN = /(?:^|[^\w.$])Function\(|\beval\(/m;
+
 describe("production build", () => {
   it("has the exact CSP meta and no inlined fonts", async () => {
     const outDir = mkdtempSync(join(tmpdir(), "natlas-build-"));
@@ -20,10 +26,14 @@ describe("production build", () => {
     expect(html).toContain(`content="${CSP}"`);
     expect(html).toContain('http-equiv="Content-Security-Policy"');
     const assets = join(outDir, "assets");
-    for (const f of readdirSync(assets).filter((f) => f.endsWith(".js"))) {
-      const js = readFileSync(join(assets, f), "utf8");
-      expect(js).not.toMatch(/new Function\(/);
-      expect(js).not.toMatch(/\beval\(/);
+    // Only our worker chunk is held to the no-codegen rule here. The main bundle is excluded on
+    // purpose: Pixi v8 keeps its `new Function` code paths in the bundle even though
+    // `pixi.js/unsafe-eval` replaces them at runtime, so a text check there cannot pass. That the
+    // page really runs under the CSP (no 'unsafe-eval') is checked by the e2e suite (Task 9).
+    for (const f of readdirSync(assets).filter((f) =>
+      /^worker.*\.js$/.test(f),
+    )) {
+      expect(readFileSync(join(assets, f), "utf8")).not.toMatch(CODEGEN);
     }
     const css = readdirSync(assets).filter((f) => f.endsWith(".css"));
     expect(css.length).toBeGreaterThan(0);
@@ -33,7 +43,7 @@ describe("production build", () => {
   }, 60_000);
 
   it("ships no runtime code generation (CSP has no unsafe-eval)", async () => {
-    // main.tsx may not import the archive reader yet, so also bundle the reader itself.
+    // Our own archive code: the reader and the worker entry, bundled with their dependencies.
     const outDir = mkdtempSync(join(tmpdir(), "natlas-lib-"));
     await build({
       root: resolve(process.cwd()),
@@ -44,7 +54,10 @@ describe("production build", () => {
         emptyOutDir: true,
         minify: false,
         lib: {
-          entry: resolve(process.cwd(), "src/trace/archive.ts"),
+          entry: {
+            archive: resolve(process.cwd(), "src/trace/archive.ts"),
+            worker: resolve(process.cwd(), "src/trace/worker.ts"),
+          },
           formats: ["es"],
         },
       },
@@ -54,10 +67,10 @@ describe("production build", () => {
       .map((f) => join(outDir, f));
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
-      const js = readFileSync(f, "utf8");
-      expect(js).not.toMatch(/new Function\(/);
-      expect(js).not.toMatch(/\beval\(/);
-      expect(js).toContain("validate");
+      expect(readFileSync(f, "utf8")).not.toMatch(CODEGEN);
     }
+    const all = files.map((f) => readFileSync(f, "utf8")).join("\n");
+    expect(all).toContain("validate");
+    expect(all).toContain("getUnitTile");
   }, 60_000);
 });

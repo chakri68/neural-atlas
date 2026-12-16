@@ -84,7 +84,8 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
     };
   }, [props.provider, props.summary, epoch]);
 
-  useEffect(() => {
+  // Layout effect: the scene and hover follow a prop change in the same commit.
+  useLayoutEffect(() => {
     engineRef.current?.setState(state(props));
   });
 
