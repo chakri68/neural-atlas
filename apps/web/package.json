@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "gallery": "tsx scripts/build-gallery.mjs"
+    "gallery": "tsx scripts/build-gallery.mjs",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.1",

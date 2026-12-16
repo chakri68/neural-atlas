@@ -80,6 +80,13 @@ describe("Docs", () => {
     expect(container.querySelector("b")).toBeNull();
     expect(container.textContent).toContain("<img");
   });
+
+  it("drops markdown images, so docs can never fetch a remote picture", () => {
+    const { container } = render(
+      <Markdown source={"before ![alt](https://example.com/x.png) after"} />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+  });
 });
 
 describe("help links", () => {

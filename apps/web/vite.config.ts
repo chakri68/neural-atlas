@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { cspPlugin } from "./csp";
+import { preloadChunksPlugin } from "./preload-chunks";
 import { devExamplesPlugin } from "./dev-examples";
 import { galleryFilterPlugin } from "./gallery-filter";
 import { devFixturesPlugin } from "./dev-fixtures";
@@ -10,6 +11,7 @@ export default defineConfig({
   plugins: [
     react(),
     cspPlugin(),
+    preloadChunksPlugin(),
     devFixturesPlugin(),
     devExamplesPlugin(),
     galleryFilterPlugin(),

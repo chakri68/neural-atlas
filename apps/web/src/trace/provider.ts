@@ -10,6 +10,8 @@ import type {
   UnitTile,
   UnitTileRequest,
 } from "./protocol";
+import { countWorker } from "../app/debug";
+import workerUrl from "./worker.ts?worker&url";
 import { RpcClient, type RpcPort } from "./rpc";
 
 export type {
@@ -44,11 +46,41 @@ export interface WorkerHandle {
   terminate(): void;
 }
 
+/** Worker script URL (the built, self-contained worker bundle; a module URL in dev). */
+let scriptBlobUrl: string | null = null;
+
+/**
+ * Fetches the worker script once, at page load, and keeps it as a blob: URL. Opening a
+ * recording then needs no network, so a loaded page keeps working offline (spec 16). Production
+ * only: the dev worker imports modules by relative URL and cannot run from a blob.
+ */
+export function prewarmWorker(): void {
+  if (!import.meta.env.PROD || scriptBlobUrl !== null) return;
+  void fetch(workerUrl, { credentials: "omit" })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => {
+      if (b)
+        scriptBlobUrl = URL.createObjectURL(
+          new Blob([b], { type: "text/javascript" }),
+        );
+    })
+    .catch(() => {});
+}
+
 export const createBrowserWorker = (): WorkerHandle => {
-  const w = new Worker(new URL("./worker.ts", import.meta.url), {
-    type: "module",
-  });
-  return { port: w, terminate: () => w.terminate() };
+  const w = new Worker(scriptBlobUrl ?? workerUrl, { type: "module" });
+  countWorker(1);
+  let ended = false;
+  return {
+    port: w,
+    terminate: () => {
+      w.terminate();
+      if (!ended) {
+        ended = true;
+        countWorker(-1);
+      }
+    },
+  };
 };
 
 export class ArchiveTraceProvider implements TraceProvider {

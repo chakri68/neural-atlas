@@ -1,6 +1,6 @@
 /**
  * Test hook for e2e: `window.__naDebug`. Installed outside production builds, or with `?debug=1`.
- * Parts of the app register sources here; Task 9 extends it.
+ * Parts of the app register sources here.
  */
 
 export interface DebugPoint {
@@ -46,6 +46,8 @@ export interface CanvasDebugSource {
 
 export interface NaDebug {
   textures(): number;
+  /** Live archive workers: created minus terminated. */
+  workers(): number;
   layout(): DebugLayout | null;
   cellToClient(cell: DebugCell): DebugPoint | null;
   lastHover(): unknown;
@@ -77,6 +79,15 @@ export function countTexture(delta: 1 | -1): void {
   liveTextures += delta;
 }
 
+let liveWorkers = 0;
+
+/** Count archive workers as they are created (+1) and terminated (-1). */
+export function countWorker(delta: 1 | -1): void {
+  liveWorkers += delta;
+}
+
+export const liveWorkerCount = (): number => liveWorkers;
+
 export const liveTextureCount = (): number => liveTextures;
 
 const first = (): CanvasDebugSource | undefined =>
@@ -86,6 +97,7 @@ function install(): void {
   if (typeof window === "undefined" || window.__naDebug) return;
   window.__naDebug = {
     textures: () => liveTextures,
+    workers: () => liveWorkers,
     layout: () => first()?.layout() ?? null,
     cellToClient: (cell) => first()?.cellToClient(cell) ?? null,
     lastHover: () => first()?.lastHover() ?? null,

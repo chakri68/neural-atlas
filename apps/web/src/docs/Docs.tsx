@@ -29,6 +29,7 @@ function heading(Tag: "h1" | "h2" | "h3") {
 export function Markdown({ source }: { source: string }) {
   return (
     <Markdown_
+      disallowedElements={["img"]}
       components={{ h1: heading("h1"), h2: heading("h2"), h3: heading("h3") }}
     >
       {source}
