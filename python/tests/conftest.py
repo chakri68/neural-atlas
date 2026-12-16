@@ -1,0 +1,58 @@
+import pytest
+import torch
+from transformers import (
+    Gemma3ForCausalLM,
+    Gemma3TextConfig,
+    LlamaConfig,
+    LlamaForCausalLM,
+)
+
+
+def _tiny(model_cls, config):
+    torch.manual_seed(0)
+    config._attn_implementation = "eager"
+    model = model_cls(config).eval()
+    # Random init gives near-uniform logits; scale the head so greedy choices are well separated.
+    with torch.no_grad():
+        model.lm_head.weight.mul_(20.0)
+    return model
+
+
+@pytest.fixture(scope="session")
+def tiny_gemma():
+    cfg = Gemma3TextConfig(
+        vocab_size=97,
+        hidden_size=32,
+        intermediate_size=48,
+        num_hidden_layers=3,
+        num_attention_heads=2,
+        num_key_value_heads=1,
+        head_dim=16,
+        max_position_embeddings=256,
+        sliding_window=8,
+        tie_word_embeddings=False,
+    )
+    return _tiny(Gemma3ForCausalLM, cfg)
+
+
+@pytest.fixture(scope="session")
+def tiny_llama():
+    cfg = LlamaConfig(
+        vocab_size=97,
+        hidden_size=32,
+        intermediate_size=40,
+        num_hidden_layers=2,
+        num_attention_heads=2,
+        num_key_value_heads=2,
+        max_position_embeddings=256,
+        tie_word_embeddings=False,
+    )
+    return _tiny(LlamaForCausalLM, cfg)
+
+
+@pytest.fixture(params=["tiny_gemma", "tiny_llama"])
+def tiny_model(request):
+    return request.getfixturevalue(request.param)
+
+
+PROMPT = [2, 17, 33, 5, 61, 8, 44, 12, 9, 70]

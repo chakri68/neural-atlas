@@ -1,0 +1,155 @@
+"""Explicit prefill/decode loop with activation capture (greedy decoding, batch size 1).
+
+Semantics (spec §5): the activations at position p belong to the forward pass that predicts
+the token at p + 1. The last emitted token is never fed back through the model, so it has no
+recorded activations.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import torch
+from torch import nn
+
+from ..adapters.base import CapturePoint
+from .recorder import ActivationRecorder
+
+
+@dataclass
+class TokenRecord:
+    position: int
+    token_id: int
+    piece: str
+    phase: str  # "prompt" | "generated"
+    recorded: bool
+
+
+@dataclass
+class ForwardEvent:
+    event_id: int
+    phase: str  # "prefill" | "decode"
+    query_positions: list[int]
+    predicted_position: int
+    emitted_token_id: int
+    top_k_ids: list[int]
+    top_k_logits: list[float]
+
+
+@dataclass
+class CaptureResult:
+    tokens: list[TokenRecord]
+    events: list[ForwardEvent]
+    points: list[CapturePoint]
+    activations: dict[int, torch.Tensor]  # layer -> [n_recorded_positions, width]
+    positions: list[int]  # recorded positions, same for every layer
+    stop_reason: str  # "eos" | "max_new_tokens"
+    layer_stats: dict[int, dict[str, Any]] = field(default_factory=dict)
+
+
+def _pieces(tokenizer: Any, ids: list[int]) -> list[str]:
+    if tokenizer is None:
+        return [str(i) for i in ids]
+    return [str(p) for p in tokenizer.convert_ids_to_tokens(ids)]
+
+
+def run_capture(
+    model: nn.Module,
+    input_ids: list[int],
+    points: list[CapturePoint],
+    *,
+    max_new_tokens: int,
+    tokenizer: Any = None,
+    eos_token_ids: set[int] | None = None,
+    top_k: int = 10,
+    storage_dtype: torch.dtype = torch.float16,
+) -> CaptureResult:
+    if not input_ids:
+        raise ValueError("prompt is empty")
+    if max_new_tokens < 1:
+        raise ValueError("max_new_tokens must be >= 1")
+    eos = eos_token_ids or set()
+    device = next(model.parameters()).device
+    model.eval()
+
+    events: list[ForwardEvent] = []
+    generated: list[int] = []
+    stop_reason = "max_new_tokens"
+
+    with torch.inference_mode(), ActivationRecorder(points, storage_dtype) as rec:
+        cache = None
+        query = list(input_ids)
+        start = 0
+        while True:
+            positions = list(range(start, start + len(query)))
+            rec.begin_event(positions)
+            out = model(
+                input_ids=torch.tensor([query], device=device),
+                cache=cache,
+                use_cache=True,
+            )
+            cache = out.cache
+            logits = out.logits[0, -1].float()
+            k = min(top_k, logits.shape[-1])
+            top = torch.topk(logits, k)
+            next_id = int(top.indices[0])  # greedy: argmax (topk is sorted descending)
+            events.append(
+                ForwardEvent(
+                    event_id=len(events),
+                    phase="prefill" if not events else "decode",
+                    query_positions=positions,
+                    predicted_position=positions[-1] + 1,
+                    emitted_token_id=next_id,
+                    top_k_ids=[int(i) for i in top.indices],
+                    top_k_logits=[float(v) for v in top.values],
+                )
+            )
+            generated.append(next_id)
+            if next_id in eos:
+                stop_reason = "eos"
+                break
+            if len(generated) >= max_new_tokens:
+                break
+            start = positions[-1] + 1
+            query = [next_id]
+
+    all_ids = list(input_ids) + generated
+    n_prompt = len(input_ids)
+    pieces = _pieces(tokenizer, all_ids)
+    tokens = [
+        TokenRecord(
+            position=i,
+            token_id=t,
+            piece=pieces[i],
+            phase="prompt" if i < n_prompt else "generated",
+            recorded=i < len(all_ids) - 1,
+        )
+        for i, t in enumerate(all_ids)
+    ]
+
+    activations: dict[int, torch.Tensor] = {}
+    recorded_positions: list[int] = []
+    stats: dict[int, dict[str, Any]] = {}
+    for p in points:
+        pos, vals = rec.layer_values(p.layer)
+        if pos != list(range(len(all_ids) - 1)):
+            raise RuntimeError(f"layer {p.layer}: recorded positions are not contiguous")
+        activations[p.layer] = vals
+        recorded_positions = pos
+        buf = rec.buffers[p.layer]
+        stats[p.layer] = {
+            "max_abs": buf.max_abs,
+            "nonfinite": buf.nonfinite,
+            "fp16_overflow": rec.fp16_overflow(p.layer),
+        }
+
+    return CaptureResult(
+        tokens=tokens,
+        events=events,
+        points=points,
+        activations=activations,
+        positions=recorded_positions,
+        stop_reason=stop_reason,
+        layer_stats=stats,
+    )
