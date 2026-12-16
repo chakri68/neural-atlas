@@ -28,7 +28,14 @@ def _pct_sets() -> dict[str, list[float]]:
     layer = stats["kinds"]["mlp.intermediate"]["layers"][0]
     real = [float(v) for v in layer["percentiles_content"]]
     p50_zero = [0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 2.0, 4.0, 8.0]
-    return {"tiny_layer0": real, "p50_zero": p50_zero, "all_zero": [0.0] * len(PCT_LEVELS)}
+    # p99.9 = 0 with max > 0: exercises the symlog ceiling fallback to max.
+    top_only = [0.0] * 8 + [5.0]
+    return {
+        "tiny_layer0": real,
+        "p50_zero": p50_zero,
+        "top_only": top_only,
+        "all_zero": [0.0] * len(PCT_LEVELS),
+    }
 
 
 def _values(pct: list[float], rng: np.random.Generator) -> list[float]:

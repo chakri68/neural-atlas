@@ -122,6 +122,16 @@ describe("legendText", () => {
       "Scale: per layer · linear top = p99 2.5",
     );
   });
+  it("symlog top falls back to max when p99.9 <= 0", () => {
+    expect(legendText("symlog", [0, 0, 0, 0.5, 0, 0, 0, 0, 5], false)).toBe(
+      "Scale: per layer · symlog c = p50 0.5, top = p99.9 5",
+    );
+  });
+  it("drops trailing zeros (controller ruling: 0.0300 prints as 0.03)", () => {
+    expect(legendText("linear", [0, 0, 0, 0, 0, 0, 0.03, 0, 1], false)).toBe(
+      "Scale: per layer · linear top = p99 0.03",
+    );
+  });
   it("percentile and shared", () => {
     expect(legendText("percentile", pct, false)).toBe(
       "Scale: per layer · percentile rank",
