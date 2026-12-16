@@ -1,0 +1,326 @@
+import { useEffect, useMemo, useState } from "react";
+import { useStore } from "zustand";
+import { AtlasCanvas } from "../atlas/AtlasCanvas";
+import type { Transform } from "../atlas/colour";
+import type { TraceProvider, TraceSummary } from "../trace/provider";
+import { kindLabel } from "./format";
+import { HoverCard } from "./HoverCard";
+import { Inspector } from "./Inspector";
+import { useKeyboard } from "./keyboard";
+import { LegendChip } from "./LegendChip";
+import { ModelNavigator } from "./ModelNavigator";
+import { StatusBar, type Verification } from "./StatusBar";
+import { createWorkspaceStore, NOTICE_KEY } from "./store";
+import { TokenTimeline } from "./TokenTimeline";
+import { TopBar } from "./TopBar";
+import "./workspace.css";
+
+export interface WorkspaceProps {
+  provider: TraceProvider;
+  summary: TraceSummary;
+  /** The opened bytes, kept for Export. */
+  source: { blob: Blob; name: string };
+  onOpen?: () => void;
+  /** Called on verification or rendering failures (Task 7 shows the error screen). */
+  onError?: (err: unknown) => void;
+}
+
+const NOT_RECORDED_NOTE =
+  "The final token was emitted but never fed back through the model, so no activations exist for it.";
+
+const errorText = (e: unknown): string =>
+  (e as { userMessage?: string } | null)?.userMessage ??
+  (e instanceof Error ? e.message : String(e));
+
+export function Workspace({
+  provider,
+  summary,
+  source,
+  onOpen,
+  onError,
+}: WorkspaceProps) {
+  const store = useMemo(() => createWorkspaceStore(summary), [summary]);
+  const s = useStore(store);
+  useKeyboard(store);
+
+  const kind = summary.coverage.kinds.includes("mlp.intermediate")
+    ? "mlp.intermediate"
+    : (summary.coverage.kinds[0] ?? "mlp.intermediate");
+
+  const [verification, setVerification] = useState<Verification>({
+    state: "running",
+    done: 0,
+    total: 0,
+  });
+  const [fatal, setFatal] = useState<unknown>(null);
+  const fail = (e: unknown) => {
+    setFatal(e);
+    onError?.(e);
+  };
+
+  useEffect(() => {
+    let live = true;
+    provider
+      .verifyAll(
+        (done, total) =>
+          live && setVerification({ state: "running", done, total }),
+      )
+      .then(
+        () => live && setVerification({ state: "verified" }),
+        (e: unknown) => {
+          if (!live) return;
+          setVerification({ state: "failed" });
+          setFatal(e);
+          onError?.(e);
+        },
+      );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provider]);
+
+  // The notice is shown once: remember that it was shown, even if never dismissed.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NOTICE_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!s.playing) return;
+    const id = window.setInterval(
+      () => store.getState().tick(),
+      1000 / s.speed,
+    );
+    return () => window.clearInterval(id);
+  }, [s.playing, s.speed, store]);
+
+  const tok = summary.tokens[s.position];
+  const unrecorded = tok ? !tok.recorded : false;
+  const shared = s.scaleMode === "shared";
+  const legendLayer = s.selection?.layer ?? s.hover?.layer ?? 0;
+  const activeLayer = s.selection?.layer ?? null;
+
+  const exportBytes = () => {
+    const url = URL.createObjectURL(source.blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = source.name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (fatal !== null) {
+    return (
+      <div className="workspace">
+        <div className="fatal" role="alert">
+          <h2>Cannot show this recording</h2>
+          <p>{errorText(fatal)}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="workspace">
+      <TopBar
+        summary={summary}
+        name={source.name}
+        kind={kind}
+        leftOpen={s.leftOpen}
+        rightOpen={s.rightOpen}
+        onToggleLeft={s.toggleLeft}
+        onToggleRight={s.toggleRight}
+        onOpen={onOpen}
+        onExport={exportBytes}
+      />
+      <div className="body">
+        {s.leftOpen ? (
+          <aside className="sidebar left" aria-label="Model navigator">
+            <ModelNavigator
+              summary={summary}
+              kind={kind}
+              view={s.view}
+              position={s.position}
+              activeLayer={activeLayer}
+              onFocus={(t) => s.camCommand("focus", t)}
+            />
+          </aside>
+        ) : null}
+        <main className="stage">
+          <div className="toolbar">
+            <span className="chip active">{kindLabel(kind)}</span>
+            <label className="chip">
+              Metric{" "}
+              <select
+                aria-label="Metric"
+                value={s.metric}
+                onChange={(e) =>
+                  s.setMetric(e.target.value as "abs" | "signed")
+                }
+              >
+                <option value="abs">|value|</option>
+                <option
+                  value="signed"
+                  disabled={!summary.coverage.metrics.includes("signed")}
+                >
+                  signed value
+                </option>
+              </select>
+            </label>
+            <label className="chip">
+              Transform{" "}
+              <select
+                aria-label="Colour transform"
+                value={s.transform}
+                onChange={(e) => s.setTransform(e.target.value as Transform)}
+              >
+                <option value="symlog">symlog</option>
+                <option value="linear">linear</option>
+                <option value="percentile">percentile</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className={`chip${shared ? " active" : ""}`}
+              aria-pressed={shared}
+              onClick={s.toggleCompareLayers}
+            >
+              Compare layers
+            </button>
+            {s.view === "overview" ? (
+              <button
+                type="button"
+                className={`chip${s.dimTemplates ? "" : " active"}`}
+                aria-pressed={!s.dimTemplates}
+                onClick={s.toggleDimTemplates}
+              >
+                Show template tokens at full strength
+              </button>
+            ) : null}
+            <div className="spacer" />
+            <button
+              type="button"
+              className="chip"
+              aria-label="Toggle overview and units view"
+              onClick={s.toggleView}
+            >
+              {s.view === "units" ? "Whole model overview" : "Neuron grids"}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Zoom in"
+              onClick={() => s.camCommand("zoomIn")}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Zoom out"
+              onClick={() => s.camCommand("zoomOut")}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => s.camCommand("fit")}
+            >
+              Fit
+            </button>
+          </div>
+          <div className="canvas-wrap">
+            <AtlasCanvas
+              provider={provider}
+              summary={summary}
+              kind={kind}
+              view={s.view}
+              position={s.position}
+              transform={s.transform}
+              palette={s.metric === "signed" ? "diverging" : "sequential"}
+              scaleMode={s.scaleMode}
+              dimTemplates={s.dimTemplates}
+              selection={s.selection}
+              onHover={s.setHover}
+              onSelect={(c) => {
+                s.select(c);
+                if (c && "position" in c) s.setPosition(c.position);
+              }}
+              onError={fail}
+              cameraCommand={s.camera}
+            />
+            {!s.noticeDismissed ? (
+              <div className="notice">
+                <span>
+                  Shows recorded activations, not explanations or causes.
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Dismiss notice"
+                  onClick={s.dismissNotice}
+                >
+                  ×
+                </button>
+              </div>
+            ) : null}
+            {unrecorded ? (
+              <div className="not-recorded-card">
+                <b>Not recorded.</b>{" "}
+                <span className="muted">{NOT_RECORDED_NOTE}</span>
+              </div>
+            ) : null}
+            {s.hover ? (
+              <HoverCard
+                provider={provider}
+                summary={summary}
+                kind={kind}
+                position={s.position}
+                hover={s.hover}
+              />
+            ) : null}
+            <LegendChip
+              summary={summary}
+              kind={kind}
+              layer={legendLayer}
+              transform={s.transform}
+              shared={shared}
+              view={s.view}
+            />
+          </div>
+        </main>
+        {s.rightOpen ? (
+          <aside className="sidebar right" aria-label="Inspector">
+            <Inspector
+              provider={provider}
+              summary={summary}
+              kind={kind}
+              selection={s.selection}
+              position={s.position}
+              metric={s.metric}
+              transform={s.transform}
+              shared={shared}
+              onGoTo={s.setPosition}
+            />
+          </aside>
+        ) : null}
+      </div>
+      <TokenTimeline
+        summary={summary}
+        position={s.position}
+        playing={s.playing}
+        speed={s.speed}
+        onPosition={s.setPosition}
+        onStep={s.step}
+        onTogglePlay={s.togglePlay}
+        onSpeed={s.setSpeed}
+      />
+      <StatusBar verification={verification} sizeBytes={source.blob.size} />
+    </div>
+  );
+}

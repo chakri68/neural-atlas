@@ -1,0 +1,129 @@
+import { createStore, type StoreApi } from "zustand/vanilla";
+import type { CameraCommand, Cell, HoverCell } from "../atlas/AtlasCanvas";
+import type { Transform } from "../atlas/colour";
+import type { TraceSummary } from "../trace/provider";
+
+export const NOTICE_KEY = "na.notice.v1";
+export const SPEEDS = [1, 2, 4, 8] as const;
+export type Metric = "abs" | "signed";
+export type View = "units" | "overview";
+
+export interface WorkspaceState {
+  tokenCount: number;
+  view: View;
+  position: number;
+  selection: Cell | null;
+  hover: HoverCell | null;
+  transform: Transform;
+  metric: Metric;
+  scaleMode: "layer" | "shared";
+  dimTemplates: boolean;
+  playing: boolean;
+  speed: number;
+  noticeDismissed: boolean;
+  leftOpen: boolean;
+  rightOpen: boolean;
+  camera: CameraCommand | null;
+
+  setPosition(p: number): void;
+  step(delta: 1 | -1): void;
+  /** Playback tick: advances one token, or stops at the last one. */
+  tick(): void;
+  togglePlay(): void;
+  setSpeed(s: number): void;
+  select(c: Cell | null): void;
+  clearSelection(): void;
+  setHover(c: HoverCell | null): void;
+  setTransform(t: Transform): void;
+  setMetric(m: Metric): void;
+  toggleCompareLayers(): void;
+  toggleDimTemplates(): void;
+  toggleView(): void;
+  dismissNotice(): void;
+  toggleLeft(): void;
+  toggleRight(): void;
+  camCommand(type: CameraCommand["type"], target?: Cell): void;
+}
+
+export type WorkspaceStore = StoreApi<WorkspaceState>;
+
+function noticeSeen(): boolean {
+  try {
+    return window.localStorage.getItem(NOTICE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
+  const n = summary.tokens.length;
+  const clamp = (p: number) => Math.max(0, Math.min(n - 1, Math.round(p)));
+  const firstGenerated = summary.tokens.findIndex(
+    (t) => t.phase === "generated",
+  );
+  return createStore<WorkspaceState>()((set, get) => ({
+    tokenCount: n,
+    view: "units",
+    position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
+    selection: null,
+    hover: null,
+    transform: "symlog",
+    metric: "abs",
+    scaleMode: "layer",
+    dimTemplates: true,
+    playing: false,
+    speed: 4,
+    noticeDismissed: noticeSeen(),
+    leftOpen: true,
+    rightOpen: true,
+    camera: null,
+
+    setPosition: (p) => set({ position: clamp(p) }),
+    step: (d) => {
+      const next = clamp(get().position + d);
+      set({ position: next, ...(next >= n - 1 && { playing: false }) });
+    },
+    tick: () => {
+      const { position } = get();
+      if (position >= n - 1) set({ playing: false });
+      else {
+        const next = position + 1;
+        set({ position: next, ...(next >= n - 1 && { playing: false }) });
+      }
+    },
+    togglePlay: () => {
+      const { playing, position } = get();
+      if (playing) set({ playing: false });
+      else if (position < n - 1) set({ playing: true });
+    },
+    setSpeed: (s) => set({ speed: s }),
+    select: (c) => set({ selection: c }),
+    clearSelection: () => set({ selection: null }),
+    setHover: (c) => set({ hover: c }),
+    setTransform: (t) => set({ transform: t }),
+    setMetric: (m) => set({ metric: m }),
+    toggleCompareLayers: () =>
+      set({ scaleMode: get().scaleMode === "layer" ? "shared" : "layer" }),
+    toggleDimTemplates: () => set({ dimTemplates: !get().dimTemplates }),
+    toggleView: () =>
+      set({ view: get().view === "units" ? "overview" : "units", hover: null }),
+    dismissNotice: () => {
+      try {
+        window.localStorage.setItem(NOTICE_KEY, "1");
+      } catch {
+        /* storage unavailable: the notice just reappears next visit */
+      }
+      set({ noticeDismissed: true });
+    },
+    toggleLeft: () => set({ leftOpen: !get().leftOpen }),
+    toggleRight: () => set({ rightOpen: !get().rightOpen }),
+    camCommand: (type, target) =>
+      set({
+        camera: {
+          type,
+          ...(target && { target }),
+          nonce: (get().camera?.nonce ?? 0) + 1,
+        },
+      }),
+  }));
+}
