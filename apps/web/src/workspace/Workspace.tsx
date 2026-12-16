@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
-import { downloadBlob } from "../app/session";
+import { downloadBlob, isAbort } from "../app/session";
 import { AtlasCanvas } from "../atlas/AtlasCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
@@ -62,6 +62,7 @@ export function Workspace({
   });
   const [fatal, setFatal] = useState<unknown>(null);
   const fail = (e: unknown) => {
+    if (isAbort(e)) return;
     setFatal(e);
     onError?.(e);
   };
@@ -76,7 +77,7 @@ export function Workspace({
       .then(
         () => live && setVerification({ state: "verified" }),
         (e: unknown) => {
-          if (!live) return;
+          if (!live || isAbort(e)) return;
           setVerification({ state: "failed" });
           setFatal(e);
           onError?.(e);

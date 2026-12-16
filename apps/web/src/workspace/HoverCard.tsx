@@ -22,23 +22,25 @@ export function HoverCard({
   const unit = "unit" in hover ? hover.unit : null;
   const act = useActivation(
     provider,
-    unit !== null && !hover.notRecorded
+    unit !== null && !hover.notRecorded && hover.pooled === undefined
       ? { kind, layer: hover.layer, unit, position }
       : null,
   );
   let title: string;
   let body: string;
   if (unit !== null) {
-    title = `${blockName(hover.layer)} · MLP neuron ${unit}`;
+    title = `${blockName(hover.layer)} · ${hover.pooled !== undefined ? "MLP neurons" : `MLP neuron ${unit}`}`;
     body = hover.notRecorded
       ? "Not recorded"
-      : act === null
-        ? "…"
-        : "notRecorded" in act
-          ? "Not recorded"
-          : act.rank === 0
-            ? "non-finite"
-            : formatValue(act.value);
+      : hover.pooled !== undefined
+        ? `Pooled cell · largest |value| of ${hover.pooled} neurons`
+        : act === null
+          ? "…"
+          : "notRecorded" in act
+            ? "Not recorded"
+            : act.rank === 0
+              ? "non-finite"
+              : formatValue(act.value);
   } else {
     const p = (hover as { position: number }).position;
     const tok = summary.tokens[p];

@@ -32,6 +32,15 @@ export function parseHash(hash: string): Route {
   return { name: "landing" };
 }
 
+// One key per opened provider: re-opening the same recording must not keep the old verification state.
+const providerKeys = new WeakMap<object, number>();
+let nextKey = 0;
+const keyOf = (p: object): number => {
+  let k = providerKeys.get(p);
+  if (k === undefined) providerKeys.set(p, (k = nextKey++));
+  return k;
+};
+
 function View() {
   const session = useSession();
   useEffect(() => {
@@ -41,13 +50,13 @@ function View() {
     case "open":
       return (
         <Workspace
-          key={session.summary.manifest.trace_id}
+          key={keyOf(session.provider)}
           provider={session.provider}
           summary={session.summary}
           source={session.source}
           onOpen={pickFile}
           note={session.note}
-          onError={(e) => failSession(e)}
+          onError={(e) => failSession(e, undefined, session.provider)}
         />
       );
     case "loading":

@@ -24,6 +24,7 @@ import {
   fitCamera,
   insetMargins,
   hoverPosition,
+  cameraUnmoved,
   hoverUnit,
   layerDataRects,
   layerRect,
@@ -172,6 +173,8 @@ export class AtlasEngine {
   private layout!: AtlasLayout;
   private layoutKey = "";
   private level = 0;
+  /** Where the last fit put the camera; null once any other camera move happened. */
+  private fitted: SavedCamera | null = null;
   private readonly cameras: Partial<Record<AtlasView, SavedCamera>> = {};
   private lastPointer: PointData | null = null;
   private hover: HoverCell | null = null;
@@ -301,6 +304,20 @@ export class AtlasEngine {
       this.layoutKey = layoutKey;
       this.restoreCamera();
     }
+    // Dismissing the notice changes the insets: re-fit, unless the user has moved the camera.
+    if (
+      !initial &&
+      JSON.stringify(prev.insets) !== JSON.stringify(next.insets) &&
+      cameraUnmoved(
+        {
+          scale: this.viewport.scale.x,
+          cx: this.viewport.center.x,
+          cy: this.viewport.center.y,
+        },
+        this.fitted,
+      )
+    )
+      this.fitNow(true);
     const paramsKey = [
       next.view,
       this.kind,
@@ -330,7 +347,7 @@ export class AtlasEngine {
     };
     switch (cmd.type) {
       case "fit":
-        this.moveCamera(this.fitCamera(), true);
+        this.fitNow(true);
         break;
       case "zoomIn":
         this.moveCamera({ ...cur, scale: cur.scale * ZOOM_STEP }, true);
@@ -493,10 +510,19 @@ export class AtlasEngine {
   private restoreCamera(): void {
     const bounds = this.scaleBounds();
     this.viewport.clampZoom({ minScale: bounds.min, maxScale: bounds.max });
-    this.moveCamera(this.cameras[this.state.view] ?? this.fitCamera(), false);
+    const saved = this.cameras[this.state.view];
+    if (saved) this.moveCamera(saved, false);
+    else this.fitNow(false);
+  }
+
+  private fitNow(animate: boolean): void {
+    const cam = this.fitCamera();
+    this.moveCamera(cam, animate);
+    this.fitted = cam;
   }
 
   private moveCamera(cam: SavedCamera, animate: boolean): void {
+    this.fitted = null;
     const { min, max } = this.scaleBounds();
     const scale = Math.min(Math.max(cam.scale, min), max);
     const vp = this.viewport;
@@ -788,8 +814,13 @@ export class AtlasEngine {
   private pick(wx: number, wy: number): HoverCell | null {
     const L = this.layout;
     if (L.view === "units")
-      return hoverUnit(L, wx, wy, this.positionRecorded(), (l) =>
-        this.layerAvailable(l),
+      return hoverUnit(
+        L,
+        wx,
+        wy,
+        this.positionRecorded(),
+        (l) => this.layerAvailable(l),
+        this.level,
       );
     const tokens = this.state.summary.tokens;
     return hoverPosition(
@@ -890,6 +921,7 @@ function sameCell(a: HoverCell | null, b: HoverCell | null): boolean {
     ("unit" in a ? a.unit : -1) === ("unit" in b ? b.unit : -1) &&
     ("position" in a ? a.position : -1) ===
       ("position" in b ? b.position : -1) &&
-    !!a.notRecorded === !!b.notRecorded
+    !!a.notRecorded === !!b.notRecorded &&
+    a.pooled === b.pooled
   );
 }

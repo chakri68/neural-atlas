@@ -206,6 +206,21 @@ def _check_chunk(z: zipfile.ZipFile, c: dict[str, Any]) -> list[str]:
     return out
 
 
+MAX_LAYERS = 4096
+
+
+def _num_layers(docs: dict[str, Any]) -> list[str]:
+    comps = docs["model.json"]["components"]
+    n = docs["manifest.json"]["model"]["num_layers"]
+    want = max((c["layer"] for c in comps), default=-1) + 1
+    if n != want or n > MAX_LAYERS:
+        return [
+            f"manifest.json: model.num_layers {n} must equal the highest component layer + 1"
+            f" ({want}) and be at most {MAX_LAYERS}"
+        ]
+    return []
+
+
 def _tokens(tokens: list[dict[str, Any]]) -> tuple[list[str], int]:
     out: list[str] = []
     if [t["position"] for t in tokens] != list(range(len(tokens))):
@@ -332,6 +347,7 @@ def _extra_entries(names: set[str], docs: dict[str, Any]) -> list[str]:
 def _deep(z: zipfile.ZipFile, docs: dict[str, Any], names: set[str]) -> list[str]:
     chunks = docs["tensors/index.json"]["chunks"]
     out = _extra_entries(names, docs)
+    out += _num_layers(docs)
     out += _index(chunks, docs)
     checked: set[str] = set()
     for c in chunks:

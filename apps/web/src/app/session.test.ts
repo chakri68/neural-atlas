@@ -13,6 +13,7 @@ import {
   getToast,
   downloadBlob,
   exportRecording,
+  failSession,
   getSession,
   openRecording,
   setProviderFactory,
@@ -274,6 +275,20 @@ describe("exportRecording", () => {
     expect(download).toBe("mine.natlas");
     const out = new Uint8Array(await blob!.arrayBuffer());
     expect(sha(out)).toBe(sha(bytes));
+  });
+});
+
+describe("failSession filtering", () => {
+  it("ignores aborts and errors from a provider that is not the current one", async () => {
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    const old = created[0]!;
+    failSession(new DOMException("closed", "AbortError"));
+    expect(getSession().status).toBe("open");
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    failSession(new Error("late"), undefined, old);
+    expect(getSession().status).toBe("open");
+    failSession(new Error("real"), undefined, created[1]!);
+    expect(getSession().status).toBe("error");
   });
 });
 

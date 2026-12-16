@@ -40,8 +40,15 @@ export interface UnitsLayout {
   worldHeight: number;
 }
 
-/** A unit or position cell; `notRecorded` marks the unrecorded token or a missing layer. */
-export type HoverCell = (UnitCell | PositionCell) & { notRecorded?: true };
+/**
+ * A unit or position cell; `notRecorded` marks the unrecorded token or a missing layer.
+ * `pooled` (units view, zoomed out) is how many neurons the drawn cell covers: its colour is the
+ * largest |value| of them, so `unit` is only one member and must not be shown as its value.
+ */
+export type HoverCell = (UnitCell | PositionCell) & {
+  notRecorded?: true;
+  pooled?: number;
+};
 
 export interface OverviewLayout {
   view: "overview";
@@ -162,12 +169,36 @@ export function hoverUnit(
   wy: number,
   positionRecorded: boolean,
   layerAvailable: (layer: number) => boolean,
+  level = 0,
 ): HoverCell | null {
   const c = pickUnit(L, wx, wy);
   if (!c) return null;
+  const cell: HoverCell =
+    level > 0 ? { ...c, pooled: pooledCount(L, c, level) } : c;
   return positionRecorded && layerAvailable(c.layer)
-    ? c
-    : { ...c, notRecorded: true };
+    ? cell
+    : { ...cell, notRecorded: true };
+}
+
+/** Units inside the level-`level` pooled cell that contains `c` (edge cells hold fewer). */
+export function pooledCount(
+  L: UnitsLayout,
+  c: UnitCell,
+  level: number,
+): number {
+  const span = 2 ** level;
+  const width = L.widths[c.layer] ?? 0;
+  const row = Math.floor(c.unit / L.cols);
+  const col = c.unit % L.cols;
+  const r0 = Math.floor(row / span) * span;
+  const c0 = Math.floor(col / span) * span;
+  let n = 0;
+  for (let r = r0; r < r0 + span; r++) {
+    const first = r * L.cols + c0;
+    if (first >= width) break;
+    n += Math.min(c0 + span, L.cols, width - r * L.cols) - c0;
+  }
+  return n;
 }
 
 /** Hover in the overview. `layerIds[row]` is the layer drawn in that row. */
@@ -272,6 +303,22 @@ export function insetMargins(
     top: base.top + (insets?.top ?? 0),
     bottom: base.bottom + (insets?.bottom ?? 0),
   };
+}
+
+/**
+ * True when the camera `now` is where `fitted` put it, to within half a screen pixel and a
+ * negligible zoom difference: the user has not panned or zoomed since that fit.
+ */
+export function cameraUnmoved(
+  now: { scale: number; cx: number; cy: number },
+  fitted: { scale: number; cx: number; cy: number } | null,
+): boolean {
+  if (!fitted) return false;
+  return (
+    Math.abs(now.scale / fitted.scale - 1) < 1e-3 &&
+    Math.abs(now.cx - fitted.cx) * fitted.scale < 0.5 &&
+    Math.abs(now.cy - fitted.cy) * fitted.scale < 0.5
+  );
 }
 
 /** Fit a world of size `world` into `screen` minus `margin`, centred in the remaining box. */

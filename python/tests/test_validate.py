@@ -110,6 +110,15 @@ def test_token_order(valid, tmp_path):
     _has(_problems(valid, tmp_path, replace={"tokens.json": toks}), "unrecorded")
 
 
+@pytest.mark.parametrize("num_layers", [100_000_000, 1, 4097])
+def test_num_layers_must_match_components(valid, tmp_path, num_layers):
+    with zipfile.ZipFile(valid) as z:
+        m = edit_json(
+            z.read("manifest.json"), lambda o: o["model"].update(num_layers=num_layers)
+        )
+    _has(_problems(valid, tmp_path, replace={"manifest.json": m}), "num_layers")
+
+
 def test_not_a_zip(tmp_path):
     p = tmp_path / "x.natlas"
     p.write_bytes(b"not a zip")

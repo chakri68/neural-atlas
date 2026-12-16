@@ -40,7 +40,7 @@ describe("Inspector", () => {
       ),
     ).toBeTruthy();
     await waitFor(() =>
-      expect(screen.getByTestId("value").textContent).toBe("+2.480"),
+      expect(screen.getByTestId("value").textContent).toBe("+2.48"),
     );
     expect(screen.getByText("3 of 48")).toBeTruthy();
     expect(
@@ -52,13 +52,13 @@ describe("Inspector", () => {
     ).toBeTruthy();
   });
 
-  it("formats negatives with a true minus and 4 significant figures", async () => {
+  it("formats negatives with a true minus and the shortest round-trip digits", async () => {
     const provider = fakeProvider({
       activation: () => ({ value: -0.012345, rank: 1, of: 48 }),
     });
     render(<Inspector {...props({ provider })} />);
     await waitFor(() =>
-      expect(screen.getByTestId("value").textContent).toBe("−0.01235"),
+      expect(screen.getByTestId("value").textContent).toBe("−0.012345"),
     );
   });
 

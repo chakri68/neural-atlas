@@ -77,7 +77,8 @@ test("opens the synthetic example, hovers, steps, exports, reopens and closes", 
   // Select it: inspector shows the same value.
   await page.mouse.down();
   await page.mouse.up();
-  await expect(page.getByTestId("value")).toHaveText(fmt(head.value));
+  // Shortest decimal that round-trips the stored float16 (0.028778076171875).
+  await expect(page.getByTestId("value")).toHaveText("+0.02878");
 
   // Last token is not recorded: hover card and inspector say so, never zero.
   const last = page.locator(".toks .tok").last();
@@ -172,4 +173,20 @@ test.describe("bad files", () => {
     );
     expect(await textures(page)).toBe(0);
   });
+});
+
+test("opening a second file right after the first never shows an error", async ({
+  page,
+}) => {
+  await page.goto("/?debug=1");
+  await openFromLanding(page, TINY);
+  // Do not wait for the canvas or "Verified": the second open starts while the first workspace
+  // may still be verifying. (The deterministic race is covered by App.reopen.test.tsx.)
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await (await chooser).setFiles(TINY);
+  await waitForCanvas(page);
+  await expect(page.getByText("Verified")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect.poll(() => workers(page)).toBe(1);
 });

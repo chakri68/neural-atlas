@@ -3,6 +3,9 @@ export type NatlasErrorCode = "invalid" | "version" | "damaged" | "worker";
 export const WORKER_FAILED =
   "The viewer couldn't start its background reader. Reload the page and try again.";
 
+export const OPEN_TIMED_OUT =
+  "This recording took too long to open. Try again, or try a smaller file.";
+
 export const MAX_DETAILS = 20;
 
 export interface NatlasErrorInit {
@@ -10,6 +13,8 @@ export interface NatlasErrorInit {
   details?: string[];
   /** Major format version, for `code: "version"`. */
   formatVersion?: string;
+  /** For `code: "worker"`: the open call timed out (the worker itself did not fail). */
+  timedOut?: boolean;
 }
 
 /** Structured reader failure. `userMessage` is the exact text shown on the error screen. */
@@ -39,7 +44,8 @@ export class NatlasError extends Error {
     if (code === "version") {
       return `This recording was made by a newer version of Neural Atlas (format ${init.formatVersion ?? "?"}). Update the viewer to open it.`;
     }
-    if (code === "worker") return WORKER_FAILED;
+    if (code === "worker")
+      return init.timedOut ? OPEN_TIMED_OUT : WORKER_FAILED;
     if (code === "damaged") {
       return `This recording is damaged: ${init.entry ?? "an entry"} doesn't match its checksum.`;
     }

@@ -147,6 +147,22 @@ function checkChunk(c: Chunk, head: HeaderResult | undefined): string[] {
   return out;
 }
 
+/** Bounds the work and DOM/GPU size a hostile manifest can request from the viewer. */
+export const MAX_TOKENS = 65_536;
+export const MAX_LAYERS = 4096;
+export const TOO_LONG = `This recording is too long for this viewer (more than ${MAX_TOKENS.toLocaleString("en-US")} tokens).`;
+
+function checkNumLayers(docs: Docs): string[] {
+  const n = docs["manifest.json"].model.num_layers;
+  let top = -1;
+  for (const c of docs["model.json"].components)
+    if (c.layer > top) top = c.layer;
+  if (n === top + 1 && n <= MAX_LAYERS) return [];
+  return [
+    `manifest.json: model.num_layers ${n} must equal the highest component layer + 1 (${top + 1}) and be at most ${MAX_LAYERS}`,
+  ];
+}
+
 function checkTokens(tokens: NatlasTokens): {
   problems: string[];
   recorded: number;
@@ -359,8 +375,10 @@ export function crossChecks(
   names: Set<string>,
   headers: Map<string, HeaderResult>,
 ): string[] {
+  if (docs["tokens.json"].length > MAX_TOKENS) return [TOO_LONG];
   const chunks = docs["tensors/index.json"].chunks;
   const out = checkExtra(names, docs);
+  out.push(...checkNumLayers(docs));
   out.push(...checkIndex(chunks, docs));
   const checked = new Set<string>();
   for (const c of chunks) {

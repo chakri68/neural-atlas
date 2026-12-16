@@ -1,7 +1,7 @@
 import type { Cell } from "../atlas/AtlasCanvas";
 import { legendText, type Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
-import { blockName, formatValue, layerPct } from "./format";
+import { blockName, formatStored, layerPct } from "./format";
 import { HelpLink } from "./HelpLink";
 import { tokenText } from "./tokenText";
 import { useActivation, useUnitHistory } from "./useActivation";
@@ -188,7 +188,10 @@ export function Inspector(p: InspectorProps) {
                     className={live && live.rank === 0 ? "value warn" : "value"}
                   >
                     {live
-                      ? formatValue(live.rank === 0 ? NaN : live.value)
+                      ? formatStored(
+                          live.rank === 0 ? NaN : live.value,
+                          summary.manifest.capture.storage_dtype,
+                        )
                       : "…"}
                   </span>
                   <span className="muted small">

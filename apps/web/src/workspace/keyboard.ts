@@ -12,11 +12,11 @@ const isTyping = (t: EventTarget | null): boolean => {
   );
 };
 
-/** Handle a workspace shortcut. Returns true when the key was consumed. */
 /** Space belongs to a focused button or link (it activates it). */
 const onControl = (t: EventTarget | null): boolean =>
   (t as HTMLElement | null)?.closest?.("button, a, [role=button]") != null;
 
+/** Handle a workspace shortcut. Returns true when the key was consumed. */
 export function handleKey(e: KeyboardEvent, store: WorkspaceStore): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return false;
   const s = store.getState();

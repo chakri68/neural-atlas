@@ -14,9 +14,16 @@ export function devFixturesPlugin(): Plugin {
     apply: "serve",
     configureServer(server) {
       server.middlewares.use("/__dev/fixtures/", (req, res, next) => {
-        const name = decodeURIComponent(
-          (req.url ?? "").split("?")[0] ?? "",
-        ).replace(/^\//, "");
+        let name: string;
+        try {
+          name = decodeURIComponent(
+            (req.url ?? "").split("?")[0] ?? "",
+          ).replace(/^\//, "");
+        } catch {
+          res.statusCode = 400;
+          res.end("Bad request");
+          return;
+        }
         if (!/^[\w.-]+\.natlas$/.test(name)) return next();
         const file = resolve(FIXTURES, name);
         if (!existsSync(file)) return next();

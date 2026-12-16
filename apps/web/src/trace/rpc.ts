@@ -91,6 +91,8 @@ function fromWire(w: WireError): Error {
 }
 
 const abortError = () => new DOMException("Aborted", "AbortError");
+const closedError = () =>
+  new DOMException("TraceProvider is closed", "AbortError");
 
 /** Serve `handlers` on `port`. Handlers may be async and may throw. */
 export function serve(port: RpcPort, handlers: Record<string, Handler>): void {
@@ -184,10 +186,7 @@ export class RpcClient {
   }
 
   call<T>(method: string, params: unknown, opts: CallOptions = {}): Promise<T> {
-    if (this.closed)
-      return Promise.reject(
-        this.failure ?? new Error("TraceProvider is closed"),
-      );
+    if (this.closed) return Promise.reject(this.failure ?? closedError());
     const { signal } = opts;
     if (signal?.aborted) return Promise.reject(abortError());
     const id = this.nextId++;
@@ -215,7 +214,7 @@ export class RpcClient {
           if (!p) return;
           this.pending.delete(id);
           this.port.postMessage({ cancel: id } satisfies Cancel);
-          p.reject(new NatlasError("worker"));
+          p.reject(new NatlasError("worker", { timedOut: true }));
         }, opts.timeoutMs);
         const p = this.pending.get(id)!;
         const { resolve: r0, reject: j0 } = p;
@@ -232,7 +231,7 @@ export class RpcClient {
   /** Reject every pending call and refuse new ones. */
   close(): void {
     this.closed = true;
-    const err = new Error("TraceProvider is closed");
+    const err = closedError();
     for (const p of this.pending.values()) p.reject(err);
     this.pending.clear();
   }

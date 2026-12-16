@@ -207,6 +207,27 @@ describe("Workspace", () => {
     await waitFor(() => expect(screen.getByText("Verified")).toBeTruthy());
   });
 
+  it("ignores an AbortError from verification (the provider was closed)", async () => {
+    const onError = vi.fn();
+    const provider = fakeProvider({
+      verify: () =>
+        Promise.reject(
+          new DOMException("TraceProvider is closed", "AbortError"),
+        ),
+    });
+    render(
+      <Workspace
+        provider={provider}
+        summary={summary}
+        source={source}
+        onError={onError}
+      />,
+    );
+    await act(async () => {});
+    expect(onError).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("collapses the sidebars", () => {
     mount();
     expect(

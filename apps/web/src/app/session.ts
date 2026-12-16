@@ -94,8 +94,20 @@ function describeError(e: unknown): {
   };
 }
 
-/** Stops rendering and shows the error screen (also used by the workspace on damaged chunks). */
-export function failSession(e: unknown, name?: string): void {
+export const isAbort = (e: unknown): boolean =>
+  (e as { name?: string } | null)?.name === "AbortError";
+
+/**
+ * Stops rendering and shows the error screen (also used by the workspace on damaged chunks).
+ * Aborts and errors from a provider that is no longer the current one are ignored.
+ */
+export function failSession(
+  e: unknown,
+  name?: string,
+  from?: TraceProvider,
+): void {
+  if (isAbort(e)) return;
+  if (from && from !== provider) return;
   generation++;
   const keep =
     name ?? (state.status === "open" ? state.source.name : "recording");

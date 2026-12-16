@@ -339,6 +339,32 @@ describe("cross-entry checks", () => {
     expect(detail(b)).toContain("unrecorded");
   });
 
+  it("rejects a num_layers that disagrees with the components or is huge", async () => {
+    for (const n of [100_000_000, 1, 4097]) {
+      const e = await failure(
+        edit("manifest.json", (m) => void (m.model.num_layers = n)),
+      );
+      expect(e.code).toBe("invalid");
+      expect(detail(e)).toContain("num_layers");
+    }
+  });
+
+  it("rejects a recording of more than 65,536 tokens with a specific detail", async () => {
+    const e = await failure(
+      edit("tokens.json", (t) => {
+        const last = t[t.length - 1];
+        for (let i = t.length; i < 65_537; i++)
+          t.push({ ...last, position: i });
+      }),
+    );
+    expect(e.userMessage).toBe(
+      "This file isn't a valid Neural Atlas recording.",
+    );
+    expect(e.details[0]).toBe(
+      "This recording is too long for this viewer (more than 65,536 tokens).",
+    );
+  });
+
   it("rejects a coverage gap", async () => {
     const e = await failure(
       edit("tensors/index.json", (i) => {

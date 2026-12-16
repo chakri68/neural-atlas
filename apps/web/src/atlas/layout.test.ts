@@ -3,6 +3,7 @@ import {
   GUTTER,
   LAYER_GAP,
   componentWidths,
+  cameraUnmoved,
   fitCamera,
   hoverPosition,
   insetMargins,
@@ -110,6 +111,19 @@ describe("nonFiniteCells", () => {
     rgba.set([255, 176, 0, 255], 8);
     rgba.set([0xff, 0x6a, 0x2b, 89], 12);
     expect(nonFiniteCells(rgba)).toEqual([1, 3]);
+  });
+});
+
+describe("cameraUnmoved", () => {
+  const fit = { scale: 4, cx: 100, cy: 50 };
+  it("is true at the fitted camera and within half a pixel", () => {
+    expect(cameraUnmoved({ ...fit }, fit)).toBe(true);
+    expect(cameraUnmoved({ ...fit, cx: 100.1 }, fit)).toBe(true);
+  });
+  it("is false after a pan or a zoom, or with no fit recorded", () => {
+    expect(cameraUnmoved({ ...fit, cx: 101 }, fit)).toBe(false);
+    expect(cameraUnmoved({ ...fit, scale: 4.1 }, fit)).toBe(false);
+    expect(cameraUnmoved(fit, null)).toBe(false);
   });
 });
 
@@ -249,6 +263,21 @@ describe("hover", () => {
       unit: 5,
       notRecorded: true,
     });
+  });
+
+  it("at a pooled level reports the cell's neuron count instead of one unit", () => {
+    // Width 48 is one row of 48 units; a level-2 cell is 4 columns by (clipped) 1 row.
+    expect(hoverUnit(L, GUTTER + 5.5, 5.5, true, all, 2)).toMatchObject({
+      layer: 1,
+      pooled: 4,
+    });
+    // The last block of a 48-wide row is full; a level-3 block at columns 40..47 holds 8.
+    expect(hoverUnit(L, GUTTER + 45.5, 5.5, true, all, 3)).toMatchObject({
+      pooled: 8,
+    });
+    expect(hoverUnit(L, GUTTER + 5.5, 5.5, true, all, 0)).not.toHaveProperty(
+      "pooled",
+    );
   });
 
   it("returns null for trailing cells even at an unrecorded position", () => {

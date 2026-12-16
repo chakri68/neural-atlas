@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { NatlasError } from "./errors";
+import { NatlasError, OPEN_TIMED_OUT } from "./errors";
 import { RpcClient, serve, withTransfer } from "./rpc";
 
 function pair() {
@@ -104,11 +104,19 @@ describe("rpc", () => {
     });
   });
 
+  it("close rejects pending calls with an AbortError", async () => {
+    const { client, close } = pair();
+    const pending = client.call("never", {});
+    client.close();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    close();
+  });
+
   it("times out a call with a worker error", async () => {
     const { client, close } = pair();
     await expect(
       client.call("never", {}, { timeoutMs: 20 }),
-    ).rejects.toMatchObject({ code: "worker" });
+    ).rejects.toMatchObject({ code: "worker", message: OPEN_TIMED_OUT });
     close();
   });
 });
