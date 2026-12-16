@@ -23,6 +23,17 @@ pnpm --filter @neural-atlas/trace-schema gen-types   # regenerate src/types.ts a
 
 To list real recordings in a production build, either put the `.natlas` files in `apps/web/public/examples/` before building (they are then shipped and listed), or host them elsewhere on the same origin and build with `VITE_EXAMPLES_BASE` set to that path prefix (for example `VITE_EXAMPLES_BASE=/my-site/examples/`); recorded entries then stay listed. `VITE_EXAMPLES_BASE` must be a same-origin path prefix: the site's CSP only allows `connect-src 'self'`, and a cross-origin base is refused.
 
+### Deploying to GitHub Pages
+
+Pushes to `main` deploy the viewer with `.github/workflows/pages.yml`. The ten Gemma 3 1B example recordings (about 270 MB) are not stored in git. They are assets of the GitHub Release tagged `recordings-v1`. The workflow downloads them into `apps/web/public/examples/`, checks them against `examples/recordings-v1.sha256`, and builds. The site then serves them from its own origin, so the CSP is unchanged.
+
+To publish a new set of recordings:
+1. Create a new release, for example `gh release create recordings-v2 captures/gemma-3-1b-natlas/*.natlas`.
+2. Commit a matching `examples/recordings-v2.sha256`.
+3. Bump `RECORDINGS_TAG` in the workflow.
+4. Regenerate `apps/web/public/examples/index.json`.
+
+
 ### End-to-end tests
 
 `pnpm --filter web e2e` builds the site and runs Playwright in Chromium against `vite preview` (port 4173). First run `pnpm --filter web exec playwright install chromium`. The suite covers opening, hovering, export, corrupt and unsupported files, the offline acceptance run (no requests leave the origin, no CSP violations), and the CSP runtime check against the built site. `NA_PERF=1 pnpm --filter web e2e perf.spec` adds a local performance smoke that needs `captures/gemma-3-1b-natlas/long-context.natlas`.
