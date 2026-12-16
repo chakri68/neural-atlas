@@ -10,7 +10,7 @@ import { useKeyboard } from "./keyboard";
 import { LegendChip } from "./LegendChip";
 import { ModelNavigator } from "./ModelNavigator";
 import { StatusBar, type Verification } from "./StatusBar";
-import { createWorkspaceStore, NOTICE_KEY } from "./store";
+import { createWorkspaceStore } from "./store";
 import { TokenTimeline } from "./TokenTimeline";
 import { TopBar } from "./TopBar";
 import "./workspace.css";
@@ -79,15 +79,6 @@ export function Workspace({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider]);
-
-  // The notice is shown once: remember that it was shown, even if never dismissed.
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(NOTICE_KEY, "1");
-    } catch {
-      /* ignore */
-    }
-  }, []);
 
   useEffect(() => {
     if (!s.playing) return;

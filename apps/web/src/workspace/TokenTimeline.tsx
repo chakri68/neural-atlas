@@ -96,6 +96,7 @@ export function TokenTimeline(p: TokenTimelineProps) {
                       key={t.position}
                       type="button"
                       ref={on ? active : undefined}
+                      aria-label={`Token ${t.position}: ${t.piece}`}
                       aria-pressed={on}
                       title={t.recorded ? t.piece : `${t.piece} (Not recorded)`}
                       className={`tok${on ? " on" : ""}${dim ? " dim" : ""}${t.recorded ? "" : " hatch"}`}

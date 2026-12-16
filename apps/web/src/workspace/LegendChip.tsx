@@ -27,8 +27,10 @@ export function LegendChip(p: LegendChipProps) {
       <span className="chip" data-testid="legend-text">
         {text}
       </span>
-      <span className="hatch swatch" aria-hidden="true" />
-      <span>Not recorded</span>
+      <span className="nr">
+        <span className="hatch swatch" aria-hidden="true" />
+        <span>Not recorded</span>
+      </span>
     </div>
   );
 }

@@ -13,11 +13,16 @@ const isTyping = (t: EventTarget | null): boolean => {
 };
 
 /** Handle a workspace shortcut. Returns true when the key was consumed. */
+/** Space belongs to a focused button or link (it activates it). */
+const onControl = (t: EventTarget | null): boolean =>
+  (t as HTMLElement | null)?.closest?.("button, a, [role=button]") != null;
+
 export function handleKey(e: KeyboardEvent, store: WorkspaceStore): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return false;
   const s = store.getState();
   switch (e.key) {
     case " ":
+      if (onControl(e.target)) return false;
       s.togglePlay();
       return true;
     case "ArrowRight":
@@ -55,9 +60,10 @@ export function useKeyboard(store: WorkspaceStore): void {
     const down = (e: KeyboardEvent) => {
       if (handleKey(e, store)) e.preventDefault();
     };
-    // A focused button would otherwise also "click" on Space keyup.
+    // Space is consumed on keydown, so keep keyup from re-triggering page behaviour.
     const up = (e: KeyboardEvent) => {
-      if (e.key === " " && !isTyping(e.target)) e.preventDefault();
+      if (e.key === " " && !isTyping(e.target) && !onControl(e.target))
+        e.preventDefault();
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);

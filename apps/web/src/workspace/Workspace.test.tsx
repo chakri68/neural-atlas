@@ -59,30 +59,45 @@ describe("Workspace", () => {
     expect(screen.getByTestId("canvas").dataset.view).toBe("units");
     expect(
       screen
-        .getByRole("button", { name: /India/ })
+        .getByRole("button", { name: /Token 10:\s+India/ })
         .getAttribute("aria-pressed"),
     ).toBe("true");
   });
 
-  it("shows the notice once and keeps it dismissed", () => {
+  it("shows the notice until dismissed, then keeps it dismissed", () => {
     const first = mount();
     expect(
       screen.getByText(
         "Shows recorded activations, not explanations or causes.",
       ),
     ).toBeTruthy();
+    first.unmount();
+    const second = mount();
+    expect(screen.getByText(/Shows recorded activations/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
     expect(screen.queryByText(/Shows recorded activations/)).toBeNull();
-    first.unmount();
+    second.unmount();
     mount();
     expect(screen.queryByText(/Shows recorded activations/)).toBeNull();
   });
 
-  it("does not repeat the notice after it was shown but never dismissed", () => {
-    const first = mount();
-    first.unmount();
+  it("Space on a focused button activates it instead of toggling playback", () => {
     mount();
-    expect(screen.queryByText(/Shows recorded activations/)).toBeNull();
+    const tok = screen.getByRole("button", { name: /Token 12:\s+Delhi/ });
+    tok.focus();
+    const notPrevented = fireEvent.keyDown(tok, { key: " " });
+    expect(notPrevented).toBe(true);
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: " " });
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+
+  it("Play at the last token restarts from token 0", () => {
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Token 13: ." }));
+    fireEvent.keyDown(window, { key: " " });
+    expect(pos()).toBe(0);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   });
 
   it("plays at 4 tokens/s and stops at the last token", () => {
@@ -127,11 +142,15 @@ describe("Workspace", () => {
     const { container } = mount();
     expect(container.querySelector("script")).toBeNull();
     const btn = screen.getByRole("button", {
-      name: "<script>alert(1)</script>",
+      name: "Token 5: <script>alert(1)</script>",
     });
     expect(btn.getAttribute("title")).toContain("<script>alert(1)</script>");
-    expect(screen.getByRole("button", { name: "␣What" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "⏎" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Token 3:\s+What/ }),
+    ).toBeTruthy();
+    expect(screen.getByText("␣What")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Token 4:/ })).toBeTruthy();
+    expect(screen.getByText("⏎")).toBeTruthy();
     expect(screen.getByText("Reading your prompt")).toBeTruthy();
     expect(screen.getByText("Generating")).toBeTruthy();
     expect(screen.getByText("Token 10 / 13")).toBeTruthy();
@@ -140,7 +159,7 @@ describe("Workspace", () => {
   it("clicking the unrecorded token shows Not recorded, not a value", async () => {
     mount();
     fireEvent.click(screen.getByText("pick-unit"));
-    fireEvent.click(screen.getByRole("button", { name: "." }));
+    fireEvent.click(screen.getByRole("button", { name: "Token 13: ." }));
     expect(pos()).toBe(13);
     expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
     expect(screen.queryByTestId("value")).toBeNull();

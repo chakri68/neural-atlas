@@ -95,6 +95,7 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
       const { playing, position } = get();
       if (playing) set({ playing: false });
       else if (position < n - 1) set({ playing: true });
+      else if (n > 1) set({ position: 0, playing: true });
     },
     setSpeed: (s) => set({ speed: s }),
     select: (c) => set({ selection: c }),
