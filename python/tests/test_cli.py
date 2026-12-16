@@ -78,7 +78,7 @@ def test_dtype_defaults_are_float32():
     ],
 )
 def test_suite_exit_code_reflects_statuses(monkeypatch, tmp_path, statuses, code):
-    import neural_atlas.capture.suite as suite
+    from neural_atlas.capture import suite
 
     monkeypatch.setattr(cli, "load_model", lambda *a, **k: (None, None))
     monkeypatch.setattr(suite, "load_suite", lambda p: [])
