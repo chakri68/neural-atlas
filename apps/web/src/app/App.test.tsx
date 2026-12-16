@@ -1,0 +1,48 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { App } from "./App";
+
+afterEach(() => {
+  cleanup();
+  window.location.hash = "";
+});
+
+describe("App routing", () => {
+  it("#/ renders both entry points", () => {
+    window.location.hash = "#/";
+    render(<App />);
+    expect(
+      screen.getByRole("heading", { name: "Explore a recording" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Run your own model" }),
+    ).toBeTruthy();
+  });
+
+  it("#/docs renders the Docs heading", () => {
+    window.location.hash = "#/docs";
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Docs" })).toBeTruthy();
+  });
+
+  it("#/view renders the workspace placeholder", () => {
+    window.location.hash = "#/view";
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Workspace" })).toBeTruthy();
+  });
+});
+
+describe("theme.css", () => {
+  // vitest runs with cwd = apps/web
+  const css = readFileSync(resolve(process.cwd(), "src/app/theme.css"), "utf8");
+  it("defines the amber tokens", () => {
+    expect(css).toMatch(/--accent:\s*#ffb000/i);
+    expect(css).toMatch(/--bg:\s*#000000/i);
+    expect(css).toMatch(/--warn:\s*#ff6a2b/i);
+  });
+  it("has a .hatch class", () => {
+    expect(css).toMatch(/\.hatch\s*\{/);
+  });
+});

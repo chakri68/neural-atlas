@@ -1,0 +1,14 @@
+python/
+captures/
+examples/fixtures/*.natlas
+docs/design/
+.superpowers/
+node_modules/
+dist/
+pnpm-lock.yaml
+*.md
+packages/trace-schema/schema/
+packages/trace-schema/test/fixtures/
+packages/trace-schema/src/types.ts
+examples/fixtures/expected.json
+docs/figures/
