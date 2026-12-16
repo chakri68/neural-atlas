@@ -61,7 +61,7 @@ def test_build_stats_shape_and_content_split(tmp_path):
         assert lay["percentiles_content"][-1] < 50.0
         assert lay["max"]["position"] in (0, 1)
         assert lay["max"]["value"] == 50.0
-        assert 0.0 <= lay["max"]["unit"] <= 1.0
+        assert lay["max"]["unit"] == 5  # unit (column) index of the max, not a colour value
         assert len(lay["token_rms"]) == 6
         assert lay["count_all"] == 6 * 32
         assert lay["count_content"] == 4 * 32

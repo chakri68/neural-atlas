@@ -6,6 +6,7 @@ import hashlib
 import itertools
 import json
 import math
+import re
 import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
@@ -13,6 +14,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
+from neural_atlas.analysis.stats import PCT_LEVELS
 from neural_atlas.natlas.writer import load_schema
 
 _READ_ERRORS = (
@@ -237,15 +239,110 @@ def _coverage(
     return out
 
 
-def _deep(z: zipfile.ZipFile, docs: dict[str, Any]) -> list[str]:
+_ENTRY_RE = re.compile(r"^tensors/([a-z0-9_]+)/layer_(\d{3,})/chunk_(\d{3,})\.safetensors$")
+
+
+def _index(chunks: list[dict[str, Any]], docs: dict[str, Any]) -> list[str]:
+    """Index entries: unique, named after their kind/layer, as wide as model.json says."""
     out: list[str] = []
-    for c in docs["tensors/index.json"]["chunks"]:
-        out += _check_chunk(z, c)
+    widths = {(c["kind"], c["layer"]): c["width"] for c in docs["model.json"]["components"]}
+    storage = docs["manifest.json"]["capture"]["storage_dtype"]
+    seen: set[str] = set()
+    for c in chunks:
+        entry = c["entry"]
+        if entry in seen:
+            out.append(f"tensors/index.json: {entry!r} is referenced more than once")
+        seen.add(entry)
+        m = _ENTRY_RE.match(entry)
+        if not m or m[1] != c["kind"].split(".")[0] or int(m[2]) != c["layer"]:
+            out.append(
+                f"tensors/index.json: entry {entry!r} does not match "
+                f"kind {c['kind']!r} layer {c['layer']}"
+            )
+        width = widths.get((c["kind"], c["layer"]))
+        if width is None:
+            out.append(f"{entry}: model.json has no component {c['kind']} layer {c['layer']}")
+        elif c["shape"][1] != width:
+            out.append(f"{entry}: width {c['shape'][1]} disagrees with model.json width {width}")
+        if c["dtype"] != storage:
+            out.append(f"{entry}: dtype {c['dtype']!r} disagrees with storage_dtype {storage!r}")
+    return out
+
+
+def _stats(docs: dict[str, Any], recorded: int) -> list[str]:
+    out: list[str] = []
+    stats = docs["stats.json"]
+    if stats["pct_levels"] != list(PCT_LEVELS):
+        out.append(f"stats: pct_levels {stats['pct_levels']} is not {list(PCT_LEVELS)}")
+    widths: dict[str, dict[int, int]] = {}
+    for comp in docs["model.json"]["components"]:
+        widths.setdefault(comp["kind"], {})[comp["layer"]] = comp["width"]
+    if set(stats["kinds"]) != set(widths):
+        out.append(
+            f"stats: kinds {sorted(stats['kinds'])} do not match model.json {sorted(widths)}"
+        )
+    for kind, body in stats["kinds"].items():
+        layers = [lay["layer"] for lay in body["layers"]]
+        expected = sorted(widths.get(kind, {}))
+        if sorted(layers) != expected:
+            out.append(f"stats: {kind} needs exactly one entry per model layer {expected}")
+        for pos in body["excluded_positions"]:
+            if not 0 <= pos < recorded:
+                out.append(f"stats: {kind} excluded_positions has {pos}, outside 0..{recorded - 1}")
+                break
+        for lay in body["layers"]:
+            where = f"stats: {kind} layer {lay['layer']}"
+            if len(lay["token_rms"]) != recorded:
+                out.append(f"{where}: token_rms has {len(lay['token_rms'])} values, not {recorded}")
+            pos, unit = lay["max"]["position"], lay["max"]["unit"]
+            if pos is not None and not 0 <= pos < recorded:
+                out.append(f"{where}: max.position {pos} is outside 0..{recorded - 1}")
+            width = widths.get(kind, {}).get(lay["layer"], 0)
+            if unit is not None and not 0 <= unit < width:
+                out.append(f"{where}: max.unit {unit} is outside 0..{width - 1}")
+    return out
+
+
+def _events(events: list[dict[str, Any]], tokens: list[dict[str, Any]]) -> list[str]:
+    out: list[str] = []
+    n = len(tokens)
+    for e in events:
+        where = f"events: event {e['event_id']}"
+        if any(not 0 <= q < n for q in e["query_positions"]):
+            out.append(f"{where}: query_positions fall outside 0..{n - 1}")
+        pred = e["predicted_position"]
+        if not pred < n:
+            out.append(f"{where}: predicted_position {pred} is outside 0..{n - 1}")
+        elif e["emitted_token_id"] != tokens[pred]["token_id"]:
+            out.append(f"{where}: emitted_token_id disagrees with tokens.json at {pred}")
+        if len(out) >= MAX_SCHEMA_ERRORS:
+            break
+    return out
+
+
+def _extra_entries(names: set[str], docs: dict[str, Any]) -> list[str]:
+    allowed = {"manifest.json", *docs["manifest.json"]["files"].values()}
+    allowed |= {c["entry"] for c in docs["tensors/index.json"]["chunks"]}
+    return [
+        f"unexpected entry {n!r} (not in the manifest or tensor index)"
+        for n in sorted(names - allowed)
+    ]
+
+
+def _deep(z: zipfile.ZipFile, docs: dict[str, Any], names: set[str]) -> list[str]:
+    chunks = docs["tensors/index.json"]["chunks"]
+    out = _extra_entries(names, docs)
+    out += _index(chunks, docs)
+    checked: set[str] = set()
+    for c in chunks:
+        if c["entry"] not in checked:  # an aliased entry is reported by _index; parse it once
+            checked.add(c["entry"])
+            out += _check_chunk(z, c)
     token_problems, recorded = _tokens(docs["tokens.json"])
     out += token_problems
-    out += _coverage(
-        docs["tensors/index.json"]["chunks"], docs["model.json"]["components"], recorded
-    )
+    out += _coverage(chunks, docs["model.json"]["components"], recorded)
+    out += _stats(docs, recorded)
+    out += _events(docs["events.json"], docs["tokens.json"])
     return out
 
 
@@ -267,7 +364,7 @@ def _validate(z: zipfile.ZipFile) -> list[str]:
     schema = _schema_problems(docs)
     problems += schema
     if not schema and len(docs) == len(SCHEMAS):
-        problems += _deep(z, docs)
+        problems += _deep(z, docs, names)
     return problems
 
 

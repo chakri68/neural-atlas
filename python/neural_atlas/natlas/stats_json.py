@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from neural_atlas.analysis.stats import PCT_LEVELS, layer_stats, to_unit
+from neural_atlas.analysis.stats import PCT_LEVELS, layer_stats
 from neural_atlas.capture.generate import TokenRecord
 from neural_atlas.natlas.chunks import ChunkInfo, read_layer
 
@@ -47,13 +47,12 @@ def build_stats(
         flat = int(np.argmax(finite))
         row, col = divmod(flat, absx.shape[1])
         max_value = float(finite[row, col])
-        ref = stats_content if stats_content is not None else stats_all
         if max_value >= 0:
-            unit = float(to_unit(np.array([max_value]), "symlog", ref)[0])
+            # Location of the largest finite |x|: token position and unit (column) index.
             max_entry = {
                 "value": max_value,
                 "position": recorded[row].position,
-                "unit": unit,
+                "unit": int(col),
             }
         else:
             max_entry = {"value": None, "position": None, "unit": None}

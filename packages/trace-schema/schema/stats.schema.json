@@ -30,7 +30,7 @@
                 "properties": {
                   "value": {"type": ["number","null"]},
                   "position": {"type": ["integer","null"], "minimum": 0},
-                  "unit": {"type": ["number","null"]}
+                  "unit": {"type": ["integer","null"], "minimum": 0}
                 }
               },
               "hist": {

@@ -142,3 +142,126 @@ def test_schema_caps_lengths(valid, tmp_path):
     with zipfile.ZipFile(valid) as z:
         m = edit_json(z.read("manifest.json"), lambda o: o["model"].update(family="x" * 5000))
     _has(_problems(valid, tmp_path, replace={"manifest.json": m}), "schema: manifest.json")
+
+
+def _edit(valid, tmp_path, name, fn, **kw):
+    with zipfile.ZipFile(valid) as z:
+        data = edit_json(z.read(name), fn)
+    return _problems(valid, tmp_path, replace={name: data, **kw.pop("replace", {})}, **kw)
+
+
+def test_chunk_width_must_match_model(valid, tmp_path):
+    def widen(o):
+        o["components"][0]["width"] += 1
+
+    _has(_edit(valid, tmp_path, "model.json", widen), "width")
+
+
+def test_chunk_dtype_must_match_manifest(valid, tmp_path):
+    def f32(o):
+        o["capture"]["storage_dtype"] = "float32"
+
+    _has(_edit(valid, tmp_path, "manifest.json", f32), "storage_dtype")
+
+
+def test_chunk_referenced_twice(valid, tmp_path):
+    first, second = _chunk_names(valid)[:2]
+
+    def alias(o):
+        for c in o["chunks"]:
+            if c["entry"] == second:
+                c["entry"] = first
+
+    problems = _edit(valid, tmp_path, "tensors/index.json", alias, drop=[second])
+    _has(problems, "more than once")
+    _has(problems, "does not match")
+
+
+def test_chunk_path_must_match_layer(valid, tmp_path):
+    first = _chunk_names(valid)[0]
+    moved = first.replace("layer_000", "layer_007")
+    with zipfile.ZipFile(valid) as z:
+        data = z.read(first)
+
+    def rename(o):
+        for c in o["chunks"]:
+            if c["entry"] == first:
+                c["entry"] = moved
+
+    problems = _edit(
+        valid, tmp_path, "tensors/index.json", rename, drop=[first], add=[(moved, data)]
+    )
+    _has(problems, "does not match")
+
+
+def _stats_edit(fn):
+    def edit(o):
+        fn(o["kinds"]["mlp.intermediate"])
+
+    return edit
+
+
+def test_stats_needs_one_layer_per_model_layer(valid, tmp_path):
+    def keep_one(k):
+        k["layers"] = k["layers"][:1]
+
+    _has(_edit(valid, tmp_path, "stats.json", _stats_edit(keep_one)), "stats")
+
+    def dup(k):
+        k["layers"][1] = dict(k["layers"][0])
+
+    _has(_edit(valid, tmp_path, "stats.json", _stats_edit(dup)), "stats")
+
+
+def test_stats_token_rms_length(valid, tmp_path):
+    def cut(k):
+        k["layers"][0]["token_rms"] = k["layers"][0]["token_rms"][:1]
+
+    _has(_edit(valid, tmp_path, "stats.json", _stats_edit(cut)), "token_rms")
+
+
+def test_stats_max_location_in_range(valid, tmp_path):
+    def far(k):
+        k["layers"][0]["max"]["position"] = 99999
+
+    _has(_edit(valid, tmp_path, "stats.json", _stats_edit(far)), "max.position")
+
+    def wide(k):
+        k["layers"][0]["max"]["unit"] = 99999
+
+    _has(_edit(valid, tmp_path, "stats.json", _stats_edit(wide)), "max.unit")
+
+
+def test_stats_excluded_and_levels(valid, tmp_path):
+    def excl(k):
+        k["excluded_positions"] = [99999]
+
+    _has(_edit(valid, tmp_path, "stats.json", _stats_edit(excl)), "excluded_positions")
+
+    def levels(o):
+        o["pct_levels"][0] = 2
+
+    _has(_edit(valid, tmp_path, "stats.json", levels), "pct_levels")
+
+
+def test_event_positions_in_token_range(valid, tmp_path):
+    def far(o):
+        o[0]["query_positions"] = [5000]
+
+    _has(_edit(valid, tmp_path, "events.json", far), "query_positions")
+
+    def predicted(o):
+        o[-1]["predicted_position"] = 5000
+
+    _has(_edit(valid, tmp_path, "events.json", predicted), "predicted_position")
+
+    def emitted(o):
+        o[0]["emitted_token_id"] = 10**12
+
+    _has(_edit(valid, tmp_path, "events.json", emitted), "emitted_token_id")
+
+
+def test_unknown_extra_entry(valid, tmp_path):
+    _has(_problems(valid, tmp_path, add=[("index.html", b"<html>")]), "unexpected entry")
+    stray = "tensors/mlp/layer_000/chunk_099.safetensors"
+    _has(_problems(valid, tmp_path, add=[(stray, b"x")]), "unexpected entry")
