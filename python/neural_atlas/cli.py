@@ -152,7 +152,23 @@ def capture_prompt(
     )
 
 
+def _bounded_int(lo: int, hi: int):
+    def parse(text: str) -> int:
+        try:
+            value = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"invalid integer: {text!r}") from None
+        if not lo <= value <= hi:
+            raise argparse.ArgumentTypeError(f"must be between {lo} and {hi} (spec section 9)")
+        return value
+
+    return parse
+
+
 def _capture(args: argparse.Namespace) -> int:
+    if Path(args.out).exists():
+        print(f"error: --out {args.out} already exists", file=sys.stderr)
+        return 2
     t0 = time.perf_counter()
     model, tok = load_model(args.model, args.revision, args.dtype)
     load_s = time.perf_counter() - t0
@@ -193,10 +209,10 @@ def _capture_suite(args: argparse.Namespace) -> int:
     )
     for pid, status in statuses.items():
         print(f"{pid}: {status}")
-    return 0
+    return 0 if any(s in ("captured", "skipped-existing") for s in statuses.values()) else 1
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="neural-atlas")
     sub = parser.add_subparsers(dest="command", required=True)
     cap = sub.add_parser("capture", help="run a model locally and record MLP activations")
@@ -204,9 +220,9 @@ def main(argv: list[str] | None = None) -> int:
     cap.add_argument("--revision", default=None)
     cap.add_argument("--prompt", required=True)
     cap.add_argument("--raw", action="store_true", help="skip the chat template")
-    cap.add_argument("--max-new-tokens", type=int, default=64)
-    cap.add_argument("--max-prompt-tokens", type=int, default=256)
-    cap.add_argument("--dtype", choices=DTYPES, default="bfloat16")
+    cap.add_argument("--max-new-tokens", type=_bounded_int(1, 128), default=64)
+    cap.add_argument("--max-prompt-tokens", type=_bounded_int(1, 256), default=256)
+    cap.add_argument("--dtype", choices=DTYPES, default="float32")
     cap.add_argument("--storage", choices=STORAGE, default="float16")
     cap.add_argument("--out", required=True)
     suite = sub.add_parser("capture-suite", help="capture a prompt suite with one model load")
@@ -214,11 +230,15 @@ def main(argv: list[str] | None = None) -> int:
     suite.add_argument("--revision", default=None)
     suite.add_argument("--suite", required=True, help="suite JSON file")
     suite.add_argument("--out-dir", required=True)
-    suite.add_argument("--max-new-tokens", type=int, default=64)
-    suite.add_argument("--max-prompt-tokens", type=int, default=256)
+    suite.add_argument("--max-new-tokens", type=_bounded_int(1, 128), default=64)
+    suite.add_argument("--max-prompt-tokens", type=_bounded_int(1, 256), default=256)
     suite.add_argument("--dtype", choices=DTYPES, default="float32")
     suite.add_argument("--storage", choices=STORAGE, default="float16")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     if args.command == "capture":
         return _capture(args)
     if args.command == "capture-suite":

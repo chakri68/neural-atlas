@@ -5,6 +5,10 @@ from transformers import (
     Gemma3TextConfig,
     LlamaConfig,
     LlamaForCausalLM,
+    Qwen2Config,
+    Qwen2ForCausalLM,
+    Qwen3Config,
+    Qwen3ForCausalLM,
 )
 
 
@@ -50,7 +54,32 @@ def tiny_llama():
     return _tiny(LlamaForCausalLM, cfg)
 
 
-@pytest.fixture(params=["tiny_gemma", "tiny_llama"])
+def _tiny_qwen(model_cls, config_cls, **extra):
+    cfg = config_cls(
+        vocab_size=97,
+        hidden_size=32,
+        intermediate_size=40,
+        num_hidden_layers=2,
+        num_attention_heads=2,
+        num_key_value_heads=2,
+        max_position_embeddings=256,
+        tie_word_embeddings=False,
+        **extra,
+    )
+    return _tiny(model_cls, cfg)
+
+
+@pytest.fixture(scope="session")
+def tiny_qwen2():
+    return _tiny_qwen(Qwen2ForCausalLM, Qwen2Config)
+
+
+@pytest.fixture(scope="session")
+def tiny_qwen3():
+    return _tiny_qwen(Qwen3ForCausalLM, Qwen3Config, head_dim=16)
+
+
+@pytest.fixture(params=["tiny_gemma", "tiny_llama", "tiny_qwen2", "tiny_qwen3"])
 def tiny_model(request):
     return request.getfixturevalue(request.param)
 

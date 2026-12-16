@@ -20,7 +20,6 @@ SUPPORTED_MODEL_TYPES = {
     "gemma": "gemma",
     "gemma2": "gemma",
     "gemma3_text": "gemma",
-    "gemma3": "gemma",  # multimodal checkpoint; only its text decoder is observed
 }
 
 # Where the decoder layers live, by wrapper class layout.
