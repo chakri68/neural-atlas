@@ -8,13 +8,14 @@
   "properties": {
     "chunks": {
       "type": "array",
+      "maxItems": 100000,
       "items": {
         "type": "object", "additionalProperties": false,
         "required": ["kind","layer","entry","tensor","position_start","position_end","shape","dtype"],
         "properties": {
-          "kind": {"type": "string"},
+          "kind": {"type": "string", "maxLength": 256},
           "layer": {"type": "integer", "minimum": 0},
-          "entry": {"type": "string", "pattern": "^tensors/[A-Za-z0-9_./-]+\\.safetensors$"},
+          "entry": {"type": "string", "maxLength": 256, "pattern": "^tensors/[A-Za-z0-9_./-]+\\.safetensors$"},
           "tensor": {"const": "values"},
           "position_start": {"type": "integer", "minimum": 0},
           "position_end": {"type": "integer", "minimum": 1},

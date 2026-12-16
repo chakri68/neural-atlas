@@ -7,19 +7,19 @@
   "required": ["format","schema_version","trace_id","status","provenance","created_at","model","runtime","capture","text","layout_version","files"],
   "properties": {
     "format": {"const": "natlas"},
-    "schema_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
-    "trace_id": {"type": "string", "minLength": 1},
+    "schema_version": {"type": "string", "maxLength": 64, "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "trace_id": {"type": "string", "minLength": 1, "maxLength": 256},
     "status": {"enum": ["complete","partial","cancelled"]},
     "provenance": {"enum": ["recorded","synthetic"]},
-    "created_at": {"type": "string", "minLength": 1},
+    "created_at": {"type": "string", "minLength": 1, "maxLength": 256},
     "model": {
       "type": "object", "additionalProperties": false,
       "required": ["architecture","family","checkpoint","revision","num_layers","hidden_size","intermediate_size","vocab_size"],
       "properties": {
-        "architecture": {"type": "string"},
-        "family": {"type": "string"},
-        "checkpoint": {"type": "string"},
-        "revision": {"type": ["string","null"]},
+        "architecture": {"type": "string", "maxLength": 256},
+        "family": {"type": "string", "maxLength": 256},
+        "checkpoint": {"type": "string", "maxLength": 256},
+        "revision": {"type": ["string","null"], "maxLength": 256},
         "num_layers": {"type": "integer", "minimum": 1},
         "hidden_size": {"type": "integer", "minimum": 1},
         "intermediate_size": {"type": "integer", "minimum": 1},
@@ -30,33 +30,33 @@
       "type": "object", "additionalProperties": false,
       "required": ["name","torch_version","transformers_version","python","device","compute_dtype","attention_backend"],
       "properties": {
-        "name": {"type": "string"},
-        "torch_version": {"type": "string"},
-        "transformers_version": {"type": "string"},
-        "python": {"type": "string"},
-        "device": {"type": "string"},
-        "compute_dtype": {"type": "string"},
-        "attention_backend": {"type": "string"}
+        "name": {"type": "string", "maxLength": 256},
+        "torch_version": {"type": "string", "maxLength": 256},
+        "transformers_version": {"type": "string", "maxLength": 256},
+        "python": {"type": "string", "maxLength": 256},
+        "device": {"type": "string", "maxLength": 256},
+        "compute_dtype": {"type": "string", "maxLength": 256},
+        "attention_backend": {"type": "string", "maxLength": 256}
       }
     },
     "capture": {
       "type": "object", "additionalProperties": false,
       "required": ["tensor_kinds","storage_dtype","batch_size","use_cache","decoding","max_new_tokens","chat_template","stop_reason"],
       "properties": {
-        "tensor_kinds": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+        "tensor_kinds": {"type": "array", "items": {"type": "string", "maxLength": 256}, "minItems": 1, "maxItems": 64},
         "storage_dtype": {"enum": ["float16","float32"]},
         "batch_size": {"const": 1},
         "use_cache": {"const": true},
         "decoding": {"const": "greedy"},
         "max_new_tokens": {"type": "integer", "minimum": 1},
         "chat_template": {"type": "boolean"},
-        "stop_reason": {"type": "string"}
+        "stop_reason": {"type": "string", "maxLength": 256}
       }
     },
     "text": {
       "type": "object", "additionalProperties": false,
       "required": ["prompt","answer"],
-      "properties": {"prompt": {"type": "string"}, "answer": {"type": "string"}}
+      "properties": {"prompt": {"type": "string", "maxLength": 4194304}, "answer": {"type": "string", "maxLength": 4194304}}
     },
     "layout_version": {"const": "1"},
     "files": {

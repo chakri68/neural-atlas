@@ -8,16 +8,17 @@
   "properties": {
     "components": {
       "type": "array",
+      "maxItems": 65536,
       "items": {
         "type": "object", "additionalProperties": false,
         "required": ["kind","layer","width","module_path","hook","semantics"],
         "properties": {
-          "kind": {"type": "string"},
+          "kind": {"type": "string", "maxLength": 256},
           "layer": {"type": "integer", "minimum": 0},
           "width": {"type": "integer", "minimum": 1},
-          "module_path": {"type": "string"},
+          "module_path": {"type": "string", "maxLength": 1024},
           "hook": {"enum": ["forward_pre","forward"]},
-          "semantics": {"type": "string"}
+          "semantics": {"type": "string", "maxLength": 1024}
         }
       }
     }

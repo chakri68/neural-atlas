@@ -3,17 +3,18 @@
   "$id": "https://neural-atlas.dev/schema/events.schema.json",
   "title": "natlas forward events",
   "type": "array",
+  "maxItems": 1048576,
   "items": {
     "type": "object", "additionalProperties": false,
     "required": ["event_id","phase","query_positions","predicted_position","emitted_token_id","top_k_ids","top_k_logits"],
     "properties": {
       "event_id": {"type": "integer", "minimum": 0},
       "phase": {"enum": ["prefill","decode"]},
-      "query_positions": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1},
+      "query_positions": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1, "maxItems": 1048576},
       "predicted_position": {"type": "integer", "minimum": 1},
       "emitted_token_id": {"type": "integer", "minimum": 0},
-      "top_k_ids": {"type": "array", "items": {"type": "integer", "minimum": 0}},
-      "top_k_logits": {"type": "array", "items": {"type": "number"}}
+      "top_k_ids": {"type": "array", "items": {"type": "integer", "minimum": 0}, "maxItems": 1024},
+      "top_k_logits": {"type": "array", "items": {"type": "number"}, "maxItems": 1024}
     }
   }
 }

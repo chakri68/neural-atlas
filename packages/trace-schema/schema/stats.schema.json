@@ -13,6 +13,7 @@
       "properties": {
         "layers": {
           "type": "array",
+          "maxItems": 4096,
           "items": {
             "type": "object", "additionalProperties": false,
             "required": ["layer","percentiles_all","percentiles_content","count_all","count_content","nonfinite","max","hist","token_rms"],
@@ -36,22 +37,22 @@
                 "type": "object", "additionalProperties": false,
                 "required": ["edges","counts","below"],
                 "properties": {
-                  "edges": {"type": "array", "items": {"type": "number"}},
-                  "counts": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+                  "edges": {"type": "array", "items": {"type": "number"}, "maxItems": 65},
+                  "counts": {"type": "array", "items": {"type": "integer", "minimum": 0}, "maxItems": 64},
                   "below": {"type": "integer", "minimum": 0}
                 }
               },
-              "token_rms": {"type": "array", "items": {"type": ["number","null"]}}
+              "token_rms": {"type": "array", "items": {"type": ["number","null"]}, "maxItems": 1048576}
             }
           }
         },
         "shared_content_percentiles": {"oneOf": [{"$ref": "#/$defs/percentiles"}, {"type": "null"}]},
-        "excluded_positions": {"type": "array", "items": {"type": "integer", "minimum": 0}}
+        "excluded_positions": {"type": "array", "items": {"type": "integer", "minimum": 0}, "maxItems": 1048576}
       }
     }
   },
   "properties": {
     "pct_levels": {"type": "array", "items": {"type": "number"}, "minItems": 9, "maxItems": 9},
-    "kinds": {"type": "object", "additionalProperties": {"$ref": "#/$defs/kind"}}
+    "kinds": {"type": "object", "maxProperties": 64, "propertyNames": {"maxLength": 256}, "additionalProperties": {"$ref": "#/$defs/kind"}}
   }
 }

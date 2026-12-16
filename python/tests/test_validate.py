@@ -1,3 +1,4 @@
+import time
 import zipfile
 
 import pytest
@@ -123,3 +124,21 @@ def test_cli_validate_and_inspect(valid, tmp_path, capsys):
     bad = rewrite_archive(valid, tmp_path / "bad.natlas", add=[("../evil", b"x")])
     assert cli.main(["validate", str(bad)]) == 1
     assert "path" in capsys.readouterr().out
+
+
+def test_many_schema_errors_are_bounded(valid, tmp_path):
+    # ~1 MiB of empty objects: each one breaks six "required" rules. Collecting every error
+    # used to take tens of seconds and gigabytes; only the first few may be built.
+    junk = b"[" + b",".join([b"{}"] * 350_000) + b"]"
+    assert 1_000_000 < len(junk) < 1_100_000
+    t0 = time.perf_counter()
+    problems = _problems(valid, tmp_path, replace={"tokens.json": junk})
+    assert time.perf_counter() - t0 < 2.0
+    _has(problems, "schema: tokens.json")
+    assert sum(p.startswith("schema: tokens.json") for p in problems) <= 5
+
+
+def test_schema_caps_lengths(valid, tmp_path):
+    with zipfile.ZipFile(valid) as z:
+        m = edit_json(z.read("manifest.json"), lambda o: o["model"].update(family="x" * 5000))
+    _has(_problems(valid, tmp_path, replace={"manifest.json": m}), "schema: manifest.json")

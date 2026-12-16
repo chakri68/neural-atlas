@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
 import zipfile
@@ -27,6 +28,7 @@ MAX_ENTRIES = 100_000
 MAX_JSON = 64 * 1024 * 1024
 MAX_TOTAL = 4 * 1024**3
 MAX_HEADER = 1024 * 1024
+MAX_SCHEMA_ERRORS = 5
 _BLOCK = 1024 * 1024
 REQUIRED = (
     "manifest.json",
@@ -135,8 +137,8 @@ def _schema_problems(docs: dict[str, Any]) -> list[str]:
         if name not in docs:
             continue
         validator = Draft202012Validator(load_schema(schema_name))
-        errors = sorted(validator.iter_errors(docs[name]), key=lambda e: list(map(str, e.path)))
-        for e in errors[:5]:
+        # Lazy: a hostile document can hold millions of errors; build only the first few.
+        for e in itertools.islice(validator.iter_errors(docs[name]), MAX_SCHEMA_ERRORS):
             where = "/".join(map(str, e.path)) or "<root>"
             out.append(f"schema: {name} at {where}: {e.message[:200]}")
     return out

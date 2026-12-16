@@ -14,3 +14,7 @@ source of truth shared by the Python writer/validator and the future TypeScript 
 | `checksums.schema.json` | `checksums.json` |
 
 Every object schema sets `additionalProperties: false`. Format version: `schema_version` 1.x.
+
+Arrays and strings carry `maxItems` / `maxLength` caps (for example at most 1,048,576 tokens,
+4,096 layers per kind and 100,000 chunks) so a reader that validates with the schemas alone gets
+bounded work on untrusted files. The caps sit well above real recordings.

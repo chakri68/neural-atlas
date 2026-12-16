@@ -9,6 +9,8 @@
     "algorithm": {"const": "sha256"},
     "entries": {
       "type": "object",
+      "maxProperties": 100000,
+      "propertyNames": {"maxLength": 1024},
       "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
     }
   }
