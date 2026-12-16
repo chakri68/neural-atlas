@@ -82,10 +82,12 @@ export function createHandlers(lruBytes = LRU_BYTES): Record<string, Handler> {
   return {
     async open({ source }: { source: Blob; name: string }) {
       archive = undefined;
-      generation++;
+      const gen = ++generation;
       lru.clear();
       inflight.clear();
       const a = await NatlasArchive.open(source);
+      if (gen !== generation)
+        throw new DOMException("Superseded by a newer open", "AbortError");
       archive = a;
       const summary: TraceSummary = {
         manifest: a.manifest,

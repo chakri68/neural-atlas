@@ -68,3 +68,10 @@ export interface UnitHistory {
   /** One entry per token position; null where nothing was recorded. */
   values: (number | null)[];
 }
+
+/** What the worker actually sends for a unit history (both buffers transferred). */
+export interface UnitHistoryWire {
+  values: Float32Array;
+  /** 1 where the position was recorded, 0 where it was not. */
+  recorded: Uint8Array;
+}

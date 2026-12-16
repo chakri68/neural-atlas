@@ -5,6 +5,7 @@ import type {
   Tile,
   TraceSummary,
   UnitHistory,
+  UnitHistoryWire,
   UnitRef,
   UnitTile,
   UnitTileRequest,
@@ -84,10 +85,9 @@ export class ArchiveTraceProvider implements TraceProvider {
     req: UnitRef,
     signal?: AbortSignal,
   ): Promise<UnitHistory> {
-    const r = await this.rpc.call<{
-      values: Float32Array;
-      recorded: Uint8Array;
-    }>("getUnitHistory", req, { signal });
+    const r = await this.rpc.call<UnitHistoryWire>("getUnitHistory", req, {
+      signal,
+    });
     return {
       values: Array.from(r.values, (v, p) => (r.recorded[p] ? v : null)),
     };

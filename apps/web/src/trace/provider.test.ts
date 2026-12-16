@@ -132,17 +132,65 @@ describe("ArchiveTraceProvider", () => {
     p.close();
   });
 
-  it("bad checksum: the first tile touching a damaged layer rejects damaged", async () => {
+  it("bad checksum: only the damaged layer rejects, every time", async () => {
     const { p } = await opened("tiny-bad-checksum.natlas");
-    const results = await Promise.allSettled(
-      [0, 1, 2].map((layer) => p.getUnitTile(tile(0, { layer }))),
-    );
-    const bad = results.find((r) => r.status === "rejected");
-    expect((bad as PromiseRejectedResult).reason).toMatchObject({
-      code: "damaged",
-    });
+    const entry = "tensors/mlp/layer_000/chunk_000.safetensors";
+    for (let i = 0; i < 2; i++) {
+      await expect(p.getUnitTile(tile(0, { layer: 0 }))).rejects.toMatchObject({
+        code: "damaged",
+        entry,
+      });
+    }
+    await expect(
+      p.getActivation({ kind: KIND, layer: 0, position: 0, unit: 0 }),
+    ).rejects.toMatchObject({ code: "damaged", entry });
+    for (const layer of [1, 2]) {
+      const t = await p.getUnitTile(tile(0, { layer }));
+      expect(t.recorded).toBe(true);
+    }
     await expect(p.verifyAll()).rejects.toMatchObject({ code: "damaged" });
     p.close();
+  });
+
+  it("overlapping opens: the newer recording wins even if the older finishes last", async () => {
+    const h = createHandlers();
+    const bytes = fixture("tiny-valid.natlas");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    class SlowBlob extends Blob {
+      override slice(s?: number, e?: number): Blob {
+        const part = super.slice(s, e);
+        return {
+          arrayBuffer: async () => {
+            await gate;
+            return part.arrayBuffer();
+          },
+        } as Blob;
+      }
+    }
+    const open = h.open as (a: {
+      source: Blob;
+      name: string;
+    }) => Promise<unknown>;
+    const first = open({
+      source: new SlowBlob([bytes as BlobPart]),
+      name: "a",
+    });
+    const second = await open({ source: blobOf(bytes), name: "b" });
+    expect(second).toBeDefined();
+    release();
+    await expect(first).rejects.toMatchObject({ name: "AbortError" });
+    const call = h.getActivation as (
+      a: unknown,
+      c: { signal: AbortSignal },
+    ) => Promise<unknown>;
+    // The newer archive is still the active one.
+    expect(
+      await call(
+        { kind: KIND, layer: 0, position: 0, unit: 28 },
+        { signal: new AbortController().signal },
+      ),
+    ).toMatchObject({ rank: 1 });
   });
 
   it("verifyAll reports progress", async () => {
