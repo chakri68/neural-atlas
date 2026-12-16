@@ -210,6 +210,58 @@ def _capture_suite(args: argparse.Namespace) -> int:
     return 0 if any(s in ("captured", "skipped-existing") for s in statuses.values()) else 1
 
 
+def _validate(args: argparse.Namespace) -> int:
+    from .natlas.validate import validate_natlas
+
+    problems = validate_natlas(Path(args.path))
+    for problem in problems:
+        print(problem)
+    return 1 if problems else 0
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    from collections import Counter
+
+    from .natlas.reader import open_natlas
+    from .natlas.validate import validate_natlas
+
+    path = Path(args.path)
+    problems = validate_natlas(path)
+    if problems:
+        print(f"{path} is not a valid natlas archive:")
+        for problem in problems:
+            print(f"  {problem}")
+        return 1
+    a = open_natlas(path)
+    m = a.manifest
+    model = m["model"]
+    roles = Counter(t["role"] for t in a.tokens)
+    chunks = a.tensor_index["chunks"]
+    layers = {c["layer"] for c in chunks}
+    widths = sorted({c["shape"][1] for c in chunks})
+    print(
+        f"checkpoint: {model['checkpoint']} ({model['architecture']}, revision {model['revision']})"
+    )
+    print(f"trace: {m['trace_id']} {m['status']} {m['provenance']} created {m['created_at']}")
+    role_text = ", ".join(f"{r}={n}" for r, n in sorted(roles.items()))
+    print(f"tokens: {len(a.tokens)} ({role_text})")
+    print(f"prompt: {m['text']['prompt']!r}")
+    print(f"answer: {m['text']['answer']!r}")
+    print(f"layers x width: {len(layers)} x {'/'.join(map(str, widths))}")
+    print(f"chunks: {len(chunks)}")
+    print(f"size: {path.stat().st_size} bytes")
+    for kind, body in a.stats["kinds"].items():
+        first = body["layers"][0] if body["layers"] else None
+        if first is None:
+            continue
+        pct = dict(zip(a.stats["pct_levels"], first["percentiles_all"], strict=False))
+        print(
+            f"stats {kind} layer {first['layer']}: p50={pct[50]:.4g} p99={pct[99]:.4g} "
+            f"p99.9={pct[99.9]:.4g} max={first['max']['value']:.4g}"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="neural-atlas")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -232,6 +284,10 @@ def build_parser() -> argparse.ArgumentParser:
     suite.add_argument("--max-prompt-tokens", type=_bounded_int(1, 256), default=256)
     suite.add_argument("--dtype", choices=DTYPES, default="float32")
     suite.add_argument("--storage", choices=STORAGE, default="float16")
+    val = sub.add_parser("validate", help="check a .natlas archive; exit 1 lists problems")
+    val.add_argument("path")
+    insp = sub.add_parser("inspect", help="summarise a .natlas archive")
+    insp.add_argument("path")
     return parser
 
 
@@ -241,6 +297,10 @@ def main(argv: list[str] | None = None) -> int:
         return _capture(args)
     if args.command == "capture-suite":
         return _capture_suite(args)
+    if args.command == "validate":
+        return _validate(args)
+    if args.command == "inspect":
+        return _inspect(args)
     return 1
 
 
