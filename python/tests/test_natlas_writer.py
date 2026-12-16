@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import stat
 import zipfile
 
 import pytest
@@ -205,3 +207,55 @@ def no_model_cli(monkeypatch):
         raise AssertionError("model must not be loaded")
 
     monkeypatch.setattr(cli, "load_model", boom)
+
+
+def test_invalid_archive_is_not_published(tiny_gemma, tmp_path, monkeypatch):
+    result = _capture(tiny_gemma, tmp_path / "work")
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    real = writer.build_stats
+
+    def drop_a_layer(chunks, tokens):
+        stats = real(chunks, tokens)
+        stats["kinds"]["mlp.intermediate"]["layers"].pop()
+        return stats
+
+    monkeypatch.setattr(writer, "build_stats", drop_a_layer)
+    with pytest.raises(writer.NatlasValidationError, match="stats") as info:
+        write_natlas(result, dest / "a.natlas", METADATA)
+    assert info.value.problems
+    assert list(dest.iterdir()) == []
+
+
+def test_published_archive_respects_umask(tiny_gemma, tmp_path):
+    old = os.umask(0o022)
+    try:
+        out = write_natlas(_capture(tiny_gemma, tmp_path / "w"), tmp_path / "a.natlas", METADATA)
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(out.stat().st_mode) == 0o644
+
+
+def test_temp_names_are_recognisable(tiny_gemma, tmp_path, monkeypatch):
+    seen = []
+
+    def spy(zf, *a, **k):
+        seen.extend(p.name for p in tmp_path.iterdir())
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(writer, "_pack_entries", spy)
+    with pytest.raises(RuntimeError):
+        write_natlas(_capture(tiny_gemma, tmp_path / "w"), tmp_path / "a.natlas", METADATA)
+    assert any(n.startswith(".natlas-tmp-a.natlas.") for n in seen), seen
+
+
+def test_capture_removes_stale_temps_for_same_destination(tiny_gemma, tmp_path):
+    stale_file = tmp_path / ".natlas-tmp-o.natlas.abc123.tmp"
+    stale_file.write_bytes(b"left by a hard kill")
+    stale_dir = tmp_path / ".natlas-tmp-o.natlas.chunks.xyz"
+    (stale_dir / "tensors").mkdir(parents=True)
+    other = tmp_path / ".natlas-tmp-other.natlas.abc.tmp"
+    other.write_bytes(b"someone else's")
+    out = tmp_path / "o.natlas"
+    cli.capture_prompt(tiny_gemma, FakeTokenizer(), "one two", out=out, **_capture_kwargs())
+    assert sorted(p.name for p in tmp_path.iterdir()) == [other.name, "o.natlas"]

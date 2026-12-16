@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 import uuid
 import zipfile
@@ -105,6 +106,47 @@ def _pack_entries(
     _add_bytes(zf, sums, "checksums.json", _dump({"algorithm": "sha256", "entries": sums}))
 
 
+TEMP_PREFIX = ".natlas-tmp-"
+
+
+class NatlasValidationError(ValueError):
+    """The archive built for publishing failed validation; nothing was published."""
+
+    def __init__(self, path: Path, problems: list[str]):
+        self.problems = problems
+        listed = "\n".join(f"  - {p}" for p in problems)
+        super().__init__(f"refusing to publish {path}: the archive failed validation:\n{listed}")
+
+
+def temp_prefix(out_path: Path) -> str:
+    """Name prefix of the temp file and chunk folder used while writing ``out_path``."""
+    return f"{TEMP_PREFIX}{Path(out_path).name}."
+
+
+def remove_stale_temps(out_path: Path) -> list[Path]:
+    """Delete temp files and folders a hard-killed capture left for ``out_path``."""
+    out_path = Path(out_path)
+    if not out_path.parent.is_dir():
+        return []
+    prefix = temp_prefix(out_path)
+    removed = []
+    for p in out_path.parent.iterdir():
+        if not p.name.startswith(prefix):
+            continue
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            p.unlink(missing_ok=True)
+        removed.append(p)
+    return removed
+
+
+def _public_mode() -> int:
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
 def write_natlas(
     result: CaptureResult,
     out_path: Path,
@@ -116,7 +158,8 @@ def write_natlas(
     """Pack ``result`` (captured with a chunk sink) into ``out_path`` atomically.
 
     ``metadata`` supplies provenance, model, runtime, capture and text. The archive is built in
-    a temp file next to the destination and renamed into place, so a failure leaves nothing.
+    a temp file next to the destination, validated, and renamed into place, so a failure (or an
+    archive that fails validation) leaves nothing.
     """
     out_path = Path(out_path)
     if out_path.exists():
@@ -174,11 +217,19 @@ def write_natlas(
     stats = _dump(build_stats(chunks, result.tokens))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{out_path.name}.", suffix=".tmp", dir=out_path.parent)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=temp_prefix(out_path), suffix=".tmp", dir=out_path.parent
+    )
     tmp = Path(tmp_name)
     try:
+        os.fchmod(fd, _public_mode())  # mkstemp makes 0600; a published archive is world-readable
         with os.fdopen(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_STORED) as zf:
             _pack_entries(zf, jsons, chunks, stats)
+        from neural_atlas.natlas.validate import validate_natlas  # validate imports this module
+
+        problems = validate_natlas(tmp)
+        if problems:
+            raise NatlasValidationError(out_path, problems)
         os.replace(tmp, out_path)
     except BaseException:
         tmp.unlink(missing_ok=True)

@@ -265,3 +265,14 @@ def test_unknown_extra_entry(valid, tmp_path):
     _has(_problems(valid, tmp_path, add=[("index.html", b"<html>")]), "unexpected entry")
     stray = "tensors/mlp/layer_000/chunk_099.safetensors"
     _has(_problems(valid, tmp_path, add=[(stray, b"x")]), "unexpected entry")
+
+
+def test_inspect_handles_null_layer_max(valid, tmp_path, capsys):
+    def null_max(k):
+        k["layers"][0]["max"] = {"value": None, "position": None, "unit": None}
+
+    with zipfile.ZipFile(valid) as z:
+        data = edit_json(z.read("stats.json"), _stats_edit(null_max))
+    bad = rewrite_archive(valid, tmp_path / "n.natlas", replace={"stats.json": data})
+    assert cli.main(["inspect", str(bad)]) == 0
+    assert "max=None" in capsys.readouterr().out

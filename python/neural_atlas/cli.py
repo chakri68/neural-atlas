@@ -71,6 +71,10 @@ def resolve_revision(model_id: str, revision: str | None, config=None) -> str | 
     return getattr(config, "_commit_hash", None) or revision
 
 
+def _g(v: float | None) -> str:
+    return "None" if v is None else f"{v:.4g}"
+
+
 def capture_prompt(
     model,
     tokenizer,
@@ -93,7 +97,7 @@ def capture_prompt(
     from .capture.generate import run_capture
     from .capture.roles import prompt_token_roles
     from .natlas.chunks import ChunkSink
-    from .natlas.writer import write_natlas
+    from .natlas.writer import remove_stale_temps, temp_prefix, write_natlas
 
     tok = tokenizer
     adapter = GatedMLPAdapter()
@@ -116,7 +120,9 @@ def capture_prompt(
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix=f".{out.name}.chunks.", dir=out.parent))
+    for stale in remove_stale_temps(out):
+        print(f"removed stale temp {stale.name} from an earlier interrupted capture")
+    work = Path(tempfile.mkdtemp(prefix=f"{temp_prefix(out)}chunks.", dir=out.parent))
     try:
         sink = ChunkSink(work, {p.layer: p.width for p in points}, getattr(torch, STORAGE[storage]))
         t1 = time.perf_counter()
@@ -285,7 +291,7 @@ def _inspect(args: argparse.Namespace) -> int:
         pct = dict(zip(a.stats["pct_levels"], first["percentiles_all"], strict=False))
         print(
             f"stats {kind} layer {first['layer']}: p50={pct[50]:.4g} p99={pct[99]:.4g} "
-            f"p99.9={pct[99.9]:.4g} max={first['max']['value']:.4g}"
+            f"p99.9={pct[99.9]:.4g} max={_g(first['max']['value'])}"
         )
     return 0
 
