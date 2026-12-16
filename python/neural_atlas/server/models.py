@@ -238,11 +238,12 @@ class ModelRegistry:
             snap = Path(rev.snapshot_path)
             if not (snap / "config.json").exists():
                 continue
-            repo_dir = Path(repo.repo_path).resolve()
+            # hub 2.x links big files into a cache-wide blob store, so the cache root is the
+            # boundary, not the repo dir.
             facts = (
-                _inspect(snap, repo_dir, check_all=True)
-                if repo_dir.is_relative_to(real_cache) and snap.resolve().is_relative_to(real_cache)
-                else {**_inspect(snap, repo_dir), "usable": False, "reason": ESCAPES}
+                _inspect(snap, real_cache, check_all=True)
+                if snap.resolve().is_relative_to(real_cache)
+                else {**_inspect(snap, real_cache), "usable": False, "reason": ESCAPES}
             )
             entry = ModelEntry(
                 id=f"hf:{repo.repo_id}@{rev.commit_hash}",

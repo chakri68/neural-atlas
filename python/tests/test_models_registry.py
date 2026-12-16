@@ -123,18 +123,29 @@ def test_missing_tokenizer(tmp_path, tiny_dir):
     assert entry.reason == "needs tokenizer files"
 
 
-def _fake_hub(cache: Path, tiny_dir: Path, repo="org/name", commit="a" * 40) -> Path:
+def _fake_hub(
+    cache: Path, tiny_dir: Path, repo="org/name", commit="a" * 40, shared_store=False
+) -> Path:
+    """Fake hub cache. With ``shared_store`` big files use the hub 2.x two-level layout:
+    snapshot -> repo blobs -> cache-wide ``<cache>/blobs/<2hex>/<hash>``."""
     base = cache / f"models--{repo.replace('/', '--')}"
     snap = base / "snapshots" / commit
     blobs = base / "blobs"
-    blobs.mkdir(parents=True)
+    blobs.mkdir(parents=True, exist_ok=True)
     snap.mkdir(parents=True, exist_ok=True)
     for f in tiny_dir.iterdir():
         blob = blobs / f"blob-{f.name}"
-        shutil.copy(f, blob)
+        if shared_store and f.suffix in (".safetensors", ".json") and f.name != "config.json":
+            store = cache / "blobs" / "ab"
+            store.mkdir(parents=True, exist_ok=True)
+            real = store / f"hash-{f.name}"
+            shutil.copy(f, real)
+            blob.symlink_to(Path("../../blobs/ab") / real.name)
+        else:
+            shutil.copy(f, blob)
         (snap / f.name).unlink(missing_ok=True)
         (snap / f.name).symlink_to(Path("../../blobs") / blob.name)
-    (base / "refs").mkdir()
+    (base / "refs").mkdir(exist_ok=True)
     (base / "refs" / "main").write_text(commit)
     return snap
 
@@ -150,6 +161,14 @@ def test_hub_cache_listing(tmp_path, tiny_dir):
     r = reg.resolve(e.id)
     assert r.model_id_for_metadata == "org/name" and r.revision == "a" * 40
     assert r.path.name == "a" * 40
+
+
+def test_hub_shared_blob_store_layout(tmp_path, tiny_dir):
+    cache = tmp_path / "hub"
+    _fake_hub(cache, tiny_dir, shared_store=True)
+    (e,) = ModelRegistry([], hf_cache=cache).list()
+    assert e.usable, e.reason
+    assert e.size_bytes == sum(f.stat().st_size for f in tiny_dir.glob("*.safetensors"))
 
 
 def test_hub_missing_cache_is_empty(tmp_path):
