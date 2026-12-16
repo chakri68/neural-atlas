@@ -61,7 +61,7 @@ Theme: `docs/ui-theme.md`. Visual reference: `docs/design/Workspace.dc.html`, `M
   - `Scale: per layer · linear top = p99 {top}`;
   - `Scale: per layer · percentile rank`;
   - "per layer" becomes "shared" with Compare layers on. Numbers use 3 significant figures.
-- **First open:** fit the camera to the whole model in the units view, select the first generated token, and show the dismissible notice *"Shows recorded activations, not explanations or causes."* once (localStorage key `na.notice.v1`).
+- **First open:** open in the L0 overview (spec §4 default; ruling during execution), fit to the canvas with insets for overlays, select the first generated token, and show the dismissible notice *"Shows recorded activations, not explanations or causes."* until dismissed (localStorage key `na.notice.v1`, written on dismiss).
 - **Plain-language labels:**
   - "MLP neurons" / `mlp.intermediate`;
   - "Reading your prompt" / prefill;
