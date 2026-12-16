@@ -7,7 +7,6 @@ import torch
 from safetensors.torch import load_file
 from transformers import AutoTokenizer
 
-from neural_atlas.adapters.gated_mlp import GatedMLPAdapter
 from neural_atlas.capture.session import (
     Cancelled,
     CaptureRequest,
@@ -154,16 +153,16 @@ def test_estimate_matches_actual_bytes(loaded, tmp_path, profile):
     arc = open_natlas(summary.out)
     assert est.max_positions == summary.n_tokens - 1
     assert est.prompt_tokens == summary.n_prompt
-    total = 0
+    actual = [0] * len(est.per_layer_bytes)
     with zipfile.ZipFile(summary.out) as z:
         for c in arc.tensor_index["chunks"]:
             with tempfile.TemporaryDirectory() as d:
                 z.extract(c["entry"], d)
                 t = load_file(f"{d}/{c['entry']}")["values"]
-            total += t.numel() * t.element_size()
-    assert est.total_bytes == total
-    n_layers = len(GatedMLPAdapter().capture_points(model))
-    assert est.per_layer_bytes * n_layers == est.total_bytes
+            actual[c["layer"]] += t.numel() * t.element_size()
+    assert est.per_layer_bytes == actual
+    assert est.total_bytes == sum(actual) == sum(est.per_layer_bytes)
+    assert est.max_layer_bytes == max(actual)
 
 
 def test_prompt_too_long_before_any_forward(loaded, tmp_path, monkeypatch):
@@ -219,7 +218,10 @@ def test_estimate_per_layer_width_list(loaded):
     _, tok = loaded
     req = CaptureRequest(PROMPT, max_new_tokens=5)
     est = estimate(_cfg(intermediate_size=[10, 20, 30]), tok, req)
-    assert est.total_bytes == est.max_positions * 60 * 2
+    unit = est.max_positions * 2
+    assert est.per_layer_bytes == [unit * 10, unit * 20, unit * 30]
+    assert est.max_layer_bytes == unit * 30
+    assert est.total_bytes == unit * 60
 
 
 def test_estimate_uses_text_config(loaded):

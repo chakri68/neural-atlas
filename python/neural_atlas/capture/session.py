@@ -29,12 +29,13 @@ class CaptureRequest:
 
 @dataclass
 class Estimate:
-    """``per_layer_bytes`` is the largest single layer; ``total_bytes`` sums every layer."""
+    """Upper-bound chunk tensor bytes. Excludes zoom-out tiles (built on demand)."""
 
     prompt_tokens: int
     max_positions: int
     total_bytes: int
-    per_layer_bytes: int
+    max_layer_bytes: int
+    per_layer_bytes: list[int]  # one entry per layer, in layer order
 
 
 @dataclass
@@ -90,7 +91,8 @@ def estimate(model_config: Any, tokenizer: Any, req: CaptureRequest) -> Estimate
         prompt_tokens=len(ids),
         max_positions=max_positions,
         total_bytes=unit * sum(widths),
-        per_layer_bytes=unit * max(widths),
+        max_layer_bytes=unit * max(widths),
+        per_layer_bytes=[unit * w for w in widths],
     )
 
 
