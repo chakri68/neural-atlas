@@ -14,11 +14,14 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/press-start-2p": "^5.3.1",
     "@neural-atlas/trace-schema": "workspace:*",
+    "pixi-viewport": "^7.1.0",
+    "pixi.js": "^8.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",

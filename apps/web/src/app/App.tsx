@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+
+// Dev-only atlas harness; the DEV constant drops it (and its chunk) from production builds.
+const AtlasDev = import.meta.env.DEV
+  ? lazy(() => import("../dev/AtlasDev"))
+  : null;
 
 export type Route =
   | { name: "landing" }
@@ -51,6 +56,12 @@ export function App() {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  if (AtlasDev && hash.startsWith("#/dev/atlas"))
+    return (
+      <Suspense fallback={null}>
+        <AtlasDev />
+      </Suspense>
+    );
   const route = parseHash(hash);
   switch (route.name) {
     case "view":
