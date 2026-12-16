@@ -276,3 +276,18 @@ def test_inspect_handles_null_layer_max(valid, tmp_path, capsys):
     bad = rewrite_archive(valid, tmp_path / "n.natlas", replace={"stats.json": data})
     assert cli.main(["inspect", str(bad)]) == 0
     assert "max=None" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("keep", [0.25, 0.5, 0.9, 0.999])
+def test_truncated_zip_returns_messages(valid, tmp_path, keep):
+    data = valid.read_bytes()
+    p = tmp_path / "cut.natlas"
+    p.write_bytes(data[: int(len(data) * keep)])
+    problems = validate_natlas(p)
+    assert problems and all(isinstance(m, str) for m in problems)
+
+
+def test_safetensors_header_longer_than_entry(valid, tmp_path):
+    name = _chunk_names(valid)[0]
+    short = (4096).to_bytes(8, "little") + b'{"values":{}}'  # under the 1 MiB bound, past the end
+    _has(_problems(valid, tmp_path, replace={name: short}), "header length 4096")
