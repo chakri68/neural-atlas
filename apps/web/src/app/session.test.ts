@@ -276,3 +276,33 @@ describe("exportRecording", () => {
     expect(sha(out)).toBe(sha(bytes));
   });
 });
+
+describe("worker failure", () => {
+  it("shows the background-reader error when the worker fires error", async () => {
+    setProviderFactory(
+      () =>
+        new ArchiveTraceProvider(() => {
+          const fire: Array<() => void> = [];
+          return {
+            port: {
+              postMessage: () => queueMicrotask(() => fire.forEach((f) => f())),
+              addEventListener: (
+                t: string,
+                l: (e: { data: unknown }) => void,
+              ) => {
+                if (t === "error") fire.push(() => l({ data: undefined }));
+              },
+            },
+            terminate: () => {},
+          };
+        }),
+    );
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    const s = getSession();
+    expect(s.status).toBe("error");
+    if (s.status === "error")
+      expect(s.message).toBe(
+        "The viewer couldn't start its background reader. Reload the page and try again.",
+      );
+  });
+});

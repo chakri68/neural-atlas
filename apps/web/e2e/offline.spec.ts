@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import {
   cspViolations,
   fixture,
+  sha256,
   openFromLanding,
   waitForCanvas,
   watchPage,
@@ -47,8 +49,11 @@ test("a file opens, navigates and replays offline with no requests", async ({
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowLeft");
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press(" ");
-  await page.waitForTimeout(600);
+  const label = page.locator(".controls").getByText(/^Token \d+ \//);
+  const before = await label.textContent();
+  await expect.poll(() => label.textContent()).not.toBe(before);
   await page.keyboard.press(" ");
   await expect(page.getByText(/Verified/)).toBeVisible();
 
@@ -59,4 +64,24 @@ test("a file opens, navigates and replays offline with no requests", async ({
   expect(requests, "no network requests leave the origin").toEqual([]);
   expect(seen.consoleErrors).toEqual([]);
   expect(await cspViolations(page)).toEqual([]);
+});
+
+test("export works offline and returns the original bytes", async ({
+  page,
+  context,
+}) => {
+  await watchPage(page);
+  await page.goto("/?debug=1");
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  const file = fixture("tiny-valid.natlas");
+  await openFromLanding(page, file);
+  await waitForCanvas(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export" }).click();
+  const dl = await download;
+  expect(sha256(readFileSync((await dl.path())!))).toBe(
+    sha256(readFileSync(file)),
+  );
+  expect(dl.suggestedFilename()).toBe("tiny-valid.natlas");
 });

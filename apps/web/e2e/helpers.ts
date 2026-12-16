@@ -109,3 +109,20 @@ export async function hoverUnit(
   await page.mouse.move(pt!.x - 3, pt!.y);
   await page.mouse.move(pt!.x, pt!.y);
 }
+
+/** Waits until the texture count stops changing between polls, then returns it. */
+export async function settledTextures(page: Page): Promise<number> {
+  let prev = -1;
+  await expect
+    .poll(
+      async () => {
+        const n = await textures(page);
+        const same = n === prev && n > 0;
+        prev = n;
+        return same;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+  return prev;
+}

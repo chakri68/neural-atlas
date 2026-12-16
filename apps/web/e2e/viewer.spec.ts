@@ -9,6 +9,7 @@ import {
   hoverUnit,
   openFromLanding,
   sha256,
+  settledTextures,
   textures,
   waitForCanvas,
   watchPage,
@@ -59,8 +60,7 @@ test("opens the synthetic example, hovers, steps, exports, reopens and closes", 
   await expect
     .poll(() => page.evaluate(() => window.__naDebug!.layout()!.view))
     .toBe("units");
-  await page.waitForTimeout(500);
-  const fresh = await textures(page);
+  const fresh = await settledTextures(page);
   expect(fresh).toBeGreaterThan(0);
   expect(await cspViolations(page)).toEqual([]);
   expect(
@@ -131,7 +131,7 @@ test.describe("bad files", () => {
     await expect(alert).toContainText("doesn't match its checksum.");
     await expect(alert).toContainText(/\.(json|safetensors)|\//);
     expect(await textures(page)).toBe(0);
-    expect(await workers(page)).toBe(0);
+    await expect.poll(() => workers(page)).toBe(0);
     await expect(page.locator("canvas")).toHaveCount(0);
   });
 
@@ -143,6 +143,19 @@ test.describe("bad files", () => {
     );
     expect(await textures(page)).toBe(0);
   });
+
+  for (const name of ["tiny-bad-path.natlas", "tiny-bad-shape.natlas"]) {
+    test(`${name}: not valid, nothing drawn`, async ({ page }) => {
+      await page.goto("/?debug=1");
+      await openFromLanding(page, fixture(name));
+      await expect(page.getByRole("alert")).toContainText(
+        "This file isn't a valid Neural Atlas recording.",
+      );
+      expect(await textures(page)).toBe(0);
+      await expect.poll(() => workers(page)).toBe(0);
+      await expect(page.locator("canvas")).toHaveCount(0);
+    });
+  }
 
   test("random bytes named .natlas: not valid", async ({ page }) => {
     await page.goto("/?debug=1");

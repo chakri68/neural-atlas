@@ -86,4 +86,29 @@ describe("rpc", () => {
     await expect(client.call("work", {})).rejects.toThrow(/closed/);
     close();
   });
+
+  it("rejects pending and later calls when the worker errors", async () => {
+    const listeners: Record<string, (e: { data: unknown }) => void> = {};
+    const port = {
+      postMessage() {},
+      addEventListener(t: string, l: (e: { data: unknown }) => void) {
+        listeners[t] = l;
+      },
+    };
+    const client = new RpcClient(port);
+    const pending = client.call("open", {});
+    listeners["error"]!({ data: undefined });
+    await expect(pending).rejects.toMatchObject({ code: "worker" });
+    await expect(client.call("x", {})).rejects.toMatchObject({
+      code: "worker",
+    });
+  });
+
+  it("times out a call with a worker error", async () => {
+    const { client, close } = pair();
+    await expect(
+      client.call("never", {}, { timeoutMs: 20 }),
+    ).rejects.toMatchObject({ code: "worker" });
+    close();
+  });
 });

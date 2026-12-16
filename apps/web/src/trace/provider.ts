@@ -46,8 +46,26 @@ export interface WorkerHandle {
   terminate(): void;
 }
 
-/** Worker script URL (the built, self-contained worker bundle; a module URL in dev). */
+export const OPEN_TIMEOUT_MS = 30_000;
+const PREWARM_WAIT_MS = 3000;
+
 let scriptBlobUrl: string | null = null;
+let prewarm: Promise<boolean> | null = null;
+
+function startPrewarm(): Promise<boolean> {
+  const p = fetch(workerUrl, { credentials: "omit" })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => {
+      if (!b) return false;
+      scriptBlobUrl = URL.createObjectURL(
+        new Blob([b], { type: "text/javascript" }),
+      );
+      return true;
+    })
+    .catch(() => false);
+  prewarm = p;
+  return p;
+}
 
 /**
  * Fetches the worker script once, at page load, and keeps it as a blob: URL. Opening a
@@ -55,16 +73,29 @@ let scriptBlobUrl: string | null = null;
  * only: the dev worker imports modules by relative URL and cannot run from a blob.
  */
 export function prewarmWorker(): void {
+  if (!import.meta.env.PROD || prewarm !== null) return;
+  void startPrewarm();
+}
+
+/**
+ * Waits (at most 3 s) for the prewarm. A failed prewarm is retried once per call before the
+ * caller falls back to the network URL.
+ */
+export async function ensureWorkerScript(): Promise<void> {
   if (!import.meta.env.PROD || scriptBlobUrl !== null) return;
-  void fetch(workerUrl, { credentials: "omit" })
-    .then((r) => (r.ok ? r.blob() : null))
-    .then((b) => {
-      if (b)
-        scriptBlobUrl = URL.createObjectURL(
-          new Blob([b], { type: "text/javascript" }),
-        );
-    })
-    .catch(() => {});
+  let p = prewarm ?? startPrewarm();
+  let ok = await Promise.race([
+    p,
+    new Promise<boolean>((r) => setTimeout(() => r(false), PREWARM_WAIT_MS)),
+  ]);
+  if (!ok && scriptBlobUrl === null) {
+    // Failed (not merely slow): retry once.
+    p = startPrewarm();
+    ok = await Promise.race([
+      p,
+      new Promise<boolean>((r) => setTimeout(() => r(false), PREWARM_WAIT_MS)),
+    ]);
+  }
 }
 
 export const createBrowserWorker = (): WorkerHandle => {
@@ -95,7 +126,11 @@ export class ArchiveTraceProvider implements TraceProvider {
   }
 
   open(source: Blob, name: string): Promise<TraceSummary> {
-    return this.rpc.call("open", { source, name });
+    return this.rpc.call(
+      "open",
+      { source, name },
+      { timeoutMs: OPEN_TIMEOUT_MS },
+    );
   }
 
   getUnitTile(req: UnitTileRequest, signal?: AbortSignal): Promise<UnitTile> {

@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import { NatlasError, invalid } from "../trace/errors";
 import {
   ArchiveTraceProvider,
+  ensureWorkerScript,
   type TraceProvider,
   type TraceSummary,
 } from "../trace/provider";
@@ -192,6 +193,8 @@ export async function openRecording(source: OpenSource): Promise<void> {
         if (mine === generation) set({ status: "loading", name, progress });
       });
     }
+    if (mine !== generation) return;
+    await ensureWorkerScript();
     if (mine !== generation) return;
     next = makeProvider();
     provider = next;

@@ -4,7 +4,7 @@ import { NatlasError, type NatlasErrorCode } from "./errors";
 export interface RpcPort {
   postMessage(message: unknown, transfer?: Transferable[]): void;
   addEventListener(
-    type: "message",
+    type: "message" | "error" | "messageerror",
     listener: (ev: { data: unknown }) => void,
   ): void;
   start?(): void;
@@ -139,11 +139,14 @@ export interface CallOptions {
   signal?: AbortSignal | undefined;
   transfer?: Transferable[];
   onProgress?: (value: unknown) => void;
+  /** Rejects with a "worker" NatlasError if no reply arrives in time. */
+  timeoutMs?: number;
 }
 
 export class RpcClient {
   private nextId = 1;
   private closed = false;
+  private failure: Error | undefined;
   private readonly pending = new Map<
     number,
     {
@@ -166,12 +169,25 @@ export class RpcClient {
       if (r.ok) p.resolve(r.result as never);
       else p.reject(fromWire(r.error!));
     });
+    // A worker that cannot load or that crashes fires these; nothing would ever answer.
+    const dead = () => this.fail(new NatlasError("worker"));
+    port.addEventListener("error", dead);
+    port.addEventListener("messageerror", dead);
     port.start?.();
+  }
+
+  private fail(err: Error): void {
+    this.closed = true;
+    this.failure = err;
+    for (const p of [...this.pending.values()]) p.reject(err);
+    this.pending.clear();
   }
 
   call<T>(method: string, params: unknown, opts: CallOptions = {}): Promise<T> {
     if (this.closed)
-      return Promise.reject(new Error("TraceProvider is closed"));
+      return Promise.reject(
+        this.failure ?? new Error("TraceProvider is closed"),
+      );
     const { signal } = opts;
     if (signal?.aborted) return Promise.reject(abortError());
     const id = this.nextId++;
@@ -193,6 +209,19 @@ export class RpcClient {
         onProgress: opts.onProgress,
       });
       signal?.addEventListener("abort", onAbort, { once: true });
+      if (opts.timeoutMs !== undefined) {
+        const t = setTimeout(() => {
+          const p = this.pending.get(id);
+          if (!p) return;
+          this.pending.delete(id);
+          this.port.postMessage({ cancel: id } satisfies Cancel);
+          p.reject(new NatlasError("worker"));
+        }, opts.timeoutMs);
+        const p = this.pending.get(id)!;
+        const { resolve: r0, reject: j0 } = p;
+        p.resolve = (v) => (clearTimeout(t), r0(v));
+        p.reject = (e) => (clearTimeout(t), j0(e));
+      }
       this.port.postMessage(
         { id, method, params } satisfies Request,
         opts.transfer ?? [],

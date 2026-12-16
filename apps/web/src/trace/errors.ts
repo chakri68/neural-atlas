@@ -1,4 +1,7 @@
-export type NatlasErrorCode = "invalid" | "version" | "damaged";
+export type NatlasErrorCode = "invalid" | "version" | "damaged" | "worker";
+
+export const WORKER_FAILED =
+  "The viewer couldn't start its background reader. Reload the page and try again.";
 
 export const MAX_DETAILS = 20;
 
@@ -36,6 +39,7 @@ export class NatlasError extends Error {
     if (code === "version") {
       return `This recording was made by a newer version of Neural Atlas (format ${init.formatVersion ?? "?"}). Update the viewer to open it.`;
     }
+    if (code === "worker") return WORKER_FAILED;
     if (code === "damaged") {
       return `This recording is damaged: ${init.entry ?? "an entry"} doesn't match its checksum.`;
     }
