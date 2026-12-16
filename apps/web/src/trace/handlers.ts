@@ -1,0 +1,226 @@
+/** Worker-side request handlers. All archive work happens here, never on the main thread. */
+import { colourise, overviewRowScale } from "../atlas/colour";
+import { NatlasArchive, type LayerValues } from "./archive";
+import { ByteLru } from "./cache";
+import { invalid } from "./errors";
+import { layoutGrid, poolTo } from "./pool";
+import type {
+  Activation,
+  ActivationRequest,
+  OverviewOptions,
+  TraceSummary,
+  UnitHistory,
+  UnitRef,
+  UnitTile,
+  UnitTileRequest,
+  Tile,
+} from "./protocol";
+import { rankOf } from "./rank";
+import { withTransfer, type Handler } from "./rpc";
+
+/** Budget for decoded float32 chunks held by the worker (spec §13). */
+export const LRU_BYTES = 256 * 1024 * 1024;
+
+const DIM_ALPHA = 0.35;
+
+export function createHandlers(lruBytes = LRU_BYTES): Record<string, Handler> {
+  let archive: NatlasArchive | undefined;
+  let generation = 0;
+  const lru = new ByteLru<string, LayerValues>(
+    lruBytes,
+    (v) => v.data.byteLength,
+  );
+  const inflight = new Map<string, Promise<LayerValues>>();
+
+  const need = (): NatlasArchive => {
+    if (!archive) throw new Error("no recording is open");
+    return archive;
+  };
+
+  const hasLayer = (a: NatlasArchive, kind: string, layer: number) =>
+    a.tensorIndex.chunks.some((c) => c.kind === kind && c.layer === layer);
+
+  async function layerData(
+    a: NatlasArchive,
+    kind: string,
+    layer: number,
+  ): Promise<LayerValues> {
+    const key = `${kind}\0${layer}`;
+    const hit = lru.get(key);
+    if (hit) return hit;
+    let p = inflight.get(key);
+    if (!p) {
+      const gen = generation;
+      p = a
+        .readLayer(kind, layer)
+        .then((v) => {
+          if (gen === generation) lru.set(key, v);
+          return v;
+        })
+        .finally(() => inflight.delete(key));
+      inflight.set(key, p);
+    }
+    return p;
+  }
+
+  const isRecorded = (a: NatlasArchive, v: LayerValues, position: number) =>
+    Number.isInteger(position) &&
+    position >= 0 &&
+    position < v.positions &&
+    a.tokens[position]?.recorded === true;
+
+  const layerStats = (a: NatlasArchive, kind: string, layer: number) => {
+    const k = a.stats.kinds[kind];
+    const l = k?.layers.find((x) => x.layer === layer);
+    if (!k || !l) throw invalid(`no statistics for ${kind} layer ${layer}`);
+    return { k, l };
+  };
+
+  const tileResult = <T extends Tile>(t: T): T =>
+    withTransfer(t, [t.rgba.buffer]);
+
+  return {
+    async open({ source }: { source: Blob; name: string }) {
+      archive = undefined;
+      generation++;
+      lru.clear();
+      inflight.clear();
+      const a = await NatlasArchive.open(source);
+      archive = a;
+      const summary: TraceSummary = {
+        manifest: a.manifest,
+        model: a.model,
+        tokens: a.tokens,
+        events: a.events,
+        stats: a.stats,
+        coverage: {
+          kinds: [...new Set(a.tensorIndex.chunks.map((c) => c.kind))],
+          recordedPositions: a.tokens.filter((t) => t.recorded).length,
+          metrics: ["abs", "signed"],
+        },
+      };
+      return summary;
+    },
+
+    async getUnitTile(req: UnitTileRequest, ctx) {
+      const a = need();
+      const { kind, layer, position, level } = req;
+      if (!Number.isInteger(level) || level < 0 || level > 7)
+        throw invalid(`bad level ${level}`);
+      const { l } = layerStats(a, kind, layer);
+      const pct =
+        req.scaleMode === "shared"
+          ? (a.stats.kinds[kind]!.shared_content_percentiles ??
+            l.percentiles_content ??
+            l.percentiles_all)
+          : (l.percentiles_content ?? l.percentiles_all);
+      const data = hasLayer(a, kind, layer)
+        ? await layerData(a, kind, layer)
+        : undefined;
+      ctx.signal.throwIfAborted();
+      const width = data?.width ?? a.manifest.model.intermediate_size;
+      const recorded = data !== undefined && isRecorded(a, data, position);
+      const row = recorded
+        ? data.data.subarray(position * data.width, (position + 1) * data.width)
+        : new Float32Array(width);
+      const g = poolTo(layoutGrid(row), level);
+      const rgba = new Uint8ClampedArray(g.values.length * 4);
+      if (recorded) {
+        colourise(g.values, rgba, {
+          transform: req.transform,
+          palette: req.palette,
+          pct,
+          empty: g.empty,
+          ...(req.dim !== undefined && { dim: req.dim }),
+        });
+      }
+      const out: UnitTile = { width: g.cols, height: g.rows, rgba, recorded };
+      return tileResult(out);
+    },
+
+    getOverviewTile(opts: OverviewOptions) {
+      const a = need();
+      const k = a.stats.kinds[opts.kind];
+      if (!k) throw invalid(`no statistics for ${opts.kind}`);
+      const layers = [...k.layers].sort((x, y) => x.layer - y.layer);
+      const width = a.tokens.length;
+      const rgba = new Uint8ClampedArray(width * layers.length * 4);
+      const contentMask = a.tokens.map(
+        (t) => t.recorded && t.role !== "special" && t.role !== "template",
+      );
+      layers.forEach((l, row) => {
+        const rms = a.tokens.map((t, p) =>
+          t.recorded && p < l.token_rms.length
+            ? (l.token_rms[p] ?? null)
+            : null,
+        );
+        const { c, top } = overviewRowScale(rms, contentMask);
+        const values = Float32Array.from(rms, (v) => v ?? NaN);
+        const empty = Uint8Array.from(a.tokens, (t, p) =>
+          t.recorded && p < l.token_rms.length ? 0 : 1,
+        );
+        const out = rgba.subarray(row * width * 4, (row + 1) * width * 4);
+        colourise(values, out, {
+          transform: "symlog",
+          palette: "sequential",
+          pct: [0, 0, 0, c, 0, 0, 0, top, top],
+          empty,
+        });
+        if (opts.dim) {
+          for (let p = 0; p < width; p++) {
+            if (!contentMask[p] && !empty[p])
+              out[p * 4 + 3] = Math.round(out[p * 4 + 3]! * DIM_ALPHA);
+          }
+        }
+      });
+      const tile: Tile = { width, height: layers.length, rgba };
+      return tileResult(tile);
+    },
+
+    async getActivation(req: ActivationRequest, ctx): Promise<Activation> {
+      const a = need();
+      if (!hasLayer(a, req.kind, req.layer)) return { notRecorded: true };
+      const data = await layerData(a, req.kind, req.layer);
+      ctx.signal.throwIfAborted();
+      if (!isRecorded(a, data, req.position)) return { notRecorded: true };
+      if (!Number.isInteger(req.unit) || req.unit < 0 || req.unit >= data.width)
+        throw invalid(`unit ${req.unit} out of range`);
+      const row = data.data.subarray(
+        req.position * data.width,
+        (req.position + 1) * data.width,
+      );
+      return { value: row[req.unit]!, ...rankOf(row, req.unit) };
+    },
+
+    async getUnitHistory(req: UnitRef, ctx) {
+      const a = need();
+      const n = a.tokens.length;
+      const values = new Float32Array(n);
+      const recorded = new Uint8Array(n);
+      if (hasLayer(a, req.kind, req.layer)) {
+        const data = await layerData(a, req.kind, req.layer);
+        ctx.signal.throwIfAborted();
+        if (
+          !Number.isInteger(req.unit) ||
+          req.unit < 0 ||
+          req.unit >= data.width
+        )
+          throw invalid(`unit ${req.unit} out of range`);
+        for (let p = 0; p < n; p++) {
+          if (isRecorded(a, data, p)) {
+            values[p] = data.data[p * data.width + req.unit]!;
+            recorded[p] = 1;
+          }
+        }
+      }
+      return withTransfer({ values, recorded }, [
+        values.buffer,
+        recorded.buffer,
+      ]);
+    },
+
+    async verifyAll(_: unknown, ctx) {
+      await need().verifyAll((done, total) => ctx.progress([done, total]));
+    },
+  };
+}
