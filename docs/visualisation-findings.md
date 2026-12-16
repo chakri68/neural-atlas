@@ -126,12 +126,12 @@ The panel shows layer 19 of the arithmetic recording: the layer whose p99/p50 ra
 
 ### Follow-ups for Milestone 3
 
-Items a–c were done in Milestone 3 (`.natlas` v1); d is still open (see below); e is for the browser port in Milestone 4.
+Items a–d were done in Milestone 3 (`.natlas` v1); e is for the browser port in Milestone 4.
 
 - [x] (a) `to_unit` ceiling moved from max to p99.9 over content positions, with tests, when `stats.json` was written.
 - [x] (b) Add a template/content `role` to `tokens.json` at capture time. Content-position statistics need it.
 - [x] (c) Write activation chunks incrementally to bound memory (spec §9).
-- [ ] (d) Resolve and pin the model revision. The M3 code reads `config._commit_hash`, but it is still `null` in real Gemma captures (transformers 5.x does not set it); resolve it from the Hub snapshot instead.
+- [x] (d) The model revision is pinned: `resolve_revision` reads the commit hash from the Hugging Face cache snapshot path (transformers 5.x does not set `config._commit_hash`).
 - (e) The browser port must mirror the percentile transform's (0,0) anchor and handle NaN in `token_rms`.
 
 ## Gallery implications

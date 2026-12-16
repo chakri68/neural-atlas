@@ -42,6 +42,35 @@ def load_model(model_id: str, revision: str | None, dtype: str):
     return model, tok
 
 
+def resolve_revision(model_id: str, revision: str | None, config=None) -> str | None:
+    """Pin the commit hash of a loaded checkpoint from the Hugging Face cache snapshot path.
+
+    A local directory has no hub revision, so ``revision`` is returned as given. Otherwise the
+    cached ``config.json`` lives at ``.../snapshots/<commit>/config.json``; failing that, fall
+    back to ``config._commit_hash`` and then ``revision``.
+    """
+    if Path(model_id).is_dir():
+        return revision
+    try:
+        from transformers.utils import cached_file
+
+        found = cached_file(
+            model_id,
+            "config.json",
+            revision=revision,
+            local_files_only=True,
+            _raise_exceptions_for_missing_entries=False,
+            _raise_exceptions_for_connection_errors=False,
+        )
+    except (OSError, ValueError):
+        found = None
+    if found:
+        snapshot = Path(found).parent
+        if snapshot.parent.name == "snapshots":
+            return snapshot.name
+    return getattr(config, "_commit_hash", None) or revision
+
+
 def capture_prompt(
     model,
     tokenizer,
@@ -83,8 +112,7 @@ def capture_prompt(
         g = gen_cfg.eos_token_id
         eos_ids |= set(g if isinstance(g, list) else [g])
 
-    if revision is None:
-        revision = getattr(model.config, "_commit_hash", None)
+    revision = resolve_revision(model_id, revision, model.config)
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

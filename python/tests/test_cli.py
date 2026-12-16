@@ -95,3 +95,27 @@ def test_suite_exit_code_reflects_statuses(monkeypatch, tmp_path, statuses, code
     monkeypatch.setattr(suite, "run_suite", lambda *a, **k: statuses)
     argv = ["capture-suite", "--model", "m", "--suite", "s", "--out-dir", str(tmp_path)]
     assert cli.main(argv) == code
+
+
+def test_resolve_revision_from_hf_cache(tmp_path, monkeypatch):
+    commit = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+    repo = tmp_path / "hub" / "models--org--name"
+    (repo / "snapshots" / commit).mkdir(parents=True)
+    (repo / "snapshots" / commit / "config.json").write_text("{}")
+    (repo / "refs").mkdir()
+    (repo / "refs" / "main").write_text(commit)
+    for var in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
+        monkeypatch.setenv(var, str(tmp_path / "hub"))
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    import huggingface_hub.constants as hc
+
+    monkeypatch.setattr(hc, "HF_HUB_CACHE", str(tmp_path / "hub"), raising=False)
+    from transformers.utils import hub
+
+    monkeypatch.setattr(hub, "TRANSFORMERS_CACHE", str(tmp_path / "hub"), raising=False)
+    assert cli.resolve_revision("org/name", None) == commit
+    assert cli.resolve_revision("org/name", "main") == commit
+
+
+def test_resolve_revision_local_dir_returns_none(tmp_path):
+    assert cli.resolve_revision(str(tmp_path), None) is None
