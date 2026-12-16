@@ -74,3 +74,136 @@ def edit_safetensors_header(data: bytes, fn: Callable[[dict[str, Any]], None]) -
     raw = json.dumps(header, separators=(",", ":")).encode()
     raw += b" " * (-len(raw) % 8)
     return len(raw).to_bytes(8, "little") + raw + data[8 + size :]
+
+
+_TINY_WORDS = [
+    "what",
+    "is",
+    "the",
+    "capital",
+    "of",
+    "india",
+    "france",
+    "a",
+    "an",
+    "and",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "hello",
+    "world",
+    "who",
+    "where",
+    "when",
+    "why",
+    "how",
+    "name",
+    "tell",
+    "me",
+    "about",
+    "cat",
+    "dog",
+    "sun",
+    "moon",
+    "red",
+    "blue",
+    "green",
+    "yes",
+    "no",
+    "ok",
+    "please",
+    "thanks",
+    "answer",
+    "question",
+    "model",
+    "user",
+]
+_CHAT_TEMPLATE = (
+    "{{ bos_token }}{% for m in messages %}"
+    "{% if m['role'] == 'user' %}<start_user> {{ m['content'] }} <end_user> "
+    "{% else %}<start_model> {{ m['content'] }} <end_model> {% endif %}"
+    "{% endfor %}{% if add_generation_prompt %}<start_model> {% endif %}"
+)
+
+
+def _tiny_tokenizer(vocab_size: int):
+    from tokenizers import Tokenizer, models, pre_tokenizers, processors
+    from transformers import PreTrainedTokenizerFast
+
+    words = ["<pad>", "<bos>", "<eos>", "<unk>", "<start_user>", "<end_user>"]
+    words += ["<start_model>", "<end_model>", *_TINY_WORDS]
+    words = list(dict.fromkeys(words))
+    words += [f"w{i}" for i in range(vocab_size - len(words))]
+    assert len(words) == vocab_size, "tiny vocabulary is larger than vocab_size"
+    tok = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, unk_token="<unk>"))
+    tok.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
+    tok.post_processor = processors.TemplateProcessing(
+        single="<bos> $A", special_tokens=[("<bos>", 1)]
+    )
+    return PreTrainedTokenizerFast(
+        tokenizer_object=tok,
+        bos_token="<bos>",
+        eos_token="<eos>",
+        unk_token="<unk>",
+        pad_token="<pad>",
+        chat_template=_CHAT_TEMPLATE,
+    )
+
+
+def save_tiny_model(directory: Path, kind: str = "gemma") -> Path:
+    """Write a tiny random model plus tokenizer to ``directory``, fully offline.
+
+    ``kind`` is ``gemma`` or ``llama``. The head is scaled up so greedy choices are separated.
+    """
+    import torch
+    from transformers import (
+        Gemma3ForCausalLM,
+        Gemma3TextConfig,
+        LlamaConfig,
+        LlamaForCausalLM,
+    )
+
+    common = {"vocab_size": 97, "bos_token_id": 1, "eos_token_id": 2, "pad_token_id": 0}
+    if kind == "gemma":
+        cfg = Gemma3TextConfig(
+            hidden_size=32,
+            intermediate_size=48,
+            num_hidden_layers=3,
+            num_attention_heads=2,
+            num_key_value_heads=1,
+            head_dim=16,
+            max_position_embeddings=256,
+            sliding_window=8,
+            tie_word_embeddings=False,
+            **common,
+        )
+        model_cls = Gemma3ForCausalLM
+    elif kind == "llama":
+        cfg = LlamaConfig(
+            hidden_size=32,
+            intermediate_size=40,
+            num_hidden_layers=2,
+            num_attention_heads=2,
+            num_key_value_heads=2,
+            max_position_embeddings=256,
+            tie_word_embeddings=False,
+            **common,
+        )
+        model_cls = LlamaForCausalLM
+    else:
+        raise ValueError(f"unknown tiny model kind {kind!r}")
+    torch.manual_seed(0)
+    model = model_cls(cfg).eval()
+    with torch.no_grad():
+        model.lm_head.weight.mul_(20.0)
+    directory = Path(directory)
+    model.save_pretrained(directory, safe_serialization=True)
+    _tiny_tokenizer(97).save_pretrained(directory)
+    return directory

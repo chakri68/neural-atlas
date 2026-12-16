@@ -7,6 +7,7 @@ recorded activations.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -46,7 +47,7 @@ class CaptureResult:
     points: list[CapturePoint]
     activations: dict[int, torch.Tensor]  # layer -> [n_recorded_positions, width]
     positions: list[int]  # recorded positions, same for every layer
-    stop_reason: str  # "eos" | "max_new_tokens"
+    stop_reason: str  # "eos" | "max_new_tokens" | "cancelled"
     layer_stats: dict[int, dict[str, Any]] = field(default_factory=dict)
     chunks: list[ChunkInfo] | None = None  # set when a sink was used
 
@@ -80,6 +81,8 @@ def run_capture(
     prompt_roles: list[str] | None = None,
     special_ids: set[int] | None = None,
     sink: ChunkSink | None = None,
+    on_token: Callable[[int, int, str], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> CaptureResult:
     if not input_ids:
         raise ValueError("prompt is empty")
@@ -101,6 +104,9 @@ def run_capture(
         query = list(input_ids)
         start = 0
         while True:
+            if should_stop is not None and should_stop():
+                stop_reason = "cancelled"
+                break
             positions = list(range(start, start + len(query)))
             rec.begin_event(positions)
             out = model(
@@ -125,6 +131,8 @@ def run_capture(
                 )
             )
             generated.append(next_id)
+            if on_token is not None:
+                on_token(positions[-1] + 1, next_id, _pieces(tokenizer, [next_id])[0])
             if next_id in eos:
                 stop_reason = "eos"
                 break
@@ -132,6 +140,17 @@ def run_capture(
                 break
             start = positions[-1] + 1
             query = [next_id]
+
+    if stop_reason == "cancelled":
+        # Partial output is discarded by the caller; skip the full-run consistency checks.
+        return CaptureResult(
+            tokens=[],
+            events=events,
+            points=points,
+            activations={},
+            positions=[],
+            stop_reason=stop_reason,
+        )
 
     all_ids = list(input_ids) + generated
     n_prompt = len(input_ids)

@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 import argparse
-import platform
-import shutil
 import sys
-import tempfile
-import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 DTYPES = {"bfloat16": "bfloat16", "float32": "float32"}
@@ -23,6 +19,7 @@ class CaptureSummary:
     stop_reason: str
     answer: str
     capture_s: float
+    overflow_layers: list[int] = field(default_factory=list)
 
 
 def load_model(model_id: str, revision: str | None, dtype: str):
@@ -89,99 +86,51 @@ def capture_prompt(
     revision: str | None,
     dtype: str,
 ) -> CaptureSummary | None:
-    """Capture one prompt into ``out``; returns None if the prompt is too long."""
-    import torch
-    import transformers
+    """Capture one prompt into ``out`` and print a summary; None if the prompt is too long."""
+    from .capture.session import PROFILE_STORAGE, CaptureRequest, PromptTooLong, capture_to_file
 
-    from .adapters.gated_mlp import GatedMLPAdapter
-    from .capture.generate import run_capture
-    from .capture.roles import prompt_token_roles
-    from .natlas.chunks import ChunkSink
-    from .natlas.writer import remove_stale_temps, temp_prefix, write_natlas
+    profile = next((k for k, v in PROFILE_STORAGE.items() if v == storage), None)
+    if profile is None:
+        raise ValueError(f"unsupported storage dtype {storage!r}")
+    req = CaptureRequest(
+        prompt,
+        max_new_tokens=max_new_tokens,
+        max_prompt_tokens=max_prompt_tokens,
+        profile=profile,
+        raw=raw,
+    )
 
-    tok = tokenizer
-    adapter = GatedMLPAdapter()
-    points = adapter.capture_points(model)
+    def show_warning(event: dict) -> None:
+        if event["type"] == "warning":
+            print(event["message"])
 
-    templated = not raw and bool(getattr(tok, "chat_template", None))
-    ids, roles = prompt_token_roles(tok, prompt, chat_template=templated)
-    if len(ids) > max_prompt_tokens:
-        print(f"prompt is {len(ids)} tokens; limit is {max_prompt_tokens}", file=sys.stderr)
-        return None
-
-    eos = tok.eos_token_id
-    eos_ids = set(eos if isinstance(eos, list) else [eos]) if eos is not None else set()
-    gen_cfg = getattr(model, "generation_config", None)
-    if gen_cfg is not None and gen_cfg.eos_token_id is not None:
-        g = gen_cfg.eos_token_id
-        eos_ids |= set(g if isinstance(g, list) else [g])
-
-    revision = resolve_revision(model_id, revision, model.config)
-
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    for stale in remove_stale_temps(out):
-        print(f"removed stale temp {stale.name} from an earlier interrupted capture")
-    work = Path(tempfile.mkdtemp(prefix=f"{temp_prefix(out)}chunks.", dir=out.parent))
     try:
-        sink = ChunkSink(work, {p.layer: p.width for p in points}, getattr(torch, STORAGE[storage]))
-        t1 = time.perf_counter()
-        result = run_capture(
+        summary = capture_to_file(
             model,
-            ids,
-            points,
-            max_new_tokens=max_new_tokens,
-            tokenizer=tok,
-            eos_token_ids=eos_ids,
-            storage_dtype=getattr(torch, STORAGE[storage]),
-            prompt_roles=roles,
-            special_ids=set(tok.all_special_ids),
-            sink=sink,
+            tokenizer,
+            req,
+            out=Path(out),
+            model_id=model_id,
+            revision=revision,
+            dtype=dtype,
+            device=str(getattr(model, "device", "cpu")),
+            on_event=show_warning,
         )
-        capture_s = time.perf_counter() - t1
-
-        n_prompt = len(ids)
-        answer = tok.decode(
-            [t.token_id for t in result.tokens[n_prompt:]], skip_special_tokens=True
-        )
-        metadata = {
-            "provenance": "recorded",
-            "model": {
-                "checkpoint": model_id,
-                "revision": revision,
-                **{k: v for k, v in adapter.describe_topology(model).items() if k != "layers"},
-            },
-            "runtime": {
-                "name": "pytorch",
-                "torch_version": torch.__version__,
-                "transformers_version": transformers.__version__,
-                "python": platform.python_version(),
-                "device": "cpu",
-                "compute_dtype": dtype,
-                "attention_backend": "eager",
-            },
-            "capture": {"max_new_tokens": max_new_tokens, "chat_template": templated},
-            "text": {"prompt": prompt, "answer": answer},
-        }
-        written = write_natlas(result, out, metadata)
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    overflow = [s for s, v in result.layer_stats.items() if v["fp16_overflow"]]
-    print(f"answer: {answer!r}")
+    except PromptTooLong as e:
+        print(f"prompt is {e.n} tokens; limit is {e.limit}", file=sys.stderr)
+        return None
+    assert isinstance(summary, CaptureSummary)  # no should_stop, so never cancelled
+    print(f"answer: {summary.answer!r}")
     print(
-        f"{len(result.tokens)} tokens ({n_prompt} prompt), stop: {result.stop_reason}, "
-        f"capture {capture_s:.1f}s -> {written}"
+        f"{summary.n_tokens} tokens ({summary.n_prompt} prompt), stop: {summary.stop_reason}, "
+        f"capture {summary.capture_s:.1f}s -> {summary.out}"
     )
-    if overflow:
-        print(f"WARNING: float16 overflow in layers {overflow}; rerun with --storage float32")
-    return CaptureSummary(
-        out=Path(written),
-        n_tokens=len(result.tokens),
-        n_prompt=n_prompt,
-        stop_reason=str(result.stop_reason),
-        answer=answer,
-        capture_s=capture_s,
-    )
+    if summary.overflow_layers:
+        print(
+            f"WARNING: float16 overflow in layers {summary.overflow_layers}; "
+            "rerun with --storage float32"
+        )
+    return summary
 
 
 def _bounded_int(lo: int, hi: int):
