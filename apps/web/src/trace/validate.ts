@@ -7,14 +7,15 @@ import type {
   NatlasTensorIndex,
   NatlasTokens,
 } from "@neural-atlas/trace-schema/types";
-import checksumsSchema from "@neural-atlas/trace-schema/schema/checksums.schema.json";
-import eventsSchema from "@neural-atlas/trace-schema/schema/events.schema.json";
-import manifestSchema from "@neural-atlas/trace-schema/schema/manifest.schema.json";
-import modelSchema from "@neural-atlas/trace-schema/schema/model.schema.json";
-import statsSchema from "@neural-atlas/trace-schema/schema/stats.schema.json";
-import tensorIndexSchema from "@neural-atlas/trace-schema/schema/tensor-index.schema.json";
-import tokensSchema from "@neural-atlas/trace-schema/schema/tokens.schema.json";
-import { Ajv2020 } from "ajv/dist/2020.js";
+import {
+  validateChecksums,
+  validateEvents,
+  validateManifest,
+  validateModel,
+  validateStats,
+  validateTensorIndex,
+  validateTokens,
+} from "@neural-atlas/trace-schema/validators";
 import { MAX_DETAILS, NatlasError } from "./errors";
 import { DTYPES, type HeaderResult, type TensorDesc } from "./safetensors";
 
@@ -41,16 +42,16 @@ export type DocName = keyof Docs;
 
 const PCT_LEVELS = [1, 5, 25, 50, 75, 95, 99, 99.9, 100];
 
-// Compiled once at module load; allErrors:false stops at the first failure of a hostile document.
-const ajv = new Ajv2020({ allErrors: false, strict: false });
+// Precompiled at build time (Ajv standalone code): no runtime code generation, so the viewer's CSP
+// needs no unsafe-eval. First failure only, which keeps hostile documents cheap.
 const validators = {
-  "manifest.json": ajv.compile(manifestSchema),
-  "model.json": ajv.compile(modelSchema),
-  "tokens.json": ajv.compile(tokensSchema),
-  "events.json": ajv.compile(eventsSchema),
-  "tensors/index.json": ajv.compile(tensorIndexSchema),
-  "stats.json": ajv.compile(statsSchema),
-  "checksums.json": ajv.compile(checksumsSchema),
+  "manifest.json": validateManifest,
+  "model.json": validateModel,
+  "tokens.json": validateTokens,
+  "events.json": validateEvents,
+  "tensors/index.json": validateTensorIndex,
+  "stats.json": validateStats,
+  "checksums.json": validateChecksums,
 } as const;
 
 /** First schema violation of `doc` against the schema for `name`, or `[]`. */

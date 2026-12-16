@@ -19,6 +19,17 @@ describe("generated types", () => {
     );
   });
 
+  it("precompiled validators match the committed src/validators.js (no drift)", () => {
+    const tmp = join(
+      mkdtempSync(join(tmpdir(), "natlas-val-")),
+      "validators.js",
+    );
+    execFileSync("node", [pkg("scripts/gen-validators.mjs"), tmp]);
+    expect(readFileSync(tmp, "utf8")).toBe(
+      readFileSync(pkg("src/validators.js"), "utf8"),
+    );
+  });
+
   it("exports every named type", () => {
     const src = readFileSync(pkg("src/types.ts"), "utf8");
     for (const n of [

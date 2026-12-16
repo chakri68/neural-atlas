@@ -12,3 +12,4 @@ packages/trace-schema/test/fixtures/
 packages/trace-schema/src/types.ts
 examples/fixtures/expected.json
 docs/figures/
+packages/trace-schema/src/validators.js

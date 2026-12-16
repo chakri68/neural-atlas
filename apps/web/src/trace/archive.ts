@@ -61,7 +61,10 @@ class EntryReader {
     if (name !== "checksums.json") {
       let verdict = this.verdicts.get(name);
       if (!verdict) {
-        const want = this.checksums?.[name];
+        const want =
+          this.checksums && Object.hasOwn(this.checksums, name)
+            ? this.checksums[name]
+            : undefined;
         verdict = sha256(bytes).then((got) => {
           if (got !== want) throw new NatlasError("damaged", { entry: name });
         });
@@ -128,7 +131,7 @@ export class NatlasArchive {
     const names = new Set(entries.keys());
     const problems: string[] = [];
     for (const n of [...names].sort()) {
-      if (n !== "checksums.json" && !(n in checksums.entries)) {
+      if (n !== "checksums.json" && !Object.hasOwn(checksums.entries, n)) {
         problems.push(`checksum: no checksum listed for ${JSON.stringify(n)}`);
       }
     }

@@ -6,12 +6,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./types": "./src/types.ts",
-    "./schema/*.json": "./schema/*.json"
+    "./schema/*.json": "./schema/*.json",
+    "./validators": "./src/validators.js"
   },
   "scripts": {
     "gen-types": "node scripts/gen-types.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen-validators": "node scripts/gen-validators.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

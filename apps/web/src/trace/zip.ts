@@ -130,9 +130,10 @@ function parseDirectory(buf: Uint8Array, count: number): Central[] {
         const id = dv.getUint16(q, true);
         const len = dv.getUint16(q + 2, true);
         if (id === 1) {
+          const fieldEnd = Math.min(q + 4 + len, end);
           let r = q + 4;
           const field = (): number => {
-            if (r + 8 > q + 4 + len)
+            if (r + 8 > fieldEnd)
               throw invalid("zip: truncated ZIP64 extra field");
             const v = u64(dv, r);
             r += 8;

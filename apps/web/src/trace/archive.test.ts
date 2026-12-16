@@ -186,6 +186,23 @@ describe("hostile input", () => {
     }
   });
 
+  it("rejects a forged ZIP64 extra field with a readable detail", async () => {
+    const files = readZip(valid);
+    // id 0x0001 claims 0xffff bytes but only 2 follow.
+    const extra = new Uint8Array([1, 0, 0xff, 0xff, 9, 9]);
+    const zip = writeZip(
+      files.map((f) =>
+        f.name === "stats.json"
+          ? { ...f, forgeCentral: { size: 0xffffffff, extra } }
+          : f,
+      ),
+    );
+    const e = await failure(zip);
+    expect(e.code).toBe("invalid");
+    expect(detail(e)).toContain("ZIP64");
+    expect(detail(e)).not.toMatch(/RangeError|offset|bounds/i);
+  });
+
   it("rejects an oversized JSON entry", async () => {
     const files = readZip(valid);
     const zip = writeZip([
@@ -226,6 +243,26 @@ describe("cross-entry checks", () => {
         add: [{ name: "extra.bin", data: new Uint8Array(3) }],
       }),
     );
+    expect(detail(e)).toContain("unexpected entry");
+  });
+
+  it("treats prototype-named entries as unexpected, not damaged", async () => {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      const e = await failure(
+        rewriteZip(valid, {
+          add: [{ name, data: new Uint8Array(3) }],
+          recompute: false,
+        }),
+      );
+      expect(e.code).toBe("invalid");
+      expect(detail(e)).toContain("no checksum listed");
+    }
+    const e = await failure(
+      rewriteZip(valid, {
+        add: [{ name: "constructor", data: new Uint8Array(3) }],
+      }),
+    );
+    expect(e.code).toBe("invalid");
     expect(detail(e)).toContain("unexpected entry");
   });
 

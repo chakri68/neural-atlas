@@ -14,7 +14,6 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/press-start-2p": "^5.3.1",
     "@neural-atlas/trace-schema": "workspace:*",
-    "ajv": "^8.20.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"

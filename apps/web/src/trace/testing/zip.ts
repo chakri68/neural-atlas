@@ -9,6 +9,8 @@ export interface RawEntry {
   method?: number;
   /** General-purpose flag bits. Default 0. */
   flags?: number;
+  /** Forge the central-directory record: raw size field and extra-field bytes. */
+  forgeCentral?: { size?: number; extra?: Uint8Array };
 }
 
 const enc = new TextEncoder();
@@ -40,7 +42,8 @@ export function writeZip(entries: RawEntry[]): Uint8Array {
     l.setUint32(22, e.data.length, true);
     l.setUint16(26, name.length, true);
     local.set(name, 30);
-    const cen = new Uint8Array(46 + name.length);
+    const extra = e.forgeCentral?.extra ?? new Uint8Array(0);
+    const cen = new Uint8Array(46 + name.length + extra.length);
     const c = new DataView(cen.buffer);
     c.setUint32(0, 0x02014b50, true);
     c.setUint16(4, 20, true);
@@ -49,10 +52,12 @@ export function writeZip(entries: RawEntry[]): Uint8Array {
     c.setUint16(10, e.method ?? 0, true);
     c.setUint32(16, crc, true);
     c.setUint32(20, e.data.length, true);
-    c.setUint32(24, e.data.length, true);
+    c.setUint32(24, e.forgeCentral?.size ?? e.data.length, true);
     c.setUint16(28, name.length, true);
+    c.setUint16(30, extra.length, true);
     c.setUint32(42, offset, true);
     cen.set(name, 46);
+    cen.set(extra, 46 + name.length);
     central.push(cen);
     parts.push(local, e.data);
     offset += local.length + e.data.length;
