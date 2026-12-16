@@ -7,7 +7,7 @@ import numpy as np
 PCT_LEVELS: tuple[float, ...] = (1, 5, 25, 50, 75, 95, 99, 99.9, 100)
 HIST_BINS = 64
 HIST_MIN = 1e-6
-_P50, _P99, _MAX = 3, 6, 8
+_P50, _P99, _P999, _MAX = 3, 6, 7, 8
 
 
 def _to_numpy(x) -> np.ndarray:
@@ -66,7 +66,15 @@ def jaccard(a: set[int], b: set[int]) -> float:
 
 
 def to_unit(absx: np.ndarray, transform: str, stats: dict) -> np.ndarray:
-    """Map |x| to [0, 1] using per-layer stats. Zero always maps to 0."""
+    """Map |x| to [0, 1] using per-layer stats. Zero always maps to 0.
+
+    - linear: v / p99, clipped.
+    - symlog: log1p(v / c) / log1p(p99.9 / c) with c = p50, clipped. The ceiling is
+      p99.9, not max, so one outlier does not flatten the scale (findings Decision 1).
+    - percentile: piecewise-linear through the percentile table. A (0, 0) anchor is
+      prepended so values between 0 and p1 interpolate towards zero; values at or above
+      the maximum map to 1.
+    """
     if transform not in ("linear", "symlog", "percentile"):
         raise ValueError(f"unknown transform: {transform!r}")
     v = np.abs(_to_numpy(absx).astype(np.float64))
@@ -80,8 +88,9 @@ def to_unit(absx: np.ndarray, transform: str, stats: dict) -> np.ndarray:
     if top <= 0:
         return np.zeros_like(v)
     if transform == "symlog":
+        ceiling = pct[_P999] if pct[_P999] > 0 else top
         c = pct[_P50] if pct[_P50] > 0 else HIST_MIN
-        return np.clip(np.log1p(v / c) / np.log1p(top / c), 0.0, 1.0)
+        return np.clip(np.log1p(v / c) / np.log1p(ceiling / c), 0.0, 1.0)
     xp = np.concatenate([[0.0], pct])
     fp = np.concatenate([[0.0], np.asarray(PCT_LEVELS) / 100.0])
     out = np.interp(v, xp, fp, left=0.0, right=1.0)
