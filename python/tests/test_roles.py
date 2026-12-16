@@ -57,3 +57,17 @@ def test_generated_tokens_get_generated_role(tiny_gemma):
     assert result.tokens[-1].role == "generated"
     special = run_capture(model, [3, 5, 7], points, max_new_tokens=3, special_ids={last})
     assert special.tokens[-1].role == "special"
+
+
+def test_content_word_also_in_suffix(tok):
+    ids, roles = prompt_token_roles(tok, "assistant", chat_template=True)
+    content = [i for i, r in zip(ids, roles, strict=True) if r == "content"]
+    assert tok.decode(content) == "assistant"
+    assert roles[-1] != "content"
+
+
+def test_whitespace_padded_prompt_does_not_raise(tok):
+    ids, roles = prompt_token_roles(tok, "  hi  ", chat_template=True)
+    assert len(ids) == len(roles)
+    assert "content" in roles
+    assert "template" in roles

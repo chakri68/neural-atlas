@@ -11,7 +11,7 @@ def prompt_token_roles(
     """Return prompt ids and one role per id.
 
     Special ids always get ``special``. With a chat template, tokens whose character offsets
-    lie inside the last occurrence of ``prompt`` in the rendered text are ``content`` and the
+    lie inside the content span, found structurally from a sentinel render are ``content`` and the
     rest are ``template``. Without a template every non-special token is ``content``.
     """
     special = set(tokenizer.all_special_ids)
@@ -19,13 +19,26 @@ def prompt_token_roles(
         ids = [int(i) for i in tokenizer(prompt, add_special_tokens=True)["input_ids"]]
         return ids, ["special" if i in special else "content" for i in ids]
 
-    text = tokenizer.apply_chat_template(
-        [{"role": "user", "content": prompt}], add_generation_prompt=True, tokenize=False
-    )
-    start = text.rfind(prompt) if prompt else -1
-    if start < 0:
-        raise ValueError("prompt content not found in rendered chat template")
-    end = start + len(prompt)
+    if not getattr(tokenizer, "is_fast", True):
+        raise ValueError("a fast tokenizer is required (character offset mapping unavailable)")
+
+    def render(content: str) -> str:
+        return tokenizer.apply_chat_template(
+            [{"role": "user", "content": content}], add_generation_prompt=True, tokenize=False
+        )
+
+    sentinel = "NATLAS"
+    probe = render(sentinel)
+    if probe.count(sentinel) != 1:
+        raise ValueError("chat template must insert user content exactly once")
+    prefix, suffix = probe.split(sentinel)
+    text = render(prompt)
+    if not (text.startswith(prefix) and text.endswith(suffix)) or len(text) < len(prefix) + len(
+        suffix
+    ):
+        raise ValueError("chat template rendering is not a fixed prefix and suffix around content")
+    start = len(prefix)
+    end = len(text) - len(suffix)
     enc = tokenizer(text, return_offsets_mapping=True, add_special_tokens=False)
     ids = [int(i) for i in enc["input_ids"]]
     roles: list[str] = []
