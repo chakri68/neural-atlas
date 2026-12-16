@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build } from "vite";
@@ -42,6 +42,25 @@ describe("production build", () => {
     for (const f of css) {
       expect(readFileSync(join(assets, f), "utf8")).not.toContain("data:font");
     }
+  }, 60_000);
+
+  it("lists only gallery entries whose files are shipped", async () => {
+    const outDir = mkdtempSync(join(tmpdir(), "natlas-gallery-"));
+    await build({
+      root: resolve(process.cwd()),
+      logLevel: "silent",
+      build: { outDir, emptyOutDir: true },
+    });
+    const dir = join(outDir, "examples");
+    const entries = JSON.parse(
+      readFileSync(join(dir, "index.json"), "utf8"),
+    ) as { file: string; provenance: string }[];
+    expect(entries.length).toBeGreaterThan(0);
+    for (const e of entries) expect(existsSync(join(dir, e.file))).toBe(true);
+    // The default build ships only the bundled synthetic fixture.
+    expect(entries.map((e) => e.provenance)).toEqual(
+      entries.map(() => "synthetic"),
+    );
   }, 60_000);
 
   it("ships no runtime code generation (CSP has no unsafe-eval)", async () => {

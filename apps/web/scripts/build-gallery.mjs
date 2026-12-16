@@ -8,6 +8,7 @@ import {
   existsSync,
   openAsBlob,
   readdirSync,
+  readFileSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -34,6 +35,9 @@ const excerpt = (s) => {
 };
 const titleOf = (id) =>
   id.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** Plain code-point order, independent of the locale. */
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 async function entryOf(path) {
   const archive = await NatlasArchive.open(await openAsBlob(path));
@@ -69,15 +73,13 @@ export async function buildGallery({
   if (synthetic && existsSync(synthetic))
     files.push({ path: synthetic, bundled: true });
   if (captures && existsSync(captures)) {
-    for (const f of readdirSync(captures).sort()) {
+    for (const f of readdirSync(captures).sort(cmp)) {
       if (f.endsWith(".natlas"))
         files.push({ path: join(captures, f), bundled: false });
     }
   }
   const order = existsSync(suite)
-    ? JSON.parse((await import("node:fs")).readFileSync(suite, "utf8")).map(
-        (p) => p.id,
-      )
+    ? JSON.parse(readFileSync(suite, "utf8")).map((p) => p.id)
     : [];
   const items = [];
   for (const f of files)
@@ -87,9 +89,7 @@ export async function buildGallery({
     const i = order.indexOf(entry.id);
     return i < 0 ? order.length : i;
   };
-  items.sort(
-    (a, b) => rank(a) - rank(b) || a.entry.id.localeCompare(b.entry.id),
-  );
+  items.sort((a, b) => rank(a) - rank(b) || cmp(a.entry.id, b.entry.id));
   return items.map((i) => i.entry);
 }
 

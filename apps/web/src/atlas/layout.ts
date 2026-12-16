@@ -261,6 +261,19 @@ export interface Camera {
   y: number;
 }
 
+/** Adds overlay insets (px that must stay clear of content) to a base margin. */
+export function insetMargins(
+  base: Margins,
+  insets?: Partial<Margins>,
+): Margins {
+  return {
+    left: base.left + (insets?.left ?? 0),
+    right: base.right + (insets?.right ?? 0),
+    top: base.top + (insets?.top ?? 0),
+    bottom: base.bottom + (insets?.bottom ?? 0),
+  };
+}
+
 /** Fit a world of size `world` into `screen` minus `margin`, centred in the remaining box. */
 export function fitCamera(
   world: { w: number; h: number },

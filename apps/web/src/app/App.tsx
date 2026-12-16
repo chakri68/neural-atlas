@@ -3,7 +3,14 @@ import { Landing } from "../landing/Landing";
 import { DropOverlay, pickFile } from "../landing/OpenFile";
 import { Workspace } from "../workspace/Workspace";
 import { ErrorScreen, LoadingScreen } from "./ErrorScreen";
-import { cancelOpen, closeSession, failSession, useSession } from "./session";
+import {
+  cancelOpen,
+  closeSession,
+  dismissToast,
+  failSession,
+  useSession,
+  useToast,
+} from "./session";
 
 // Dev-only atlas harness; the DEV constant drops it (and its chunk) from production builds.
 const AtlasDev = import.meta.env.DEV
@@ -92,7 +99,21 @@ export function App() {
     <>
       <Page route={route} />
       <DropOverlay />
+      <Toast />
     </>
+  );
+}
+
+function Toast() {
+  const text = useToast();
+  if (!text) return null;
+  return (
+    <div className="toast" role="status">
+      <span>{text}</span>
+      <button type="button" aria-label="Dismiss" onClick={dismissToast}>
+        ×
+      </button>
+    </div>
   );
 }
 

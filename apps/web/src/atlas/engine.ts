@@ -22,6 +22,7 @@ import type { Palette, Transform } from "./colour";
 import {
   componentWidths,
   fitCamera,
+  insetMargins,
   hoverPosition,
   hoverUnit,
   layerDataRects,
@@ -79,6 +80,8 @@ export interface AtlasState {
   scaleMode: "layer" | "shared";
   /** Overview: dim template and special columns to 35%. */
   dimTemplates: boolean;
+  /** Screen px kept clear of content by Fit (overlays such as the notice, legend, minimap). */
+  insets?: Partial<Margins>;
   selection: Cell | null;
 }
 
@@ -464,7 +467,7 @@ export class AtlasEngine {
     const cam = fitCamera(
       { w: L.worldWidth, h: L.worldHeight },
       screen,
-      MARGINS[L.view],
+      insetMargins(MARGINS[L.view], this.state.insets),
     );
     return {
       scale: cam.scale,

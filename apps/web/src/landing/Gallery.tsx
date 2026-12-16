@@ -17,7 +17,12 @@ export interface GalleryEntry {
 
 const SAFE_FILE = /^[A-Za-z0-9][\w.-]*\.natlas$/;
 
-/** Where real (non-bundled) recordings live; the bundled fixture always uses `./examples/`. */
+/**
+ * Where real (non-bundled) recordings live; the bundled fixture always uses `./examples/`.
+ * `VITE_EXAMPLES_BASE` must be a same-origin path prefix (for example `./examples/` or
+ * `/neural-atlas/examples/`); a cross-origin base is refused by `resolveEntryUrl`, because the
+ * CSP allows only `connect-src 'self'`.
+ */
 export const EXAMPLES_BASE: string =
   (import.meta.env.VITE_EXAMPLES_BASE as string | undefined) || "./examples/";
 

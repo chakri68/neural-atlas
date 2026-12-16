@@ -17,15 +17,27 @@ export function devExamplesPlugin(): Plugin {
     apply: "serve",
     configureServer(server) {
       server.middlewares.use("/examples/", (req, res, next) => {
-        const name = decodeURIComponent(
-          (req.url ?? "").split("?")[0] ?? "",
-        ).replace(/^\//, "");
+        let name: string;
+        try {
+          name = decodeURIComponent(
+            (req.url ?? "").split("?")[0] ?? "",
+          ).replace(/^\//, "");
+        } catch {
+          res.statusCode = 400;
+          res.end("Bad request");
+          return;
+        }
         if (!/^[\w.-]+\.natlas$/.test(name)) return next();
         const file = resolve(CAPTURES, name);
-        if (!existsSync(file)) return next();
+        if (!existsSync(file) || !statSync(file).isFile()) return next();
         res.setHeader("Content-Type", "application/octet-stream");
         res.setHeader("Content-Length", String(statSync(file).size));
-        createReadStream(file).pipe(res);
+        const stream = createReadStream(file);
+        stream.on("error", () => {
+          if (!res.headersSent) res.statusCode = 500;
+          res.destroy();
+        });
+        stream.pipe(res);
       });
     },
   };

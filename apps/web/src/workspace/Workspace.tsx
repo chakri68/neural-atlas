@@ -28,6 +28,10 @@ export interface WorkspaceProps {
   onError?: (err: unknown) => void;
 }
 
+/** Fit keeps the legend row (bottom) and the minimap (right) clear. */
+const FIT_INSET_BOTTOM = 48;
+const FIT_INSET_RIGHT = 136;
+
 const NOT_RECORDED_NOTE =
   "The final token was emitted but never fed back through the model, so no activations exist for it.";
 
@@ -242,6 +246,11 @@ export function Workspace({
               }}
               onError={fail}
               cameraCommand={s.camera}
+              insets={{
+                top: s.noticeDismissed ? 0 : 52,
+                bottom: FIT_INSET_BOTTOM,
+                right: FIT_INSET_RIGHT,
+              }}
             />
             {!s.noticeDismissed ? (
               <div className="notice">

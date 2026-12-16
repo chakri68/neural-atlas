@@ -69,6 +69,7 @@ function teardown() {
 export function closeSession(): void {
   generation++;
   teardown();
+  setToast(null);
   if (state.status !== "idle") set({ status: "idle" });
 }
 
@@ -120,7 +121,11 @@ async function download(
   onProgress: (p: number | null) => void,
 ): Promise<Blob> {
   const u = checkSameOrigin(url);
-  const res = await fetch(u.href, { signal, credentials: "omit" });
+  const res = await fetch(u.href, {
+    signal,
+    credentials: "omit",
+    redirect: "error",
+  });
   if (res.url) checkSameOrigin(res.url);
   if (!res.ok) throw invalid(`download failed: HTTP ${res.status}`);
   const total = Number(res.headers.get("content-length")) || 0;
@@ -140,8 +145,37 @@ async function download(
   return new Blob(parts, { type: "application/octet-stream" });
 }
 
+export const ONLY_NATLAS = "Only .natlas recordings can be opened.";
+let toast: string | null = null;
+const toastListeners = new Set<() => void>();
+const setToast = (t: string | null) => {
+  toast = t;
+  for (const l of [...toastListeners]) l();
+};
+export const getToast = (): string | null => toast;
+export const dismissToast = (): void => setToast(null);
+export const useToast = (): string | null =>
+  useSyncExternalStore(
+    (l) => {
+      toastListeners.add(l);
+      return () => toastListeners.delete(l);
+    },
+    getToast,
+    getToast,
+  );
+
 export async function openRecording(source: OpenSource): Promise<void> {
   const name = "file" in source ? source.file.name : source.name;
+  // Validate before touching the session: a stray file must not destroy an open workspace.
+  if ("file" in source && !NATLAS_RE.test(name)) {
+    if (state.status === "open") {
+      setToast(ONLY_NATLAS);
+      return;
+    }
+    failSession(invalid("only .natlas files can be opened"), name);
+    return;
+  }
+  setToast(null);
   const mine = ++generation;
   teardown();
   const ctl = new AbortController();
@@ -152,8 +186,6 @@ export async function openRecording(source: OpenSource): Promise<void> {
   try {
     let blob: Blob;
     if ("file" in source) {
-      if (!NATLAS_RE.test(source.file.name))
-        throw invalid("only .natlas files can be opened");
       blob = source.file;
     } else {
       blob = await download(source.url, ctl.signal, (progress) => {
@@ -190,11 +222,18 @@ export function exportRecording(): void {
   downloadBlob(state.source.blob, state.source.name);
 }
 
+/**
+ * Triggers a download. The anchor is attached while it is clicked and the object URL is revoked
+ * late, because Firefox and Safari can cancel or empty a download that is revoked immediately.
+ */
 export function downloadBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

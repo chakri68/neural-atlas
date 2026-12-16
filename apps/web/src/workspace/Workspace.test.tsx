@@ -16,12 +16,14 @@ vi.mock("../atlas/AtlasCanvas", () => ({
     selection: unknown;
     onSelect: (c: unknown) => void;
     onHover: (c: unknown) => void;
+    insets?: unknown;
   }) => (
     <div
       data-testid="canvas"
       data-view={p.view}
       data-position={p.position}
       data-selection={JSON.stringify(p.selection)}
+      data-insets={JSON.stringify(p.insets)}
     >
       <button onClick={() => p.onSelect({ layer: 0, unit: 5 })}>
         pick-unit
@@ -53,15 +55,36 @@ afterEach(() => {
 });
 
 describe("Workspace", () => {
-  it("starts on the first generated token in the units view", () => {
+  it("starts in the overview with the first generated token's column selected", () => {
     mount();
     expect(pos()).toBe(10);
-    expect(screen.getByTestId("canvas").dataset.view).toBe("units");
+    expect(screen.getByTestId("canvas").dataset.view).toBe("overview");
+    expect(JSON.parse(screen.getByTestId("canvas").dataset.selection!)).toEqual(
+      {
+        layer: 0,
+        position: 10,
+      },
+    );
     expect(
       screen
         .getByRole("button", { name: /Token 10:\s+India/ })
         .getAttribute("aria-pressed"),
     ).toBe("true");
+  });
+
+  it("passes fit insets for the notice, legend row and minimap", () => {
+    mount();
+    const ins = () =>
+      JSON.parse(screen.getByTestId("canvas").dataset.insets!) as Record<
+        string,
+        number
+      >;
+    expect(ins().top).toBeGreaterThan(0);
+    expect(ins().bottom).toBeGreaterThan(0);
+    expect(ins().right).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
+    expect(ins().top).toBe(0);
+    expect(ins().bottom).toBeGreaterThan(0);
   });
 
   it("shows the notice until dismissed, then keeps it dismissed", () => {
@@ -125,7 +148,7 @@ describe("Workspace", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.getByTestId("canvas").dataset.selection).toBe("null");
     fireEvent.keyDown(window, { key: "o" });
-    expect(screen.getByTestId("canvas").dataset.view).toBe("overview");
+    expect(screen.getByTestId("canvas").dataset.view).toBe("units");
   });
 
   it("clamps stepping to the token range", () => {

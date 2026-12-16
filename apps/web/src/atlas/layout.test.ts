@@ -5,6 +5,7 @@ import {
   componentWidths,
   fitCamera,
   hoverPosition,
+  insetMargins,
   hoverUnit,
   tileGeometry,
   layerDataRects,
@@ -123,6 +124,39 @@ describe("fitCamera", () => {
     // The world centre lands in the centre of the margin box.
     expect(cam.x + 50 * cam.scale).toBe(80 + 250);
     expect(cam.y + 25 * cam.scale).toBe(20 + 180);
+  });
+});
+
+describe("fit insets", () => {
+  it("adds insets to the base margin", () => {
+    expect(
+      insetMargins(
+        { left: 8, right: 16, top: 16, bottom: 16 },
+        { top: 52, bottom: 48, right: 136 },
+      ),
+    ).toEqual({ left: 8, right: 152, top: 68, bottom: 64 });
+    expect(insetMargins({ left: 1, right: 2, top: 3, bottom: 4 })).toEqual({
+      left: 1,
+      right: 2,
+      top: 3,
+      bottom: 4,
+    });
+  });
+
+  it("keeps the fitted world out of the inset bands", () => {
+    const m = insetMargins(
+      { left: 8, right: 16, top: 16, bottom: 16 },
+      { top: 52, bottom: 48, right: 136 },
+    );
+    const world = { w: 100, h: 400 };
+    const screen = { w: 800, h: 600 };
+    const cam = fitCamera(world, screen, m);
+    const top = cam.y;
+    const bottom = cam.y + world.h * cam.scale;
+    const right = cam.x + world.w * cam.scale;
+    expect(top).toBeGreaterThanOrEqual(m.top);
+    expect(bottom).toBeLessThanOrEqual(screen.h - m.bottom);
+    expect(right).toBeLessThanOrEqual(screen.w - m.right);
   });
 });
 

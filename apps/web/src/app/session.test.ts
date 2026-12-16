@@ -9,6 +9,9 @@ import { serve } from "../trace/rpc";
 import {
   cancelOpen,
   closeSession,
+  dismissToast,
+  getToast,
+  downloadBlob,
   exportRecording,
   getSession,
   openRecording,
@@ -111,6 +114,19 @@ describe("openRecording", () => {
     expect(created).toHaveLength(0);
   });
 
+  it("leaves an open recording untouched when a non-.natlas file arrives, and toasts", async () => {
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    const before = getSession();
+    const close = vi.spyOn(created[0]!, "close");
+    await openRecording({ file: new File(["x"], "notes.txt") });
+    expect(getSession()).toBe(before);
+    expect(close).not.toHaveBeenCalled();
+    expect(created).toHaveLength(1);
+    expect(getToast()).toBe("Only .natlas recordings can be opened.");
+    dismissToast();
+    expect(getToast()).toBeNull();
+  });
+
   it("reports a damaged recording via fail()", async () => {
     const { failSession } = await import("./session");
     await openRecording({ file: fileOf("tiny-valid.natlas") });
@@ -158,6 +174,39 @@ describe("fetching by URL", () => {
     expect(getSession().status).toBe("error");
   });
 
+  it("refuses protocol-relative and javascript: URLs without fetching", async () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    await openRecording({ url: "//evil.example/x.natlas", name: "x" });
+    expect(getSession().status).toBe("error");
+    await openRecording({ url: "javascript:alert(1)", name: "x" });
+    expect(getSession().status).toBe("error");
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("refuses a response whose final URL is cross-origin", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        const r = new Response(new Uint8Array(4) as BodyInit);
+        Object.defineProperty(r, "url", { value: "https://evil.example/x" });
+        return r;
+      }),
+    );
+    await openRecording({ url: "./examples/a.natlas", name: "a" });
+    expect(getSession().status).toBe("error");
+  });
+
+  it("fetches with redirect: error", async () => {
+    const f = vi.fn(async () => new Response("", { status: 404 }));
+    vi.stubGlobal("fetch", f);
+    await openRecording({ url: "./examples/a.natlas", name: "a" });
+    expect(f).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ redirect: "error" }),
+    );
+  });
+
   it("cancelOpen aborts the fetch and returns to idle", async () => {
     let signal: AbortSignal | undefined;
     vi.stubGlobal(
@@ -178,6 +227,30 @@ describe("fetching by URL", () => {
     await p;
     expect(signal?.aborted).toBe(true);
     expect(getSession().status).toBe("idle");
+  });
+});
+
+describe("downloadBlob", () => {
+  it("attaches the anchor, clicks it, and revokes the URL late", () => {
+    vi.useFakeTimers();
+    try {
+      URL.createObjectURL = vi.fn(() => "blob:x");
+      URL.revokeObjectURL = vi.fn();
+      let attached = false;
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
+        function (this: HTMLAnchorElement) {
+          attached = this.isConnected;
+        },
+      );
+      downloadBlob(new Blob(["x"]), "a.natlas");
+      expect(attached).toBe(true);
+      expect(document.querySelector("a[download]")).toBeNull();
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

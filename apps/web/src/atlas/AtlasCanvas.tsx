@@ -11,6 +11,8 @@ import {
   type HoverCell,
 } from "./engine";
 
+import type { Margins } from "./layout";
+
 export type { AtlasView, CameraCommand, Cell, HoverCell } from "./engine";
 
 export interface AtlasCanvasProps {
@@ -28,6 +30,8 @@ export interface AtlasCanvasProps {
   onSelect: (cell: Cell | null) => void;
   onError?: (err: unknown) => void;
   cameraCommand?: CameraCommand | null;
+  /** Screen px that Fit keeps clear of overlays. */
+  insets?: Partial<Margins>;
 }
 
 export const CONTEXT_LOST_MESSAGE =
@@ -54,6 +58,7 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
     scaleMode: p.scaleMode,
     dimTemplates: p.dimTemplates,
     selection: p.selection,
+    ...(p.insets !== undefined && { insets: p.insets }),
     ...(p.kind !== undefined && { kind: p.kind }),
   });
 

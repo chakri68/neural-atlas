@@ -63,9 +63,13 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
   );
   return createStore<WorkspaceState>()((set, get) => ({
     tokenCount: n,
-    view: "units",
+    // First open (spec section 4): the layer x token overview, first generated token selected.
+    view: "overview",
     position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
-    selection: null,
+    selection: {
+      layer: 0,
+      position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
+    },
     hover: null,
     transform: "symlog",
     metric: "abs",
