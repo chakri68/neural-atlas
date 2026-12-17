@@ -57,7 +57,7 @@ const DEPTH_FAR = 0.35;
  * depth fade) and this size boost; every other point gets this alpha factor.
  */
 const BAND_SIZE = 1.25;
-const BAND_OTHERS_ALPHA = 0.6;
+const BAND_OTHERS_ALPHA = 0.4;
 /** Group id of points that belong to no group. */
 const NO_GROUP = 0xffff;
 

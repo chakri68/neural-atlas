@@ -473,6 +473,14 @@ export class BrainController {
     return w ? { offset: this.offsets[layer]!, width: w } : null;
   }
 
+  /**
+   * The group a point belongs to, as set on the renderer by `setGroups`: its
+   * block in M8. −1 when the index is out of range.
+   */
+  groupOf(i: number): number {
+    return this.pointToCell(i)?.layer ?? -1;
+  }
+
   pointToCell(i: number): { layer: number; unit: number } | null {
     if (!Number.isInteger(i) || i < 0 || i >= this.total) return null;
     // Binary search the last layer whose offset ≤ i and that has points.

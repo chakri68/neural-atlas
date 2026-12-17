@@ -288,6 +288,29 @@ describe("BrainCanvas", () => {
       expect(lastBand()).toBeNull();
     });
 
+    it("the most recent of label and neuron hover names the band", () => {
+      render(<BrainCanvas {...props()} />);
+      flushFrames();
+      const canvas = screen.getByLabelText("Brain view");
+      const label0 = screen.getByLabelText("Open Block 00 in Neurons");
+      // Neuron of block 1 hovered, then label 0 focused: the label wins.
+      const pt = window.__naDebug!.brain()!.clientOf(1, 5)!;
+      fireEvent.pointerMove(canvas, { clientX: pt.x, clientY: pt.y });
+      flushFrames();
+      expect(lastBand()).toBe(1);
+      fireEvent.focus(label0);
+      expect(lastBand()).toBe(0);
+      // A new neuron hover wins back.
+      const q = window.__naDebug!.brain()!.clientOf(1, 9)!;
+      fireEvent.pointerMove(canvas, { clientX: q.x, clientY: q.y });
+      flushFrames();
+      expect(window.__naDebug!.brain()!.hovered).toBe(48 + 9);
+      expect(lastBand()).toBe(1);
+      // Blurring the label leaves the neuron's band.
+      fireEvent.blur(label0);
+      expect(lastBand()).toBe(1);
+    });
+
     it("clears the band on deactivate", () => {
       const base = { provider: provider(), summary: fakeSummary() };
       const r = render(<BrainCanvas {...props(base)} />);

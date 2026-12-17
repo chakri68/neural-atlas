@@ -50,6 +50,32 @@ describe("nearest", () => {
   });
 });
 
+describe("depth-aware picking", () => {
+  it("prefers the nearer of overlapping points at different depths", () => {
+    // Point 0 is far (w = 9) and exactly under the cursor; point 1 is near
+    // (w = 4) and 1.5 px away. Both are within the front radius.
+    const screen = new Float32Array([100, 100, 101.5, 100]);
+    const depth = new Float32Array([9, 4]);
+    expect(nearest(screen, 100, 100)).toBe(0);
+    expect(nearest(screen, 100, 100, 8, depth)).toBe(1);
+  });
+  it("falls back to the nearest in 2D when nothing is within the front radius", () => {
+    const screen = new Float32Array([106, 100, 100, 107]);
+    const depth = new Float32Array([9, 4]);
+    expect(nearest(screen, 100, 100, 8, depth)).toBe(0);
+  });
+  it("projectAll writes clip w as depth", () => {
+    const cam = defaultCamera();
+    const [ex, ey, ez] = eye(cam);
+    const positions = new Float32Array([0, 0, 0, ex * 0.5, ey * 0.5, ez * 0.5]);
+    const screen = new Float32Array(4);
+    const depth = new Float32Array(2);
+    projectAll(positions, viewProj(cam, 1), 200, 200, screen, depth);
+    expect(depth[0]).toBeCloseTo(cam.distance, 4);
+    expect(depth[1]).toBeCloseTo(cam.distance / 2, 4);
+  });
+});
+
 describe("projectAll + nearest", () => {
   it("rebuilds the grid after each projection", () => {
     const positions = new Float32Array([0, 0, 0, 0.5, 0, 0]);

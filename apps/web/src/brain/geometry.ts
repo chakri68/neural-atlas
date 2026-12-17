@@ -236,11 +236,28 @@ export function bandPoint(
 }
 
 /**
- * `bandPoint` for a band already looked up, so callers can hoist `bandOf`.
- * Writes into `out` when given, so hot loops allocate nothing per point.
+ * A rectangle of a part's surface in square coordinates: `a` from a0 to a1
+ * around the cross-section (−1 left lower edge, 0 top, 1 right lower edge),
+ * and `t` from t0 to t1 along the part's front→back axis. A block's band is
+ * the rectangle a ∈ [−1, 1], t ∈ [z0, z1]; M9 parts can use smaller ones.
  */
-export function bandPointIn(
-  band: Band,
+export interface Patch {
+  part: Part;
+  a0: number;
+  a1: number;
+  t0: number;
+  t1: number;
+}
+
+/**
+ * Maps disc coordinates (u, v) onto a patch: the inverse concentric map to
+ * the square, then the square stretched over the rectangle, with the
+ * groove's wave along t. `depth01` in [0, 1] sets how far inside the surface
+ * the point sits. Writes into `out` when given, so hot loops allocate
+ * nothing per point. A patch spanning a = 0 is split by the midline.
+ */
+export function patchPointIn(
+  rect: Patch,
   u: number,
   v: number,
   depth01: number,
@@ -252,8 +269,31 @@ export function bandPointIn(
     u /= r;
     v /= r;
   }
-  const [a, b] = concentricSquare(u, v);
-  return partPoint(band.part, a, bandT(band, a, b), depth01, out);
+  const [sa, sb] = concentricSquare(u, v);
+  const a = rect.a0 + ((sa + 1) / 2) * (rect.a1 - rect.a0);
+  const len = rect.t1 - rect.t0;
+  const t =
+    rect.t0 +
+    ((sb + 1) / 2) * len +
+    WAVE * len * Math.sin(3 * Math.abs(a) * WRAP + 0.7);
+  return partPoint(rect.part, a, t, depth01, out);
+}
+
+/** `bandPoint` for a band already looked up, so callers can hoist `bandOf`. */
+export function bandPointIn(
+  band: Band,
+  u: number,
+  v: number,
+  depth01: number,
+  out?: Vec3,
+): Vec3 {
+  return patchPointIn(
+    { part: band.part, a0: -1, a1: 1, t0: band.z0, t1: band.z1 },
+    u,
+    v,
+    depth01,
+    out,
+  );
 }
 
 const RIM_SAMPLES = 48;
@@ -297,6 +337,27 @@ function bounds() {
 }
 
 const BOUNDS = bounds();
+
+const HULL_N = 80;
+let hull: Float32Array | null = null;
+
+/**
+ * Surface samples of both parts (x, y, z per sample), for finding the
+ * shape's projected outline. Computed once.
+ */
+export function hullSamples(): Float32Array {
+  if (hull) return hull;
+  const out: number[] = [];
+  const p: Vec3 = [0, 0, 0];
+  for (const part of ["cerebrum", "cerebellum"] as const)
+    for (let i = 0; i <= HULL_N; i++)
+      for (let j = 0; j <= HULL_N; j++) {
+        partPoint(part, -1 + (2 * i) / HULL_N, -1 + (2 * j) / HULL_N, 0, p);
+        out.push(p[0], p[1], p[2]);
+      }
+  hull = new Float32Array(out);
+  return hull;
+}
 
 /** Half-extents of the shape's bounding box about the origin. */
 export const BRAIN: Readonly<{ rx: number; ry: number; rz: number }> = {
@@ -356,6 +417,13 @@ export function buildPositions(
     const usable = layout !== null && layout.length >= width * 2;
     if (width === 0) continue;
     const band = bandOf(l, layers);
+    const rect: Patch = {
+      part: band.part,
+      a0: -1,
+      a1: 1,
+      t0: band.z0,
+      t1: band.z1,
+    };
     for (let i = 0; i < width; i++) {
       let u: number;
       let v: number;
@@ -369,7 +437,7 @@ export function buildPositions(
         v = uv[1];
       }
       const depth01 = hash(l, i) / 4294967296;
-      bandPointIn(band, u, v, depth01, p);
+      patchPointIn(rect, u, v, depth01, p);
       out[o++] = p[0];
       out[o++] = p[1];
       out[o++] = p[2];

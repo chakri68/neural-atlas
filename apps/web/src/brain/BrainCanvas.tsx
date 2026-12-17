@@ -82,6 +82,8 @@ interface Engine {
   width: number;
   height: number;
   screen: Float32Array;
+  /** Clip w per point, from the same projection as `screen`. */
+  depth: Float32Array;
   /** What `screen` was projected from; reproject when any differs. */
   projected: {
     cam: OrbitCamera | null;
@@ -93,7 +95,9 @@ interface Engine {
   selected: number;
   /** Block whose label is hovered or focused, or null. */
   labelBand: number | null;
-  /** Highlighted block: the label's, else the hovered neuron's; null for none. */
+  /** Which source set the band most recently; it wins while it has one. */
+  bandFrom: "label" | "point";
+  /** Highlighted group: the most recent of label and hovered neuron; null for none. */
   band: number | null;
   pointer: { x: number; y: number } | null;
   pickPending: boolean;
@@ -189,10 +193,12 @@ export function BrainCanvas(props: BrainCanvasProps) {
       width: 0,
       height: 0,
       screen: new Float32Array(0),
+      depth: new Float32Array(0),
       projected: { cam: null, positions: null, w: 0, h: 0 },
       hovered: -1,
       selected: -1,
       labelBand: null,
+      bandFrom: "point",
       band: null,
       pointer: null,
       pickPending: false,
@@ -237,8 +243,10 @@ export function BrainCanvas(props: BrainCanvasProps) {
       !document.hidden &&
       e.drag === null &&
       e.camAnim === null &&
-      // Rotating under a hovered neuron would leave its hover card stale.
+      // Rotating under a hovered neuron would leave its hover card stale,
+      // and under a hovered or focused label would move its band away.
       e.hovered < 0 &&
+      e.labelBand === null &&
       t - e.lastInput >= ROTATE_IDLE_MS;
 
     const scheduleIdle = () => {
@@ -270,14 +278,17 @@ export function BrainCanvas(props: BrainCanvasProps) {
         pr.h === e.height
       )
         return;
-      if (e.screen.length !== (pos.length / 3) * 2)
+      if (e.screen.length !== (pos.length / 3) * 2) {
         e.screen = new Float32Array((pos.length / 3) * 2);
+        e.depth = new Float32Array(pos.length / 3);
+      }
       projectAll(
         pos,
         viewProj(e.cam, e.width / Math.max(1, e.height)),
         e.width,
         e.height,
         e.screen,
+        e.depth,
       );
       e.projected = { cam: e.cam, positions: pos, w: e.width, h: e.height };
     }
@@ -285,7 +296,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
     const pickAt = (x: number, y: number): number => {
       if (e.width === 0 || e.height === 0) return -1;
       ensureProjection();
-      return nearest(e.screen, x, y, PICK_PX);
+      return nearest(e.screen, x, y, PICK_PX, e.depth);
     };
 
     const hoverCell = (i: number): HoverCell | null => {
@@ -302,11 +313,12 @@ export function BrainCanvas(props: BrainCanvasProps) {
     };
 
     const syncBand = () => {
+      const g = e.hovered >= 0 ? e.controller.groupOf(e.hovered) : -1;
+      const pointBand = g >= 0 ? g : null;
       const band =
-        e.labelBand ??
-        (e.hovered >= 0
-          ? (e.controller.pointToCell(e.hovered)?.layer ?? null)
-          : null);
+        e.bandFrom === "label"
+          ? (e.labelBand ?? pointBand)
+          : (pointBand ?? e.labelBand);
       if (band === e.band) return;
       e.band = band;
       renderer.setBand(band);
@@ -314,12 +326,15 @@ export function BrainCanvas(props: BrainCanvasProps) {
     };
     e.setLabelBand = (layer) => {
       e.labelBand = layer;
+      if (layer !== null) e.bandFrom = "label";
+      else e.scheduleIdle();
       syncBand();
     };
 
     const setHovered = (i: number) => {
       if (i === e.hovered) return;
       e.hovered = i;
+      if (i >= 0) e.bandFrom = "point";
       renderer.setHighlight(e.selected, e.hovered);
       syncBand();
       host.style.cursor = i >= 0 ? "pointer" : "";
@@ -343,12 +358,17 @@ export function BrainCanvas(props: BrainCanvasProps) {
           el.style.visibility = "hidden";
           continue;
         }
-        const dx =
+        const g = LABEL_BOX.gap;
+        const [dx, dy] =
           p.side === "left"
-            ? `calc(-100% - ${LABEL_BOX.gap}px)`
-            : `${LABEL_BOX.gap}px`;
+            ? [`calc(-100% - ${g}px)`, "-50%"]
+            : p.side === "right"
+              ? [`${g}px`, "-50%"]
+              : p.side === "top"
+                ? ["-50%", `calc(-100% - ${g}px)`]
+                : ["-50%", `${g}px`];
         el.style.visibility = "";
-        el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(${dx}, -50%)`;
+        el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(${dx}, ${dy})`;
       }
     }
 

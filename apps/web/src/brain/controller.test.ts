@@ -433,6 +433,17 @@ describe("BrainController during playback", () => {
 });
 
 describe("BrainController point order", () => {
+  it("groupOf is the point's block, or -1 out of range", () => {
+    const { c } = setup();
+    c.setKind(KIND);
+    expect(c.groupOf(0)).toBe(0);
+    expect(c.groupOf(47)).toBe(0);
+    expect(c.groupOf(48)).toBe(1);
+    expect(c.groupOf(95)).toBe(1);
+    expect(c.groupOf(-1)).toBe(-1);
+    expect(c.groupOf(96)).toBe(-1);
+  });
+
   it("pointToCell and cellToPoint round-trip across a layer boundary", () => {
     const { c } = setup();
     c.setKind(KIND);

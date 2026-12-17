@@ -17,8 +17,8 @@ The brain view puts every MLP neuron in one 3D cloud. Drag to turn it, scroll to
 ### What the shape means
 
 - **Blocks are bands.** The shape is a stylised brain. Each block is one band of its surface, and dark grooves separate neighbouring bands. The bands follow block order from front to back: block 0 is at the front, and the last few blocks sit on the small lobe tucked under the back. Hover a block label, or a dot, and that block's whole band lights up while the others dim.
-- **Close together means behaved alike.** Within a band, neurons that rose and fell together across the recorded tokens sit near each other. Each band wraps over both halves of the brain, so the gap down the middle splits it in two: dots facing each other across that gap are not neighbours.
-- **Bigger, brighter dots are higher values.** Dots are sized and faded by brightness, so active neurons stand out from quiet ones. Their colours stay exactly the Neurons view's colours.
+- **Close together means behaved alike.** Within a band, neurons that rose and fell together across the recorded tokens sit near each other. Each band wraps over both halves of the brain, so the gap down the middle cuts through it: dots just either side of that gap were neighbours in the layout too.
+- **Bigger, brighter dots are higher values.** Dots are sized and faded by brightness, so active neurons stand out from quiet ones. Their hues match the Neurons view; quiet dots are drawn fainter.
 - **Far-side dots are dimmed.** Dots on the far side of the shape are drawn fainter, so the front surface reads clearly as you turn it.
 
 ### What it does not mean

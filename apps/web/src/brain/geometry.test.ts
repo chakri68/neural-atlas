@@ -7,7 +7,9 @@ import {
   SHELL,
   bandOf,
   bandPoint,
+  bandPointIn,
   buildPositions,
+  patchPointIn,
   cerebellumBlocks,
   concentricSquare,
   labelAnchors,
@@ -277,6 +279,39 @@ describe("bandPoint", () => {
     const ms = performance.now() - t0;
     console.info(`buildPositions 26 × 6912: ${ms.toFixed(1)} ms`);
     expect(out.length).toBe(26 * 6912 * 3);
+  });
+  it("bandPointIn is patchPointIn over the band's full rectangle", () => {
+    const r = rng(5);
+    for (const l of [0, 13, 24]) {
+      const band = bandOf(l, 26);
+      const rect = { part: band.part, a0: -1, a1: 1, t0: band.z0, t1: band.z1 };
+      for (let k = 0; k < 50; k++) {
+        const [u, v] = discPoint(r);
+        const d = r();
+        const a = bandPointIn(band, u, v, d);
+        const out: [number, number, number] = [0, 0, 0];
+        const b = patchPointIn(rect, u, v, d, out);
+        expect(b).toBe(out);
+        for (let i = 0; i < 3; i++) expect(a[i]).toBeCloseTo(b[i]!, 9);
+      }
+    }
+  });
+  it("patchPointIn keeps a sub-rectangle inside its slice of the band", () => {
+    const band = bandOf(4, 26);
+    const half = {
+      part: band.part,
+      a0: 0.2,
+      a1: 0.8,
+      t0: band.z0,
+      t1: band.z1,
+    };
+    const r = rng(9);
+    for (let k = 0; k < 100; k++) {
+      const [u, v] = discPoint(r);
+      const p = patchPointIn(half, u, v, 0);
+      // a in [0.2, 0.8] lies on the right hemisphere.
+      expect(p[0]).toBeGreaterThan(0);
+    }
   });
   it("clamps (u, v) to the unit disc", () => {
     const a = bandPoint(3, 26, 3, 4, 0.2);
