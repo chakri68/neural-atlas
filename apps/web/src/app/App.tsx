@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Docs } from "../docs/Docs";
 import { Landing } from "../landing/Landing";
 import { isLabMode } from "../lab/labMode";
@@ -91,10 +91,16 @@ function View() {
 
 export function App() {
   const [hash, setHash] = useState(() => window.location.hash);
+  const current = useRef(hash);
   useEffect(() => {
     const on = () => {
       const next = window.location.hash;
-      withViewTransition(() => setHash(next));
+      // The session already moved the route synchronously; the browser's own event is a no-op.
+      if (next === current.current) return;
+      withViewTransition(() => {
+        current.current = next;
+        setHash(next);
+      });
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);

@@ -44,21 +44,34 @@ let generation = 0;
 let makeProvider: () => TraceProvider = () => new ArchiveTraceProvider();
 const listeners = new Set<() => void>();
 
+let seq = 0;
 function set(next: Session) {
+  seq++;
   state = next;
   for (const l of [...listeners]) l();
 }
 
 /**
- * Screen switches (landing, loading, workspace) animate; called only from non-render code.
- * The update may run a frame late, so it is skipped if the open it belongs to was superseded.
+ * Screen switches (landing, loading, workspace, error) animate; callable from non-render code
+ * and from effects (the browser applies the update in a later task).
+ * A deferred update never overwrites newer state: it is skipped if anything was set since it was
+ * requested, while the route change (`after`) still applies if its open was not superseded.
  */
-const switchScreen = (mine: number, next: Session, after?: () => void) =>
+function switchScreen(mine: number, next: Session, after?: () => void): void {
+  const requested = seq;
   withViewTransition(() => {
     if (mine !== generation) return;
-    set(next);
+    if (seq === requested) set(next);
     after?.();
   });
+}
+
+/** Moves to `#/view` and tells the app at once, so the route renders in the same update. */
+function goToView(): void {
+  if (window.location.hash === "#/view") return;
+  window.location.hash = "#/view";
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
 
 export const getSession = (): Session => state;
 export function subscribe(l: () => void): () => void {
@@ -126,8 +139,11 @@ export function failSession(
   const keep =
     name ?? (state.status === "open" ? state.source.name : "recording");
   teardown();
-  set({ status: "error", name: keep, ...describeError(e) });
-  if (window.location.hash !== "#/view") window.location.hash = "#/view";
+  switchScreen(
+    generation,
+    { status: "error", name: keep, ...describeError(e) },
+    goToView,
+  );
 }
 
 function checkSameOrigin(url: string): URL {
@@ -208,9 +224,7 @@ export async function openRecording(source: OpenSource): Promise<void> {
   const ctl = new AbortController();
   abort = ctl;
   // The route changes in the same update: a deferred session must not meet `#/view` while idle.
-  switchScreen(mine, { status: "loading", name, progress: null }, () => {
-    if (window.location.hash !== "#/view") window.location.hash = "#/view";
-  });
+  switchScreen(mine, { status: "loading", name, progress: null }, goToView);
   let next: TraceProvider | null = null;
   try {
     let blob: Blob;

@@ -176,7 +176,12 @@ h2::before {
 
   ::view-transition-group(*),
   ::view-transition-old(*),
-  ::view-transition-new(*) {
+  ::view-transition-new(*),
+  ::view-transition-old(sidebar-left):only-child,
+  ::view-transition-new(sidebar-left):only-child,
+  ::view-transition-old(sidebar-right):only-child,
+  ::view-transition-new(sidebar-right):only-child,
+  ::view-transition-old(notice):only-child {
     animation: none;
   }
 }
