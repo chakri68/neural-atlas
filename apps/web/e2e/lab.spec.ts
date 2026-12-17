@@ -17,6 +17,9 @@ const labOut = (): string =>
 const PROMPT = "Count the stars over the quiet harbour.";
 const recordings = (): string[] =>
   readdirSync(labOut()).filter((f) => f.endsWith(".natlas"));
+/** Temp files and chunk folders a capture writes while running (the writer's prefix). */
+const temps = (): string[] =>
+  readdirSync(labOut()).filter((f) => f.startsWith(".natlas-tmp-"));
 
 async function openUnits(page: Page): Promise<void> {
   await waitForCanvas(page);
@@ -127,4 +130,5 @@ test("a cancelled capture saves nothing", async ({ page }) => {
     page.getByText("Capture cancelled — nothing was saved."),
   ).toBeVisible();
   expect(recordings().length).toBe(before);
+  expect(temps()).toEqual([]);
 });

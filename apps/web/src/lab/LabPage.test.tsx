@@ -13,6 +13,7 @@ vi.mock("../app/session", async (orig) => ({
   openRecording: (...a: unknown[]) =>
     (openRecording as (...x: unknown[]) => unknown)(...a),
 }));
+import type { ModelEntry, RunInfo, RunState } from "./api";
 import { LabPage } from "./LabPage";
 
 const enc = new TextEncoder();
@@ -66,7 +67,18 @@ const MODELS = [
     usable: false,
     reason: "architecture not supported",
   },
-];
+  {
+    id: "local:ccc",
+    label: "broken-config",
+    source: "local",
+    architecture: null,
+    family: null,
+    num_layers: null,
+    size_bytes: 0,
+    usable: false,
+    reason: "config.json is not a valid model config",
+  },
+] satisfies ModelEntry[];
 const EST = {
   prompt_tokens: 18,
   max_positions: 81,
@@ -86,7 +98,7 @@ interface Ctl {
   streams: number;
   onCancel: () => void;
   eventsHandler: (() => Response) | null;
-  run: Record<string, unknown> | null;
+  run: RunInfo | null;
   busy: boolean;
   snapshotFails: number;
 }
@@ -203,6 +215,15 @@ describe("LabPage", () => {
       (screen.getByLabelText(/tiny-gemma/) as HTMLInputElement).checked,
     ).toBe(true);
     expect(bad.checked).toBe(false);
+    // An unusable model shows its label and the reason, never empty "·  ·  layers" fields.
+    const broken = screen.getByLabelText(/broken-config/) as HTMLInputElement;
+    expect(broken.disabled).toBe(true);
+    expect(broken.closest("label")!.textContent).toBe(
+      "broken-config — config.json is not a valid model config",
+    );
+    expect(bad.closest("label")!.textContent).toBe(
+      "mixtral-thing — architecture not supported",
+    );
     expect(
       screen.getByText("Runs entirely on this computer.", { exact: false }),
     ).toBeTruthy();
@@ -239,6 +260,11 @@ describe("LabPage", () => {
       ),
     ).toBeTruthy();
     expect(screen.getAllByText("3.0 MiB").length).toBeGreaterThan(0);
+    expect(screen.getByText("Activations, up to")).toBeTruthy();
+    expect(screen.queryByText("Total, up to")).toBeNull();
+    expect(
+      screen.getByText("The file adds a little for tokens and statistics."),
+    ).toBeTruthy();
   });
 
   it("starts a capture with the chosen options, streams the answer and opens the recording", async () => {
@@ -419,7 +445,7 @@ describe("LabPage", () => {
   });
 });
 
-const runInfo = (state: string, extra: Record<string, unknown> = {}) => ({
+const runInfo = (state: RunState, extra: Partial<RunInfo> = {}): RunInfo => ({
   id: "r1",
   state,
   model_id: "local:aaa",
@@ -429,7 +455,7 @@ const runInfo = (state: string, extra: Record<string, unknown> = {}) => ({
     max_new_tokens: 32,
     profile: "detailed",
   },
-  created_at: 1,
+  created_at: "2026-12-17T09:05:07+00:00",
   file: null,
   error: null,
   model_cached: true,

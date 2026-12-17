@@ -38,9 +38,10 @@ export interface ModelEntry {
   id: string;
   label: string;
   source: "local" | "hf";
-  architecture: string;
-  family: string;
-  num_layers: number;
+  /** Null when config.json could not be read; the entry is then unusable. */
+  architecture: string | null;
+  family: string | null;
+  num_layers: number | null;
   size_bytes: number;
   usable: boolean;
   reason: string | null;
@@ -65,10 +66,12 @@ export interface RunInfo {
   state: RunState;
   model_id: string;
   request: RunRequest;
-  created_at: number;
+  /** ISO 8601 timestamp, e.g. "2026-12-17T09:05:07+00:00". */
+  created_at: string;
   file: string | null;
   error: { error: string; message: string } | null;
-  model_cached: boolean;
+  /** Null until the worker has loaded the model for this run. */
+  model_cached: boolean | null;
   last_event_id: number;
 }
 

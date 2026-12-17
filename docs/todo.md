@@ -21,3 +21,15 @@ Tests: unit-test the reduced-motion switch, and in e2e emulate `reducedMotion: "
 
 - Ship the built web app inside the Python package, so `neural-atlas serve` works after `pip install` or `uvx` without Node or pnpm.
 - Choose and add a code licence (an open decision in spec §15).
+
+## Local lab follow-ups
+
+- List the available adapters in `GET /api/v1/capabilities`.
+- Add a progress field (done and total tokens) to `GET /api/v1/runs/{id}`, so a reattaching page need not replay the event log.
+- Warn before loading a model that may not fit in this computer's memory.
+- Add prompt-limit and disk-budget controls to the lab page.
+- Show a model's download size before confirming, and let a running download be cancelled.
+- Cache registry scans for a few seconds, so a burst of requests does not rescan the model folders each time.
+- Serve SSE streams without holding a thread per stream.
+- Cap the request body size.
+- The cancel e2e test should also assert that no temp folders remain. (Done in the M5 final review fixes.)

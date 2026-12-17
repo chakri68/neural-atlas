@@ -68,6 +68,7 @@ In the `--out-dir` folder, named like `20261217-062735-your-prompt.natlas`. A re
 - It only reads model folders you named with `--models-root` and your Hugging Face cache, and files that resolve outside them are not followed.
 - Models that ask to run their own code are not loaded.
 - The hosted site never contacts your computer, and the lab never uploads anything.
+- The lab assumes a single-user computer. Other accounts on the same machine could reach it, because the server listens on this computer for everyone signed in to it.
 
 ## Capture from the command line
 

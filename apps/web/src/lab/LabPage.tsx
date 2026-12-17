@@ -437,13 +437,17 @@ export function LabPage({ reconnectBaseMs }: Props) {
                         disabled={!m.usable}
                         onChange={() => setModelId(m.id)}
                       />
-                      <span>
-                        {m.label} · {m.family} · {m.num_layers} layers ·{" "}
-                        {mib(m.size_bytes)}
-                        {m.usable ? null : (
+                      {m.usable ? (
+                        <span>
+                          {m.label} · {m.family} · {m.num_layers} layers ·{" "}
+                          {mib(m.size_bytes)}
+                        </span>
+                      ) : (
+                        <span>
+                          {m.label}
                           <span className="lab-reason"> — {m.reason}</span>
-                        )}
-                      </span>
+                        </span>
+                      )}
                     </label>
                   ))}
                 </div>
@@ -618,11 +622,14 @@ export function LabPage({ reconnectBaseMs }: Props) {
                 </span>
               </div>
               <div className="lab-line total">
-                <span>Total, up to</span>
+                <span>Activations, up to</span>
                 <span className="accent">
                   {est ? mib(est.total_bytes) : "—"}
                 </span>
               </div>
+              <span className="lab-muted small">
+                The file adds a little for tokens and statistics.
+              </span>
               <span className="lab-muted small">
                 {est ? `For ${est.max_positions} token positions. ` : ""}
                 Generation may stop early at the end-of-text token.
