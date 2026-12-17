@@ -253,7 +253,10 @@ export function MapPanel({ model, reconnectBaseMs }: Props) {
           phase.at === "failed" ? (
             <>
               {phase.at === "cancelled" ? (
-                <p>Mapping cancelled — nothing was saved.</p>
+                <p>
+                  Mapping cancelled. No map is saved; finished probes are kept
+                  so a later run picks up where it stopped.
+                </p>
               ) : null}
               {phase.at === "failed" ? (
                 <p className="lab-alert" role="alert">
@@ -278,9 +281,9 @@ export function MapPanel({ model, reconnectBaseMs }: Props) {
           {phase.at === "preflight" ? (
             <>
               <p>
-                Mapping {model?.label ?? "this model"} takes{" "}
-                {duration(phase.est.seconds)} and up to {mib(phase.est.bytes)}{" "}
-                of disk while it runs. You can cancel and resume later.
+                Mapping {model?.label ?? "this model"} needs up to{" "}
+                {mib(phase.est.bytes)} of disk while it runs. Rough estimate:{" "}
+                {duration(phase.est.seconds)}. You can cancel and resume later.
               </p>
               <div className="lab-row">
                 <button

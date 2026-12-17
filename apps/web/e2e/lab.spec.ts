@@ -147,12 +147,12 @@ test("a cancelled map saves nothing, then a map is made, reviewed and saved", as
   await page
     .getByRole("button", { name: "Map this model", exact: true })
     .click();
-  await expect(page.getByText(/takes about/)).toBeVisible();
+  await expect(page.getByText(/Rough estimate: about/)).toBeVisible();
   await page.getByRole("button", { name: "Start mapping" }).click();
   await expect(page.getByText(/^probes \d+\/30$/)).toBeVisible();
   await page.getByRole("button", { name: "Cancel mapping" }).click();
   await expect(
-    page.getByText("Mapping cancelled — nothing was saved."),
+    page.getByText(/No map is saved; finished probes are kept/),
   ).toBeVisible();
   expect(maps()).toEqual([]);
   expect(readdirSync(labOut()).filter((f) => f.endsWith(".tmp"))).toEqual([]);

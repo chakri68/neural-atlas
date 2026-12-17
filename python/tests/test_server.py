@@ -1128,6 +1128,7 @@ def test_list_and_get_maps(client, fakes):
     (jobs.out_dir / "broken.map.json").write_text("{not json")
     (jobs.out_dir / "x.natlas").write_bytes(b"x")
     listing = client.get("/api/v1/maps").json()
+    assert listing[0].pop("mtime_ns") == (jobs.out_dir / "tiny.map.json").stat().st_mtime_ns
     assert listing == [
         {
             "file": "tiny.map.json",

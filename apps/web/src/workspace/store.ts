@@ -5,6 +5,7 @@ import type { Transform } from "../atlas/colour";
 import type { TraceSummary } from "../trace/provider";
 import {
   MAP_MISMATCH_STATUS,
+  mapKind,
   matchMap,
   type NatlasMap,
 } from "../brain/mapFile";
@@ -182,10 +183,7 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
           set({ map: null, mapStatus: null });
           return;
         }
-        const kind = summary.coverage.kinds.includes("mlp.intermediate")
-          ? "mlp.intermediate"
-          : (summary.coverage.kinds[0] ?? "mlp.intermediate");
-        if (matchMap(map, summary, kind).ok)
+        if (matchMap(map, summary, mapKind(summary)).ok)
           set({ map, mapStatus: `Map loaded: ${map.parts.length} parts.` });
         else set({ map: null, mapStatus: MAP_MISMATCH_STATUS });
       },

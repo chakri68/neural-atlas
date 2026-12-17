@@ -82,9 +82,32 @@ function check(map: NatlasMap): MapNeurons {
     if (p.id !== i) throw new Error("parts are not numbered in order");
   });
   const part = fromBase64(map.neurons.part, n);
-  for (let i = 0; i < n; i++)
-    if (part[i]! >= map.parts.length)
-      throw new Error("a neuron names a part that does not exist");
+  // One pass: per-part, per-layer counts, to check each part's size and blocks histogram.
+  const layers = map.model.widths.length;
+  const counts = new Uint32Array(map.parts.length * layers);
+  let i = 0;
+  for (let l = 0; l < layers; l++) {
+    const w = map.model.widths[l] ?? 0;
+    for (const end = i + w; i < end; i++) {
+      const p = part[i]!;
+      if (p >= map.parts.length)
+        throw new Error("a neuron names a part that does not exist");
+      counts[p * layers + l]!++;
+    }
+  }
+  map.parts.forEach((p, id) => {
+    let size = 0;
+    if (p.blocks.length !== layers)
+      throw new Error(`part ${id}: size or blocks do not match its neurons`);
+    for (let l = 0; l < layers; l++) {
+      const c = counts[id * layers + l]!;
+      if (p.blocks[l] !== c)
+        throw new Error(`part ${id}: size or blocks do not match its neurons`);
+      size += c;
+    }
+    if (p.size !== size)
+      throw new Error(`part ${id}: size or blocks do not match its neurons`);
+  });
   const rawUv = fromBase64(map.neurons.uv, n * 4);
   const view = new DataView(rawUv.buffer, rawUv.byteOffset, rawUv.byteLength);
   const uv = new Float32Array(n * 2);
@@ -137,6 +160,13 @@ export function recordingWidths(
     if (c.kind === kind && c.layer >= 0 && c.layer < out.length)
       out[c.layer] = c.width;
   return out;
+}
+
+/** The neuron kind a map is drawn for: the MLP intermediate when recorded, else the first kind. */
+export function mapKind(summary: TraceSummary): string {
+  return summary.coverage.kinds.includes("mlp.intermediate")
+    ? "mlp.intermediate"
+    : (summary.coverage.kinds[0] ?? "mlp.intermediate");
 }
 
 export type MapMatch = { ok: true } | { ok: false; reason: string };

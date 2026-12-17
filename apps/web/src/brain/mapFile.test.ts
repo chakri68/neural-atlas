@@ -80,6 +80,17 @@ describe("parseMap", () => {
   reject("an extra field", (d) => {
     d.extra = 1;
   });
+  reject("a part size that disagrees with the neurons", (d) => {
+    d.parts[0].size += 1;
+  });
+  reject("a blocks histogram that disagrees with the neurons", (d) => {
+    const b = d.parts.find((p: any) => p.size > 1).blocks;
+    b[0] += 1;
+    b[1] -= 1;
+  });
+  reject("a blocks histogram of the wrong length", (d) => {
+    d.parts[0].blocks.push(0);
+  });
   reject("parts that are not numbered in order", (d) => {
     d.parts[2].id = 9;
   });

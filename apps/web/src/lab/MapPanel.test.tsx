@@ -160,7 +160,7 @@ describe("MapPanel", () => {
   it("shows the estimate, then progress in stage order, then the review screen", async () => {
     render(<MapPanel model={MODEL} />);
     fireEvent.click(screen.getByRole("button", { name: "Map this model" }));
-    await screen.findByText(/takes about 10 minutes and up to 100 MiB/);
+    await screen.findByText(/Rough estimate: about 10 minutes/);
     expect(ctl.calls.find((c) => c.path === "/map/estimate")!.body).toEqual({
       model_id: "local:aaa",
     });
@@ -197,7 +197,7 @@ describe("MapPanel", () => {
     );
     push(ev(1, "phase", { state: "cancelled" }));
     ctl.stream!.close();
-    await screen.findByText("Mapping cancelled — nothing was saved.");
+    await screen.findByText(/No map is saved; finished probes are kept/);
   });
 
   it("shows a failure message from the job", async () => {

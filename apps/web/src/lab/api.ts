@@ -88,6 +88,8 @@ export interface MapSummary {
   revision: string | null;
   parts: number;
   reviewed: boolean;
+  /** Last-modified time in nanoseconds; larger is newer. */
+  mtime_ns: number;
 }
 export interface MapPart {
   id: number;

@@ -50,6 +50,19 @@ uv run neural-atlas serve --models-root ~/models    # then open the printed URL
 
 Recordings are saved in `--out-dir` (default `neural-atlas-recordings`). Only tested architectures (llama, qwen2, qwen3, gemma, gemma2, gemma3_text) in safetensors are listed, and downloads happen only when you ask. See [the local lab page](apps/web/src/docs/pages/local-lab.md) for details. The lab e2e spec (`apps/web/e2e/lab.spec.ts`) starts the real service with a tiny model; `NEURAL_ATLAS_TEST_TOKEN_DELAY_MS` is a test-only worker setting that slows decoding.
 
+### Parts and mapping
+
+A map groups a model's neurons into parts that fire on similar kinds of text, found by running a probe set through the model and clustering what each neuron does. When a map matches the open recording, the Brain view draws parts instead of block bands. Quiet is the last part and holds neurons that barely fire. Maps are `natlas-map` JSON files made only on your computer; the viewer never runs a model.
+
+```
+cd python
+uv run neural-atlas map --model ~/models/gemma-3-1b-it          # writes <slug>.map.json (--force replaces one)
+uv run neural-atlas map-names gemma-3-1b-it.map.json            # list parts for review
+uv run neural-atlas map-names gemma-3-1b-it.map.json --set 3="Dates" --approve-all
+```
+
+In the local lab, open **Map this model** to do the same with a time estimate, progress and a review screen. See [Parts and mapping](apps/web/src/docs/pages/parts-and-mapping.md) for how parts are found and named.
+
 ### Hosting
 
 The build is a static folder with relative URLs (`base: './'`) and hash routing, so it works on GitHub Pages or any static host under any path. It needs no server logic and makes no requests beyond its own origin; the CSP is set by a `<meta>` tag, so no headers are required. Serve `.natlas` files as `application/octet-stream`. A page that has loaded keeps working offline: the worker script and lazy chunks are preloaded at start.

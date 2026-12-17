@@ -32,7 +32,7 @@ In the Brain view, use **Load map…** and pick a `.map.json` file. A map only a
 
 ## Map your own model
 
-In the local lab, open **Map this model**, check the estimate, and start the job. You can cancel it, and a cancelled job saves nothing. When it finishes, a review screen lets you rename parts before saving.
+In the local lab, open **Map this model**, check the estimate, and start the job. You can cancel it. No map is saved; finished probes are kept so a later run picks up where it stopped. When it finishes, a review screen lets you rename parts before saving.
 
 From the command line:
 

@@ -119,3 +119,30 @@ def test_resolve_revision_from_hf_cache(tmp_path, monkeypatch):
 
 def test_resolve_revision_local_dir_returns_none(tmp_path):
     assert cli.resolve_revision(str(tmp_path), None) is None
+
+
+def test_map_refuses_to_overwrite_without_force(no_model, tmp_path, capsys):
+    out = tmp_path / "m.map.json"
+    out.write_text("reviewed")
+    assert cli.main(["map", "--model", "m", "--out", str(out)]) == 2
+    assert "use --force" in capsys.readouterr().err
+    assert out.read_text() == "reviewed"
+
+
+def test_map_force_passes_the_overwrite_check(monkeypatch, tmp_path):
+    out = tmp_path / "m.map.json"
+    out.write_text("old")
+    reached = []
+    monkeypatch.setattr(
+        cli,
+        "load_model",
+        lambda *a, **k: reached.append(1) or (_ for _ in ()).throw(ValueError("stop")),
+    )
+    assert cli.main(["map", "--model", "m", "--out", str(out), "--force"]) == 2
+    assert reached
+
+
+def test_map_missing_probes_file_is_a_clean_error(no_model, tmp_path, capsys):
+    argv = ["map", "--model", "m", "--probes", str(tmp_path / "nope.json")]
+    assert cli.main([*argv, "--out", str(tmp_path / "o.map.json")]) == 2
+    assert capsys.readouterr().err.startswith("error:")

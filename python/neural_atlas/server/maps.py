@@ -62,6 +62,7 @@ def list_maps(out_dir: Path) -> list[dict]:
                 "revision": data.model["revision"],
                 "parts": len(data.parts),
                 "reviewed": all(part["reviewed"] for part in data.parts),
+                "mtime_ns": p.stat().st_mtime_ns,
             }
         )
     return out

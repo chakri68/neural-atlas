@@ -2,7 +2,7 @@
 import { cachedFetch } from "../app/fileCache";
 import { download, type MapSource } from "../app/session";
 import { fetchMapBytes, listMaps, type MapSummary } from "../lab/api";
-import { parseMap, type NatlasMap } from "./mapFile";
+import { mapKind, matchMap, parseMap, type NatlasMap } from "./mapFile";
 import type { TraceSummary } from "../trace/provider";
 
 async function bytesOf(blob: Blob): Promise<Uint8Array> {
@@ -21,12 +21,6 @@ export async function fetchExampleMap(
   return parseMap(await bytesOf(blob));
 }
 
-/** `<slug>-N.map.json` is the Nth re-map; a name with no number is the first. */
-export function mapSerial(file: string): number {
-  const m = /-(\d+)\.map\.json$/.exec(file);
-  return m ? Number(m[1]) : 0;
-}
-
 /** Lab maps made for this recording's model, best first: reviewed, then newest. */
 export function candidateMaps(
   maps: MapSummary[],
@@ -42,17 +36,28 @@ export function candidateMaps(
     .sort(
       (a, b) =>
         Number(b.reviewed) - Number(a.reviewed) ||
-        mapSerial(b.file) - mapSerial(a.file) ||
+        b.mtime_ns - a.mtime_ns ||
         (a.file < b.file ? -1 : 1),
     );
 }
 
-/** The best map in the lab for this recording, or null when there is none (or it is unreadable). */
+/**
+ * The best map in the lab that fits this recording. Candidates are tried best first and the first
+ * that matches wins; when none matches, the best readable one (so the viewer can say why) or the
+ * first read error is returned, and null when the lab has no map for this model.
+ */
 export async function fetchLabMap(
   summary: TraceSummary,
   signal: AbortSignal,
 ): Promise<NatlasMap | Error | null> {
-  const best = candidateMaps(await listMaps(), summary)[0];
-  if (!best) return null;
-  return parseMap(await fetchMapBytes(best.file, signal));
+  const kind = mapKind(summary);
+  let misfit: NatlasMap | null = null;
+  let failure: Error | null = null;
+  for (const c of candidateMaps(await listMaps(), summary)) {
+    const r = parseMap(await fetchMapBytes(c.file, signal));
+    if (r instanceof Error) failure ??= r;
+    else if (matchMap(r, summary, kind).ok) return r;
+    else misfit ??= r;
+  }
+  return misfit ?? failure;
 }

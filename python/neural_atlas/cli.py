@@ -208,7 +208,7 @@ def _k_list(text: str) -> tuple[int, ...]:
 def _map(args: argparse.Namespace) -> int:
     try:
         return _map_run(args)
-    except ValueError as e:  # includes MapError and bad probe files
+    except (ValueError, OSError) as e:  # includes MapError, bad probe files, unwritable output
         print(f"error: {e}", file=sys.stderr)
         return 2
 
@@ -224,6 +224,9 @@ def _map_run(args: argparse.Namespace) -> int:
     probes_path = Path(args.probes)
     probes = load_probes(probes_path)
     out = Path(args.out or f"{model_slug(args.model)}.map.json")
+    if out.exists() and not args.force:
+        print(f"error: {out} exists (use --force to replace it, or --out)", file=sys.stderr)
+        return 2
     run_dir = Path(args.run_dir or out.with_name(out.name.removesuffix(".json") + ".run"))
     model, tok = load_model(args.model, args.revision, args.dtype)
     revision = resolve_revision(args.model, args.revision, getattr(model, "config", None))
@@ -374,6 +377,7 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--revision", default=None)
     mp.add_argument("--probes", default=str(DEFAULT_PROBES), help="probe set JSON file")
     mp.add_argument("--out", default=None, help="map file (default <model-slug>.map.json)")
+    mp.add_argument("--force", action="store_true", help="replace an existing map file")
     mp.add_argument("--k-list", type=_k_list, default=(12, 16, 20, 24), metavar="K,K,...")
     mp.add_argument("--run-dir", default=None, help="resumable profile folder")
     mp.add_argument("--seed", type=int, default=0, help="random seed, 0..2^32-1")
