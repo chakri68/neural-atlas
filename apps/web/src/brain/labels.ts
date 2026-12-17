@@ -1,20 +1,18 @@
 /**
  * Block label placement for the brain view.
  *
- * Each label is anchored on the cloud's projected side silhouette: the rim
- * point of its slab's cross-section with the smallest (left) or largest
+ * Each label is anchored on its band's projected side silhouette: the point
+ * of the band's rim (see `labelAnchors`) with the smallest (left) or largest
  * (right) screen x. Shown labels alternate left and right. When labels
  * would overlap, an even spread wins over greedy order: the smallest stride
  * k is chosen such that blocks 0, k, 2k, … all fit without overlapping.
  */
 
 import { NEAR } from "./camera";
-import { BRAIN, slabZ } from "./geometry";
+import { labelAnchors } from "./geometry";
 
 /** Label box in CSS px, and the gap between the anchor and the box. */
 export const LABEL_BOX = { w: 76, h: 24, gap: 6 } as const;
-
-const RIM_SAMPLES = 48;
 
 export interface PlacedLabel {
   layer: number;
@@ -37,14 +35,9 @@ function rim(
   w: number,
   h: number,
 ): Rim {
-  const z = slabZ(layer, layers);
-  const s = Math.sqrt(Math.max(0, 1 - (z / BRAIN.rz) ** 2));
   let left: Rim["left"] = null;
   let right: Rim["right"] = null;
-  for (let k = 0; k < RIM_SAMPLES; k++) {
-    const a = (k / RIM_SAMPLES) * Math.PI * 2;
-    const x = Math.cos(a) * BRAIN.rx * s;
-    const y = Math.sin(a) * BRAIN.ry * s;
+  for (const [x, y, z] of labelAnchors(layer, layers)) {
     const cw = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
     if (!(cw > NEAR)) continue;
     const p = {

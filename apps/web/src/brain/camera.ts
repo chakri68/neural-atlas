@@ -3,7 +3,7 @@
  * pitch tilts toward +y. `distance` is measured from the origin.
  */
 
-import { BRAIN } from "./geometry";
+import { BOUND_RADIUS } from "./geometry";
 
 export interface OrbitCamera {
   yaw: number;
@@ -25,14 +25,16 @@ const clamp = (x: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, x));
 
 export function defaultCamera(): OrbitCamera {
-  // Fit the envelope's bounding sphere inside the vertical field of view.
-  const radius = Math.max(BRAIN.rx, BRAIN.ry, BRAIN.rz) * FIT_MARGIN;
+  // Fit the brain's bounding sphere inside the vertical field of view.
+  const radius = BOUND_RADIUS * FIT_MARGIN;
   const distance = clamp(
     radius / Math.sin(FOV_Y / 2),
     MIN_DISTANCE,
     MAX_DISTANCE,
   );
-  return { yaw: 0.6, pitch: 0.25, distance };
+  // A three-quarter view from the left, slightly behind and above: front
+  // (block 0) on the left, cerebellum under the back on the right.
+  return { yaw: -1.3, pitch: 0.35, distance };
 }
 
 export const fit = defaultCamera;
