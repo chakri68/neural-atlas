@@ -231,6 +231,7 @@
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  transition: opacity var(--motion-base) var(--motion-ease);
 }
 .drop-box {
   border: 2px dashed var(--accent);
@@ -340,4 +341,10 @@
   color: var(--muted);
   cursor: pointer;
   font-size: 16px;
+}
+
+@starting-style {
+  .drop-overlay {
+    opacity: 0;
+  }
 }

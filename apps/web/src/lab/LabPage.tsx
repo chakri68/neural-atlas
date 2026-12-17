@@ -611,7 +611,9 @@ export function LabPage({ reconnectBaseMs }: Props) {
                 <span className="lab-muted">
                   MLP neurons ({est ? est.per_layer_bytes.length : "—"} layers)
                 </span>
-                <span>{est ? mib(layerSum) : "—"}</span>
+                <span key={est ? mib(layerSum) : "none"} className="lab-est">
+                  {est ? mib(layerSum) : "—"}
+                </span>
               </div>
               <div className="lab-line">
                 <span className="lab-muted">Residual stream: not recorded</span>
@@ -623,7 +625,10 @@ export function LabPage({ reconnectBaseMs }: Props) {
               </div>
               <div className="lab-line total">
                 <span>Activations, up to</span>
-                <span className="accent">
+                <span
+                  key={est ? mib(est.total_bytes) : "none"}
+                  className="accent lab-est"
+                >
                   {est ? mib(est.total_bytes) : "—"}
                 </span>
               </div>
@@ -657,7 +662,9 @@ export function LabPage({ reconnectBaseMs }: Props) {
               <div className="lab-answer">
                 <div aria-live="polite" aria-label="Generated answer">
                   {pieces.map((p, i) => (
-                    <span key={i}>{tokenText(p)}</span>
+                    <span key={i} className="piece">
+                      {tokenText(p)}
+                    </span>
                   ))}
                 </div>
                 {pieces.length === 0 ? (

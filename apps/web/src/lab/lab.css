@@ -300,6 +300,9 @@
   color: var(--muted);
   padding: 3px 9px;
   font-size: 11px;
+  transition:
+    border-color var(--motion-base) var(--motion-ease),
+    color var(--motion-base) var(--motion-ease);
 }
 .lab-step.on {
   border-color: var(--accent);
@@ -328,4 +331,19 @@
   color: #ffae85;
   font-size: 12px;
   line-height: 1.6;
+}
+
+/* Streamed answer pieces and changed estimate values fade in. */
+.lab-answer span.piece,
+.lab-est {
+  transition: opacity var(--motion-fast) var(--motion-ease);
+}
+.lab-est {
+  transition-duration: var(--motion-base);
+}
+@starting-style {
+  .lab-answer span.piece,
+  .lab-est {
+    opacity: 0;
+  }
 }
