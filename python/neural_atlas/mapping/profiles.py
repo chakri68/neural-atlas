@@ -13,6 +13,8 @@ then index. Everything is written into ``run_dir`` so an interrupted run resumes
 from __future__ import annotations
 
 import json
+import os
+import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -58,12 +60,62 @@ class Profiles:
         return bool(self.done.all())
 
 
-def _digest(probes: Sequence[Probe], widths: list[int]) -> dict:
+def _digest(probes: Sequence[Probe], widths: list[int], model_key: str) -> dict:
     return {
         "version": _VERSION,
+        "model_key": model_key,
         "widths": widths,
         "probes": [[p.id, p.prompt] for p in probes],
     }
+
+
+def _write_atomic(path: Path, write: Callable) -> None:
+    """Write via a temp file in the same folder and rename into place."""
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as f:
+        write(f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def _save_done(run: Path, done: np.ndarray) -> None:
+    _write_atomic(run / "done.npy", lambda f: np.save(f, done))
+
+
+def _load_done(run: Path, n_probes: int) -> np.ndarray | None:
+    try:
+        done = np.load(run / "done.npy", allow_pickle=False)
+    except (OSError, ValueError, EOFError):
+        return None
+    if done.dtype != np.bool_ or done.shape != (n_probes,):
+        return None
+    return done.copy()
+
+
+def _load_tokens(path: Path, n_probes: int) -> list[list[str]]:
+    """Read tokens.jsonl, dropping unparsable lines (a torn tail); rewrite it clean."""
+    out: list[list[str]] = [[] for _ in range(n_probes)]
+    good: list[str] = []
+    if path.exists():
+        for line in path.read_text(errors="replace").splitlines():
+            try:
+                j, pieces = json.loads(line)
+                if not (isinstance(j, int) and 0 <= j < n_probes and isinstance(pieces, list)):
+                    raise ValueError
+            except (ValueError, TypeError):
+                continue
+            out[j] = pieces
+            good.append(line)
+    _write_atomic(path, lambda f: f.write(("\n".join(good) + "\n" if good else "").encode()))
+    return out
+
+
+def _move_aside(run: Path) -> None:
+    n = 1
+    while (stale := run.with_name(f"{run.name}.stale-{n}")).exists():
+        n += 1
+    shutil.move(str(run), str(stale))
 
 
 def _open(path: Path, dtype, shape, fresh: bool) -> np.ndarray:
@@ -136,23 +188,42 @@ def collect_profiles(
     probes: Sequence[Probe],
     run_dir: str | Path,
     *,
+    model_key: str,
     on_progress: Callable[[int, int], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
 ) -> Profiles:
     """Profile every probe, resuming from ``run_dir``. ``should_stop`` is polled between probes;
     when it fires the partial state is kept (``Profiles.complete`` is False).
     ``on_progress(done, total)`` is called once at start and after each probe.
+
+    ``model_key`` identifies model id, revision and dtype. Existing state in ``run_dir`` is
+    reused only if its key, probes and widths all match; otherwise it is moved to
+    ``<run_dir>.stale-<n>`` and the run starts fresh. Durability: ``done.npy`` and ``meta.json``
+    are replaced atomically, a torn ``tokens.jsonl`` tail is dropped (that probe is redone), and
+    a probe is flagged done only after its memmaps are flushed. Re-merging a probe's top pairs
+    is idempotent, so redoing a probe after any torn write converges to the uninterrupted result.
+    An unreadable ``done.npy`` resets the whole run in place (everything is recomputed).
     """
     from ..adapters.gated_mlp import GatedMLPAdapter
 
     run = Path(run_dir)
-    run.mkdir(parents=True, exist_ok=True)
     points = GatedMLPAdapter().capture_points(model)
     widths = [p.width for p in points]
     n_neurons, n_probes = sum(widths), len(probes)
+    meta = _digest(probes, widths, model_key)
     meta_path = run / "meta.json"
-    meta = _digest(probes, widths)
-    fresh = not (meta_path.exists() and json.loads(meta_path.read_text()) == meta)
+    if run.exists() and any(run.iterdir()):
+        try:
+            same = json.loads(meta_path.read_text()) == meta
+        except (OSError, ValueError):
+            same = False
+        if not same:
+            _move_aside(run)
+    run.mkdir(parents=True, exist_ok=True)
+    done = _load_done(run, n_probes) if meta_path.exists() else None
+    fresh = done is None
+    if fresh:
+        done = np.zeros(n_probes, dtype=bool)
 
     values = _open(run / "values.npy", np.float32, (n_neurons, n_probes), fresh)
     top = TopPairs(
@@ -162,18 +233,13 @@ def collect_profiles(
     )
     tokens_path = run / "tokens.jsonl"
     if fresh:
-        done = np.zeros(n_probes, dtype=bool)
         top.probe[:] = -1
         top.token[:] = -1
         top.value[:] = 0.0
         tokens_path.write_text("")
-        np.save(run / "done.npy", done)
-        meta_path.write_text(json.dumps(meta))
-    done = np.load(run / "done.npy")
-    token_strings: list[list[str]] = [[] for _ in range(n_probes)]
-    for line in tokens_path.read_text().splitlines():
-        j, pieces = json.loads(line)
-        token_strings[j] = pieces
+        _save_done(run, done)
+        _write_atomic(meta_path, lambda f: f.write(json.dumps(meta).encode()))
+    token_strings = _load_tokens(tokens_path, n_probes)
     for j in range(n_probes):  # a done flag without its tokens means a torn run: redo it
         if done[j] and not token_strings[j]:
             done[j] = False
@@ -195,7 +261,7 @@ def collect_profiles(
             for arr in (values, top.probe, top.token, top.value):
                 arr.flush()
             done[j] = True
-            np.save(run / "done.npy", done)
+            _save_done(run, done)
             if on_progress is not None:
                 on_progress(int(done.sum()), n_probes)
     return Profiles(values, widths, done, top, token_strings)

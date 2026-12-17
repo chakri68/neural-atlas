@@ -15,6 +15,7 @@ from neural_atlas.mapping.probes import Probe, load_probes, probe_set_digest
 from neural_atlas.mapping.profiles import collect_profiles
 from neural_atlas.natlas.testing import save_tiny_model
 
+KEY = "tiny@none:float32"
 REAL = Path(__file__).resolve().parents[1] / "probes" / "mapping-v1.json"
 TAGS = {
     "arithmetic", "code", "geography", "french", "spanish", "emotion",
@@ -110,7 +111,7 @@ def expected_profile(vals):
 
 def test_profile_matches_direct_capture(loaded, tmp_path):
     model, tok = loaded
-    prof = collect_profiles(model, tok, PROBES, tmp_path / "run")
+    prof = collect_profiles(model, tok, PROBES, tmp_path / "run", model_key=KEY)
     assert prof.values.shape == (3 * 48, len(PROBES))
     assert prof.values.dtype == np.float32
     assert prof.widths == [48, 48, 48]
@@ -122,7 +123,7 @@ def test_profile_matches_direct_capture(loaded, tmp_path):
 
 def test_special_and_template_tokens_excluded(loaded, tmp_path):
     model, tok = loaded
-    prof = collect_profiles(model, tok, PROBES[:1], tmp_path / "run")
+    prof = collect_profiles(model, tok, PROBES[:1], tmp_path / "run", model_key=KEY)
     _, content, ids, _ = direct(model, tok, PROBES[0].prompt)
     assert len(content) < len(ids)  # the template really adds tokens
     toks = prof.token_strings[0]
@@ -146,13 +147,13 @@ def test_fewer_than_three_content_tokens_uses_mean(loaded, tmp_path):
     probe = PROBES[2]  # "hello": one content token
     vals, content, _, _ = direct(model, tok, probe.prompt)
     assert len(content) < 3
-    prof = collect_profiles(model, tok, [probe], tmp_path / "run")
+    prof = collect_profiles(model, tok, [probe], tmp_path / "run", model_key=KEY)
     np.testing.assert_allclose(prof.values[:, 0], np.abs(vals).mean(axis=0), rtol=1e-5, atol=1e-6)
 
 
 def test_resume_matches_uninterrupted(loaded, tmp_path):
     model, tok = loaded
-    full = collect_profiles(model, tok, PROBES, tmp_path / "full")
+    full = collect_profiles(model, tok, PROBES, tmp_path / "full", model_key=KEY)
 
     calls = {"n": 0}
 
@@ -161,12 +162,14 @@ def test_resume_matches_uninterrupted(loaded, tmp_path):
         return calls["n"] > 2  # allow exactly two probes
 
     run = tmp_path / "part"
-    part = collect_profiles(model, tok, PROBES, run, should_stop=stop)
+    part = collect_profiles(model, tok, PROBES, run, should_stop=stop, model_key=KEY)
     assert part.done.tolist() == [True, True, False, False, False]
     assert not part.complete
 
     seen = []
-    again = collect_profiles(model, tok, PROBES, run, on_progress=lambda d, t: seen.append(d))
+    again = collect_profiles(
+        model, tok, PROBES, run, on_progress=lambda d, t: seen.append(d), model_key=KEY
+    )
     assert again.done.all() and again.complete
     assert seen[0] == 2 and seen[-1] == len(PROBES)  # finished probes are not redone
     assert np.array_equal(again.values, full.values)
@@ -179,24 +182,30 @@ def test_resume_matches_uninterrupted(loaded, tmp_path):
 def test_done_persisted_across_processes(loaded, tmp_path):
     model, tok = loaded
     run = tmp_path / "run"
-    collect_profiles(model, tok, PROBES, run, should_stop=lambda: True)
-    assert not np.load(run / "done.npy").any()
-    collect_profiles(model, tok, PROBES[:2] + PROBES[2:], run)
+    n = {"n": 0}
+
+    def stop():
+        n["n"] += 1
+        return n["n"] > 1
+
+    collect_profiles(model, tok, PROBES, run, should_stop=stop, model_key=KEY)
+    assert np.load(run / "done.npy").tolist() == [True, False, False, False, False]
+    collect_profiles(model, tok, PROBES[:2] + PROBES[2:], run, model_key=KEY)
     assert np.load(run / "done.npy").all()
 
 
 def test_changed_probe_set_restarts(loaded, tmp_path):
     model, tok = loaded
     run = tmp_path / "run"
-    collect_profiles(model, tok, PROBES, run)
-    other = collect_profiles(model, tok, PROBES[:2], run)
+    collect_profiles(model, tok, PROBES, run, model_key=KEY)
+    other = collect_profiles(model, tok, PROBES[:2], run, model_key=KEY)
     assert other.values.shape[1] == 2 and other.done.all()
 
 
 def test_top_pairs(loaded, tmp_path):
     model, tok = loaded
     many = [Probe(f"q-{i}", ("code",), PROBES[i % 5].prompt + " india" * (i % 3)) for i in range(9)]
-    prof = collect_profiles(model, tok, many, tmp_path / "run")
+    prof = collect_profiles(model, tok, many, tmp_path / "run", model_key=KEY)
     tp = prof.top_pairs
     assert tp.probe.shape == (3 * 48, 20)
     mags = np.abs(tp.value)
@@ -218,7 +227,75 @@ def test_top_pairs(loaded, tmp_path):
 
 def test_prompt_without_content_tokens_is_silent(loaded, tmp_path):
     model, tok = loaded
-    prof = collect_profiles(model, tok, [Probe("z-1", ("code",), "zzzz qqq")], tmp_path / "run")
+    prof = collect_profiles(
+        model, tok, [Probe("z-1", ("code",), "zzzz qqq")], tmp_path / "run", model_key=KEY
+    )
     assert prof.done.all()
     assert not prof.values[:, 0].any()
     assert (prof.top_pairs.probe == -1).all()
+
+
+def test_different_model_key_does_not_reuse(loaded, tmp_path):
+    model, tok = loaded
+    run = tmp_path / "run"
+    first = collect_profiles(model, tok, PROBES, run, model_key="a@1:float32")
+    old = np.array(first.values)
+    seen = []
+    second = collect_profiles(
+        model, tok, PROBES, run, model_key="b@1:float32", on_progress=lambda d, t: seen.append(d)
+    )
+    assert seen[0] == 0  # nothing reused
+    assert second.done.all()
+    stale = tmp_path / "run.stale-1"
+    assert stale.is_dir()
+    assert np.array_equal(np.load(stale / "values.npy"), old)
+    third = collect_profiles(model, tok, PROBES, run, model_key="c@1:float32")
+    assert third.done.all()
+    assert (tmp_path / "run.stale-2").is_dir()
+
+
+def _partial(model, tok, run, n=2):
+    c = {"n": 0}
+
+    def stop():
+        c["n"] += 1
+        return c["n"] > n
+
+    collect_profiles(model, tok, PROBES, run, should_stop=stop, model_key=KEY)
+
+
+def _same(a, b):
+    assert np.array_equal(a.values, b.values)
+    assert np.array_equal(a.top_pairs.probe, b.top_pairs.probe)
+    assert np.array_equal(a.top_pairs.token, b.top_pairs.token)
+    assert np.array_equal(a.top_pairs.value, b.top_pairs.value)
+    assert a.token_strings == b.token_strings
+    assert a.done.all()
+
+
+def test_corrupt_done_file_resumes(loaded, tmp_path):
+    model, tok = loaded
+    full = collect_profiles(model, tok, PROBES, tmp_path / "full", model_key=KEY)
+    run = tmp_path / "run"
+    _partial(model, tok, run)
+    (run / "done.npy").write_bytes(b"\x93NUMPY garbage")
+    _same(collect_profiles(model, tok, PROBES, run, model_key=KEY), full)
+
+
+def test_truncated_token_line_resumes(loaded, tmp_path):
+    model, tok = loaded
+    full = collect_profiles(model, tok, PROBES, tmp_path / "full", model_key=KEY)
+    run = tmp_path / "run"
+    _partial(model, tok, run, n=3)
+    raw = (run / "tokens.jsonl").read_bytes()
+    (run / "tokens.jsonl").write_bytes(raw[: len(raw) - 15])  # tear the last line
+    _same(collect_profiles(model, tok, PROBES, run, model_key=KEY), full)
+
+
+def test_corrupt_meta_resumes_fresh(loaded, tmp_path):
+    model, tok = loaded
+    full = collect_profiles(model, tok, PROBES, tmp_path / "full", model_key=KEY)
+    run = tmp_path / "run"
+    _partial(model, tok, run)
+    (run / "meta.json").write_text("{not json")
+    _same(collect_profiles(model, tok, PROBES, run, model_key=KEY), full)
