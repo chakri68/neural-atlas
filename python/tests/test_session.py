@@ -252,3 +252,30 @@ def test_save_tiny_model_keeps_global_rng(tmp_path):
     torch.manual_seed(123)
     save_tiny_model(tmp_path / "m")
     assert torch.equal(torch.rand(3), expect)
+
+
+def test_load_model_never_trusts_remote_code_for_the_tokenizer(tiny_dir, monkeypatch):
+    import transformers
+
+    seen = []
+    real = transformers.AutoTokenizer.from_pretrained
+
+    def spy(*a, **kw):
+        seen.append(kw)
+        return real(*a, **kw)
+
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", spy)
+    load_model(str(tiny_dir), None, "float32")
+    assert seen and seen[0].get("trust_remote_code") is False
+
+
+def test_supplied_revision_skips_the_hub_lookup(loaded, tmp_path, monkeypatch):
+    from neural_atlas.capture import session
+    from neural_atlas.natlas.reader import open_natlas
+
+    def no_lookup(*a, **kw):
+        raise AssertionError("the hub must not be consulted for a resolved revision")
+
+    monkeypatch.setattr(session, "resolve_revision", no_lookup)
+    summary = run(loaded, tmp_path, revision_resolved=True)
+    assert open_natlas(summary.out).manifest["model"]["revision"] is None

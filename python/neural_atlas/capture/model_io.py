@@ -25,7 +25,7 @@ def load_model(model_id: str, revision: str | None, dtype: str):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tok = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    tok = AutoTokenizer.from_pretrained(model_id, revision=revision, trust_remote_code=False)
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
         revision=revision,

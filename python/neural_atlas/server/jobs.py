@@ -29,14 +29,19 @@ from pathlib import Path
 from typing import Any
 
 from ..capture.session import CaptureRequest
-from ..natlas.writer import remove_stale_temps
+from ..natlas.writer import TEMP_PREFIX, remove_stale_temps
+from .loader import UnreadableModel, model_files
 from .models import ModelNotUsable, ModelRegistry, ResolvedModel
 from .worker import worker_main
 
 log = logging.getLogger(__name__)
 
 TERMINAL = frozenset({"complete", "cancelled", "failed"})
-DISK_HEADROOM = 1.25
+# Peak disk use of one capture: the chunk folder (the tensor bytes) still exists while
+# write_natlas streams a second copy of them into the archive temp file, so the peak is about
+# twice the tensor bytes. The slack covers tokens.json, stats.json, the manifest and the zip
+# overhead, which the tensor estimate leaves out.
+DISK_SLACK_BYTES = 64 * 1024 * 1024
 CANCEL_GRACE_S = 10.0
 MAX_NEW_TOKENS = 128
 MAX_PROMPT_TOKENS = 256
@@ -136,6 +141,11 @@ def validate_request(req: CaptureRequest) -> None:
         raise ValueError("The prompt is empty.")
 
 
+def disk_needed(total_bytes: int) -> int:
+    """Free bytes a capture needs: chunk folder + archive copy + slack (see DISK_SLACK_BYTES)."""
+    return 2 * total_bytes + DISK_SLACK_BYTES
+
+
 def _mb(n: float) -> str:
     return f"{n / 1e6:,.1f} MB"
 
@@ -154,6 +164,7 @@ class JobManager:
         self.registry = registry
         self.out_dir = Path(out_dir)
         self.out_dir.mkdir(parents=True, exist_ok=True)
+        self._sweep_stale_temps()
         self.dtype = dtype
         self.device = device
         self.cancel_grace = cancel_grace
@@ -261,6 +272,20 @@ class JobManager:
             worker.process.join(timeout=5)
             self._discard(worker)
 
+    def _sweep_stale_temps(self) -> None:
+        """Remove temp files and chunk folders that captures killed in earlier runs left behind.
+        Only names with the writer's temp prefix are touched, never a finished ``.natlas``."""
+        for p in self.out_dir.iterdir():
+            if not p.name.startswith(TEMP_PREFIX):
+                continue
+            try:
+                if p.is_dir() and not p.is_symlink():
+                    shutil.rmtree(p)
+                else:
+                    p.unlink(missing_ok=True)
+            except OSError as exc:
+                log.warning("could not remove a stale temporary capture file: %s", exc)
+
     # -- event log ---------------------------------------------------------------------------------
 
     def _emit(self, job: Job, type: str, data: dict[str, Any]) -> None:
@@ -346,23 +371,29 @@ class JobManager:
                 raise
 
     def _preflight(self, job: Job, resolved: ResolvedModel) -> bool:
-        """Estimate from config + tokenizer only, then check prompt length and free disk."""
-        from transformers import AutoConfig, AutoTokenizer
+        """Estimate from config + tokenizer only, then check prompt length and free disk.
 
+        Errors split by stage, as in the estimate endpoint: reading the files ->
+        ``unsupported_model``; a ``ValueError`` from the estimate -> ``bad_request``; anything
+        else propagates to ``_drive``, which logs it and fails the job ``capture_failed``.
+        """
         from ..capture.session import estimate
 
         req = job.request
         try:
-            cfg = AutoConfig.from_pretrained(resolved.path, trust_remote_code=False)
-            tok = AutoTokenizer.from_pretrained(resolved.path, trust_remote_code=False)
-            est = estimate(cfg, tok, req)
-        except Exception:
-            log.exception("estimate failed for job %s", job.id)
+            cfg, tok = model_files.get(resolved)
+        except UnreadableModel:
+            log.warning("could not read a model's config or tokenizer", exc_info=True)
             self._fail(
                 job,
                 "unsupported_model",
                 "This model's configuration or tokenizer could not be read.",
             )
+            return False
+        try:
+            est = estimate(cfg, tok, req)
+        except ValueError as exc:
+            self._fail(job, "bad_request", str(exc))
             return False
         if est.prompt_tokens > req.max_prompt_tokens:
             self._fail(
@@ -372,7 +403,7 @@ class JobManager:
                 f"the limit is {req.max_prompt_tokens} tokens.",
             )
             return False
-        need = est.total_bytes * DISK_HEADROOM
+        need = disk_needed(est.total_bytes)
         free = shutil.disk_usage(self.out_dir).free
         if need > free:
             self._fail(

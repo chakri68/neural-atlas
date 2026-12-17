@@ -950,3 +950,99 @@ def test_capabilities_and_first_estimate_in_a_fresh_process_do_not_race(ui_dir, 
         )
         assert done.returncode == 0, done.stderr
         assert done.stdout.strip() == "[200, 200]", done.stderr
+
+
+# -- shared config/tokenizer loader and estimate error mapping ----------------------------------
+
+
+@pytest.mark.worker
+def test_first_estimate_racing_a_start_loads_the_model_once(
+    tiny_registry, ui_dir, tmp_path, monkeypatch
+):
+    """Regression: the job pre-flight loaded config + tokenizer outside the estimate's lock."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import transformers
+
+    loads = []
+    real_tok = transformers.AutoTokenizer.from_pretrained
+
+    def slow_tok(*a, **kw):
+        loads.append(1)
+        time.sleep(0.2)  # widen the window in which the other path would also load
+        return real_tok(*a, **kw)
+
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", slow_tok)
+    jobs = JobManager(tiny_registry, tmp_path / "out")
+    app = create_app(tiny_registry, jobs, ui_dir, TOKEN, PORT)
+    tiny = tiny_registry.list()[0].id
+    body = {"model_id": tiny, "prompt": "hello there", "max_new_tokens": 4}
+    with make_client(app) as c:
+        barrier = threading.Barrier(2)
+
+        def estimate():
+            barrier.wait()
+            return c.post("/api/v1/runs/estimate", json=body)
+
+        def start():
+            barrier.wait()
+            return c.post("/api/v1/runs", json=body)
+
+        with ThreadPoolExecutor(2) as pool:
+            est, run = pool.submit(estimate), pool.submit(start)
+            est, run = est.result(), run.result()
+        assert est.status_code == 200, est.text
+        assert run.status_code == 201, run.text
+        full = parse_sse(c.get(f"/api/v1/runs/{run.json()['id']}/events").text)
+        assert full[-1]["event"] == "complete", full[-3:]
+    assert len(loads) == 1  # exactly one load, shared by the estimate and the pre-flight
+
+
+def test_estimate_unreadable_tokenizer_is_unsupported_model(
+    tiny_registry, ui_dir, tmp_path, monkeypatch
+):
+    import transformers
+
+    def corrupt(*a, **kw):
+        raise Exception("data did not match any variant of untagged enum")  # noqa: TRY002
+
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", corrupt)
+    app = create_app(tiny_registry, FakeJobs(tmp_path), ui_dir, TOKEN, PORT)
+    body = {"model_id": tiny_registry.list()[0].id, "prompt": "hello"}
+    with make_client(app, raise_server_exceptions=False) as c:
+        resp = c.post("/api/v1/runs/estimate", json=body)
+    assert_error(resp, 400, "unsupported_model")
+    assert resp.json()["message"] == "This model's configuration or tokenizer could not be read."
+    assert "untagged" not in resp.text
+
+
+def test_estimate_value_error_is_bad_request(tiny_registry, ui_dir, tmp_path, monkeypatch):
+    from neural_atlas.capture import session
+
+    def bad(*a, **kw):
+        raise ValueError("num_hidden_layers must be a positive int, got None")
+
+    monkeypatch.setattr(session, "estimate", bad)
+    app = create_app(tiny_registry, FakeJobs(tmp_path), ui_dir, TOKEN, PORT)
+    body = {"model_id": tiny_registry.list()[0].id, "prompt": "hello"}
+    with make_client(app, raise_server_exceptions=False) as c:
+        resp = c.post("/api/v1/runs/estimate", json=body)
+    assert_error(resp, 400, "bad_request")
+    assert resp.json()["message"] == "num_hidden_layers must be a positive int, got None"
+
+
+def test_estimate_other_errors_are_internal(tiny_registry, ui_dir, tmp_path, monkeypatch, caplog):
+    from neural_atlas.capture import session
+
+    def broken(*a, **kw):
+        raise RuntimeError("unexpected bug")
+
+    monkeypatch.setattr(session, "estimate", broken)
+    app = create_app(tiny_registry, FakeJobs(tmp_path), ui_dir, TOKEN, PORT)
+    body = {"model_id": tiny_registry.list()[0].id, "prompt": "hello"}
+    with make_client(app, raise_server_exceptions=False) as c:
+        resp = c.post("/api/v1/runs/estimate", json=body)
+    assert_error(resp, 500, "internal")
+    assert "unexpected bug" not in resp.text and "unexpected bug" in caplog.text

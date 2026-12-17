@@ -23,7 +23,6 @@ import json
 import logging
 import mimetypes
 import re
-import threading
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from importlib.metadata import PackageNotFoundError, version
@@ -46,6 +45,7 @@ from .jobs import (
     JobNotFound,
     validate_request,
 )
+from .loader import UnreadableModel, model_files
 from .models import ModelNotUsable, PrepareError, UnknownModel
 
 log = logging.getLogger(__name__)
@@ -292,9 +292,6 @@ def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
 
     ui_root = Path(ui_dir).resolve()
     index_html = _inject_token((ui_root / "index.html").read_bytes(), token)  # FileNotFoundError
-    tokenizers: dict[str, tuple[Any, Any]] = {}
-    tokenizer_lock = threading.Lock()
-    load_lock = threading.Lock()
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -378,28 +375,6 @@ def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
         entry = registry.prepare(body.repo_id, lambda msg: log.info("prepare: %s", msg))
         return asdict(entry)
 
-    def config_and_tokenizer(model_id: str):
-        resolved = registry.resolve(model_id)  # UnknownModel, ModelNotUsable
-        with tokenizer_lock:
-            cached = tokenizers.get(model_id)
-        if cached is not None:
-            return cached
-        # One load at a time: transformers' lazy imports are not safe to trigger from several
-        # threads at once (a parallel first estimate raised ImportError), and a second request
-        # for the same model should reuse the first one's result.
-        with load_lock:
-            with tokenizer_lock:
-                cached = tokenizers.get(model_id)
-            if cached is None:
-                from transformers import AutoConfig, AutoTokenizer
-
-                cfg = AutoConfig.from_pretrained(resolved.path, trust_remote_code=False)
-                tok = AutoTokenizer.from_pretrained(resolved.path, trust_remote_code=False)
-                cached = (cfg, tok)
-                with tokenizer_lock:
-                    tokenizers[model_id] = cached
-        return cached
-
     @api.post("/runs/estimate")
     def run_estimate(body: EstimateBody):
         from ..capture.session import estimate
@@ -409,16 +384,19 @@ def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
             validate_request(req)
         except ValueError as exc:
             return error(422, "bad_request", str(exc))
+        # Errors split by stage: reading the files -> unsupported_model; a ValueError from the
+        # estimate -> bad_request; anything else reaches the 500 handler.
         try:
-            cfg, tok = config_and_tokenizer(body.model_id)
-            est = estimate(cfg, tok, req)
-        except UnknownModel:
-            raise
+            cfg, tok = model_files.get(registry.resolve(body.model_id))  # UnknownModel -> 404
         except ModelNotUsable as exc:
             return error(400, "unsupported_model", exc.reason)
-        except Exception:
-            log.exception("estimate failed")
+        except UnreadableModel:
+            log.warning("could not read a model's config or tokenizer", exc_info=True)
             return error(400, "unsupported_model", MESSAGES["unreadable_model"])
+        try:
+            est = estimate(cfg, tok, req)
+        except ValueError as exc:
+            return error(400, "bad_request", str(exc))
         return asdict(est)
 
     @api.post("/runs", status_code=201)

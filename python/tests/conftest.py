@@ -85,3 +85,13 @@ def tiny_model(request):
 
 
 PROMPT = [2, 17, 33, 5, 61, 8, 44, 12, 9, 70]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_model_files():
+    """The lab's config/tokenizer cache is process-wide: start every test with it empty."""
+    from neural_atlas.server.loader import model_files
+
+    model_files.clear()
+    yield
+    model_files.clear()

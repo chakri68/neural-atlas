@@ -442,3 +442,212 @@ def test_shutdown_reaps_worker(manager):
     assert not proc.is_alive() and proc.exitcode is not None
     status = Path(f"/proc/{pid}/status")
     assert not status.exists() or "zombie" not in status.read_text()
+
+
+# -- final review fixes -----------------------------------------------------------------------------
+
+
+def _tiny_estimate(registry, req):
+    from transformers import AutoConfig, AutoTokenizer
+
+    from neural_atlas.capture.session import estimate
+
+    path = registry.resolve(model_id(registry, "tiny")).path
+    return estimate(AutoConfig.from_pretrained(path), AutoTokenizer.from_pretrained(path), req)
+
+
+def test_disk_needed_covers_chunks_and_archive_copy():
+    from neural_atlas.server.jobs import DISK_SLACK_BYTES, disk_needed
+
+    assert DISK_SLACK_BYTES == 64 * 1024 * 1024
+    assert disk_needed(1000) == 2 * 1000 + DISK_SLACK_BYTES
+
+
+def test_disk_check_fails_when_free_space_is_under_twice_the_tensors(
+    registry, tmp_path, monkeypatch
+):
+    req = CaptureRequest(PROMPT)
+    total = _tiny_estimate(registry, req).total_bytes
+    free = int(1.5 * total) + 64 * 1024 * 1024  # enough for 1.25x, not for 2x + slack
+    factory = Factory()
+    mgr = JobManager(registry, tmp_path, worker_factory=factory)
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: SimpleNamespace(total=10**12, free=free))
+    job = wait_done(mgr, mgr.start(model_id(registry, "tiny"), req).id)
+    assert job.state == "failed" and job.error["error"] == "disk_full"
+    assert "loading" not in phases(job) and factory.calls == 0
+    mgr.shutdown()
+
+
+def test_preflight_unreadable_tokenizer_is_unsupported_model(registry, tmp_path, monkeypatch):
+    import transformers
+
+    def corrupt(*a, **kw):
+        raise Exception("data did not match any variant of untagged enum")  # noqa: TRY002
+
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", corrupt)
+    factory = Factory()
+    mgr = JobManager(registry, tmp_path, worker_factory=factory)
+    job = wait_done(mgr, mgr.start(model_id(registry, "tiny"), CaptureRequest(PROMPT)).id)
+    assert job.error == {
+        "error": "unsupported_model",
+        "message": "This model's configuration or tokenizer could not be read.",
+    }
+    assert factory.calls == 0
+    mgr.shutdown()
+
+
+def test_preflight_estimate_value_error_is_bad_request(registry, tmp_path, monkeypatch):
+    from neural_atlas.capture import session
+
+    def bad(*a, **kw):
+        raise ValueError("num_hidden_layers must be a positive int, got None")
+
+    monkeypatch.setattr(session, "estimate", bad)
+    factory = Factory()
+    mgr = JobManager(registry, tmp_path, worker_factory=factory)
+    job = wait_done(mgr, mgr.start(model_id(registry, "tiny"), CaptureRequest(PROMPT)).id)
+    assert job.state == "failed"
+    assert job.error == {
+        "error": "bad_request",
+        "message": "num_hidden_layers must be a positive int, got None",
+    }
+    assert factory.calls == 0
+    mgr.shutdown()
+
+
+def test_preflight_other_errors_are_capture_failed(registry, tmp_path, monkeypatch, caplog):
+    from neural_atlas.capture import session
+    from neural_atlas.server.jobs import INTERNAL_MESSAGE
+
+    def broken(*a, **kw):
+        raise RuntimeError("unexpected bug")
+
+    monkeypatch.setattr(session, "estimate", broken)
+    factory = Factory()
+    mgr = JobManager(registry, tmp_path, worker_factory=factory)
+    job = wait_done(mgr, mgr.start(model_id(registry, "tiny"), CaptureRequest(PROMPT)).id)
+    assert job.error == {"error": "capture_failed", "message": INTERNAL_MESSAGE}
+    assert any(r.exc_info and "unexpected bug" in str(r.exc_info[1]) for r in caplog.records)
+    assert factory.calls == 0
+    mgr.shutdown()
+
+
+def test_startup_sweeps_stale_temps_but_keeps_recordings(registry, tmp_path):
+    real = tmp_path / "20261201-101010-hello.natlas"
+    real.write_bytes(b"real recording")
+    other = tmp_path / "notes.txt"
+    other.write_text("keep")
+    stale_file = tmp_path / ".natlas-tmp-20261201-101010-hello.natlas.abc123.tmp"
+    stale_file.write_bytes(b"partial")
+    stale_dir = tmp_path / ".natlas-tmp-20261202-090000-x.natlas.chunks.k3j2"
+    stale_dir.mkdir()
+    (stale_dir / "layer-0.bin").write_bytes(b"x")
+    mgr = JobManager(registry, tmp_path, worker_factory=Factory())
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([real.name, other.name])
+    assert real.read_bytes() == b"real recording"
+    mgr.shutdown()
+
+
+def test_should_stop_fires_when_the_parent_dies():
+    import threading
+
+    from neural_atlas.server.worker import _should_stop
+
+    stop = threading.Event()
+    parent = SimpleNamespace(alive=True)
+    parent.is_alive = lambda: parent.alive
+    check = _should_stop(stop, parent)
+    assert check() is False
+    parent.alive = False
+    assert check() is True
+    parent.alive = True
+    stop.set()
+    assert check() is True
+    assert _should_stop(threading.Event(), None)() is False  # not a child process
+
+
+@pytest.mark.worker
+def test_worker_ignores_sigint(tmp_path):
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("spawn")
+    cmd_q, evt_q, stop = ctx.Queue(), ctx.Queue(), ctx.Event()
+    proc = spawn_worker(ctx, cmd_q, evt_q, stop)
+    proc.start()
+    try:
+        stop.set()  # the run below returns "cancelled" at once: proof the loop is running
+        cmd_q.put({"op": "run", "job_id": "j"})
+        assert evt_q.get(timeout=60) == ("j", "done", {"outcome": "cancelled"})
+        os.kill(proc.pid, signal.SIGINT)
+        time.sleep(0.5)
+        assert proc.is_alive(), "Ctrl-C must reach the service, not kill the worker"
+    finally:
+        cmd_q.put({"op": "shutdown"})
+        proc.join(timeout=10)
+        if proc.is_alive():
+            proc.kill()
+            proc.join()
+
+
+@pytest.mark.worker
+def test_shutdown_mid_run_cancels_cleans_and_reaps(registry, tmp_path):
+    mgr = JobManager(registry, tmp_path, worker_factory=Factory())
+    job = mgr.start(model_id(registry, "tiny"), CaptureRequest(PROMPT, max_new_tokens=100))
+    wait_for(
+        lambda: any(
+            e.type == "token" and e.data["phase"] == "generated" for e in mgr.get(job.id).events
+        )
+    )
+    proc = mgr._worker.process
+    mgr.shutdown()
+    job = mgr.get(job.id)
+    assert job.state == "cancelled" and terminal_count(job) == 1
+    assert job.error is None
+    assert leftovers(tmp_path) == []
+    assert not proc.is_alive() and proc.exitcode is not None
+
+
+def _manifest(mgr, job):
+    from neural_atlas.natlas.reader import open_natlas
+
+    return open_natlas(mgr.snapshot_path(job.id)).manifest
+
+
+@pytest.mark.worker
+def test_local_folder_named_like_a_cached_hub_repo_records_no_revision(tmp_path, monkeypatch):
+    from .test_models_registry import _fake_hub
+
+    tiny = save_tiny_model(tmp_path / "src")
+    hub = tmp_path / "hub-cache"
+    _fake_hub(hub, tiny, repo="tiny", commit="c" * 40)  # what a bare "tiny" lookup would find
+    monkeypatch.setenv("HF_HUB_CACHE", str(hub))  # inherited by the spawned worker
+    root = tmp_path / "models"
+    shutil.copytree(tiny, root / "tiny")
+    reg = ModelRegistry([root], hf_cache=None)
+    mgr = JobManager(reg, tmp_path / "out")
+    try:
+        job = wait_done(mgr, mgr.start(model_id(reg, "tiny"), CaptureRequest(PROMPT, 3)).id)
+        assert job.state == "complete", job.error
+        model = _manifest(mgr, job)["model"]
+        assert model["checkpoint"] == "tiny" and model["revision"] is None
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_hub_model_job_records_the_pinned_commit(tmp_path):
+    from .test_models_registry import _fake_hub
+
+    tiny = save_tiny_model(tmp_path / "src")
+    commit = "b" * 40
+    hub = tmp_path / "hub-cache"
+    _fake_hub(hub, tiny, repo="org/name", commit=commit)
+    reg = ModelRegistry([], hf_cache=hub)
+    mgr = JobManager(reg, tmp_path / "out")
+    try:
+        job = wait_done(mgr, mgr.start(model_id(reg, "org/name"), CaptureRequest(PROMPT, 3)).id)
+        assert job.state == "complete", job.error
+        model = _manifest(mgr, job)["model"]
+        assert model["checkpoint"] == "org/name" and model["revision"] == commit
+    finally:
+        mgr.shutdown()

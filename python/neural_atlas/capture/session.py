@@ -104,6 +104,7 @@ def capture_to_file(
     out: Path,
     model_id: str,
     revision: str | None,
+    revision_resolved: bool = False,
     dtype: str,
     device: str,
     on_event: Callable[[dict], None] | None = None,
@@ -113,7 +114,8 @@ def capture_to_file(
 
     ``progress.total`` is an upper bound (``max_new_tokens``): generation may stop earlier at EOS.
     Raises ``PromptTooLong`` before any forward pass. Returns ``Cancelled`` (and writes
-    nothing) when ``should_stop`` fires.
+    nothing) when ``should_stop`` fires. With ``revision_resolved`` the caller has already
+    pinned ``revision`` (``None`` for a local folder) and the hub cache is not consulted.
     """
     import torch
     import transformers
@@ -144,7 +146,8 @@ def capture_to_file(
         g = gen_cfg.eos_token_id
         eos_ids |= set(g if isinstance(g, list) else [g])
 
-    revision = resolve_revision(model_id, revision, model.config)
+    if not revision_resolved:
+        revision = resolve_revision(model_id, revision, model.config)
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

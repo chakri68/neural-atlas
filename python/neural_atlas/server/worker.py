@@ -11,7 +11,9 @@ Protocol (module-internal, shared with ``jobs.py``):
   "n_tokens", "stop_reason"}``, ``{"outcome": "cancelled"}`` or ``{"outcome": "failed",
   "error", "message"}``.
 
-Cancellation is the shared ``stop`` Event, polled before every forward pass. Messages carry plain
+Cancellation is the shared ``stop`` Event, polled before every forward pass; a run also stops
+there if the parent process has gone away. The worker ignores SIGINT: Ctrl-C on ``serve``
+reaches only the service, whose shutdown cancels the run and reaps this process. Messages carry plain
 language only: tracebacks go to this process's stderr, never to the client.
 """
 
@@ -22,9 +24,11 @@ import math
 import multiprocessing
 import os
 import queue
+import signal
 import sys
 import time
 import traceback
+from collections.abc import Callable
 from pathlib import Path
 
 GENERIC_FAILURE = "The capture failed unexpectedly. Details are in the terminal running the lab."
@@ -103,7 +107,14 @@ def _test_token_delay() -> float:
     return min(max(ms, 0.0), MAX_TEST_DELAY_MS) / 1000
 
 
-def _run(cmd: dict, evt_q, stop, cache: _ModelCache) -> dict:
+def _should_stop(stop, parent) -> Callable[[], bool]:
+    """Stop a run when cancelled, or when the parent died mid-capture (an orphan never runs on)."""
+    if parent is None:
+        return stop.is_set
+    return lambda: stop.is_set() or not parent.is_alive()
+
+
+def _run(cmd: dict, evt_q, stop, cache: _ModelCache, parent=None) -> dict:
     from ..capture.session import Cancelled, CaptureRequest, capture_to_file
 
     job_id = cmd["job_id"]
@@ -138,10 +149,11 @@ def _run(cmd: dict, evt_q, stop, cache: _ModelCache) -> dict:
             out=Path(cmd["out"]),
             model_id=cmd["model_id"],
             revision=cmd["revision"],
+            revision_resolved=True,  # the registry pinned it; a local folder has None
             dtype=cmd["dtype"],
             device=cmd["device"],
             on_event=on_event,
-            should_stop=stop.is_set,
+            should_stop=_should_stop(stop, parent),
         )
     except BaseException as exc:
         if isinstance(exc, KeyboardInterrupt):
@@ -162,6 +174,7 @@ def _run(cmd: dict, evt_q, stop, cache: _ModelCache) -> dict:
 
 def worker_main(cmd_q, evt_q, stop) -> None:
     """Serve run commands until told to shut down or the parent process goes away."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C is the service's to handle
     cache = _ModelCache()
     parent = multiprocessing.parent_process()
     while True:
@@ -175,5 +188,5 @@ def worker_main(cmd_q, evt_q, stop) -> None:
             return
         if cmd.get("op") != "run":
             return
-        outcome = _run(cmd, evt_q, stop, cache)
+        outcome = _run(cmd, evt_q, stop, cache, parent)
         evt_q.put((cmd["job_id"], "done", outcome))
