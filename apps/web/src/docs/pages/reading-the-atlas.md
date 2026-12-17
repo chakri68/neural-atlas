@@ -15,6 +15,10 @@ When you zoom out, cells become too small to draw one by one. The viewer then gr
 
 Within a block the grid is filled row by row, 128 neurons per row, so neuron `i` sits in column `i mod 128` and row `⌊i/128⌋`. Neurons can be reordered without changing the model, so a bright "region" in the grid is a coincidence of numbering. Real structure shows up across blocks, across tokens, and in a few outlier neurons. This is why the overview is the first view.
 
+### Motion
+
+Motion follows your system's reduce-motion setting. Panels, the notice and the view switch ease in over a fraction of a second, and appear at once when reduce-motion is on. When you step to another token, the previous token's colours can show for a split second (about a tenth of a second) while the next one loads.
+
 ## Colour scales
 
 The legend chip names the scale in use, for example `Scale: per layer · symlog c = p50 0.0024, top = p99.9 0.028`. Hover or select a neuron and the inspector shows its exact recorded value whatever the colour.

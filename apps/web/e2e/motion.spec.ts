@@ -1,0 +1,123 @@
+import { expect, test, type Page } from "@playwright/test";
+import { waitForCanvas, watchPage } from "./helpers";
+
+// Playwright runs with reduced motion globally; this spec checks the animated path.
+test.use({ reducedMotion: "no-preference" });
+
+const layout = (page: Page) => page.evaluate(() => window.__naDebug!.layout());
+
+async function openExample(page: Page) {
+  const seen = await watchPage(page);
+  await page.goto("/?debug=1");
+  await page.getByRole("button", { name: /Tiny synthetic/ }).click();
+  await waitForCanvas(page);
+  return seen;
+}
+
+const tokenReadout = async (page: Page) => {
+  const text = await page.getByText(/^Token \d+ \/ \d+$/).textContent();
+  const m = /^Token (\d+) \/ (\d+)$/.exec(text ?? "");
+  return { position: Number(m![1]), last: Number(m![2]) };
+};
+
+test("panels and notice animate to the right end state", async ({ page }) => {
+  const seen = await openExample(page);
+  const left = page.getByRole("button", { name: /model navigator/ });
+  const right = page.getByRole("button", { name: /inspector/ });
+  await expect(left).toHaveAttribute("aria-pressed", "true");
+  await expect(right).toHaveAttribute("aria-pressed", "true");
+
+  // Double toggle, the second press landing while the first transition runs.
+  await left.click();
+  await left.click();
+  await right.click();
+  await right.click();
+  await expect(left).toHaveAttribute("aria-pressed", "true");
+  await expect(right).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("aside.sidebar.left")).toBeVisible();
+  await expect(page.locator("aside.sidebar").last()).toBeVisible();
+
+  // A single toggle still reaches its end state.
+  await left.click();
+  await expect(left).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("aside.sidebar.left")).toHaveCount(0);
+  await left.click();
+  await expect(page.locator("aside.sidebar.left")).toBeVisible();
+
+  const notice = page.getByText(
+    "Shows recorded activations, not explanations or causes.",
+  );
+  await expect(notice.last()).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss notice" }).click();
+  await expect(notice).toHaveCount(0);
+
+  expect(seen.consoleErrors).toEqual([]);
+});
+
+test("rapid stepping ends on the latest token", async ({ page }) => {
+  const seen = await openExample(page);
+  await page.keyboard.press("o");
+  await expect.poll(async () => (await layout(page))!.view).toBe("units");
+  await page.keyboard.press("f");
+
+  // Start at token 0 and step 12 times: the example records tokens 0-12 (13 is hatched).
+  await page.getByRole("button", { name: /^Token 0:/ }).click();
+  await expect.poll(async () => (await tokenReadout(page)).position).toBe(0);
+  const STEPS = 12;
+  for (let i = 0; i < STEPS; i++) await page.keyboard.press("ArrowRight");
+  const target = STEPS;
+
+  await expect
+    .poll(async () => (await tokenReadout(page)).position, { timeout: 5000 })
+    .toBe(target);
+  await expect
+    .poll(
+      async () => {
+        const shown = (await layout(page))!.shownPositions;
+        const live = shown.filter((p): p is number => p !== null);
+        return live.length > 0 && live.every((p) => p === target);
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+  await expect.poll(async () => (await layout(page))!.ticking).toBe(false);
+  expect(seen.consoleErrors).toEqual([]);
+});
+
+test("view switch and back", async ({ page }) => {
+  const seen = await openExample(page);
+  await expect.poll(async () => (await layout(page))!.view).toBe("overview");
+  await expect.poll(async () => (await layout(page))!.ticking).toBe(false);
+  const before = await layout(page);
+
+  await page.keyboard.press("o");
+  await page.keyboard.press("o");
+  await expect.poll(async () => (await layout(page))!.view).toBe("overview");
+  await expect.poll(async () => (await layout(page))!.ticking).toBe(false);
+  expect(await layout(page)).toEqual(before);
+  expect(seen.consoleErrors).toEqual([]);
+});
+
+test("navigating away mid-transition is clean", async ({ page }) => {
+  const seen = await openExample(page);
+  await page.keyboard.press("o");
+  await page.locator("a.brand").click();
+  await expect(
+    page.getByRole("button", { name: /Tiny synthetic/ }),
+  ).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0);
+  expect(seen.consoleErrors).toEqual([]);
+});
+
+test("reduced motion makes changes instant", async ({ page }) => {
+  const seen = await openExample(page);
+  // Let the entrance transitions from opening the file finish, so only the toggle is measured.
+  await expect
+    .poll(() => page.evaluate(() => document.getAnimations().length))
+    .toBe(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: /model navigator/ }).click();
+  await expect(page.locator("aside.sidebar.left")).toHaveCount(0);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  expect(seen.consoleErrors).toEqual([]);
+});
