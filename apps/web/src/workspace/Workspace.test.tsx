@@ -9,9 +9,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const webgl = vi.hoisted(() => ({ ok: false }));
+
 vi.mock("../atlas/AtlasCanvas", () => ({
   AtlasCanvas: (p: {
     view: string;
+    active?: boolean;
     position: number;
     selection: unknown;
     onSelect: (c: unknown) => void;
@@ -21,6 +24,7 @@ vi.mock("../atlas/AtlasCanvas", () => ({
     <div
       data-testid="canvas"
       data-view={p.view}
+      data-active={String(p.active)}
       data-position={p.position}
       data-selection={JSON.stringify(p.selection)}
       data-insets={JSON.stringify(p.insets)}
@@ -37,6 +41,8 @@ vi.mock("../atlas/AtlasCanvas", () => ({
   ),
 }));
 
+vi.mock("./webgl", () => ({ hasWebGL2: () => webgl.ok }));
+
 import { Workspace } from "./Workspace";
 import { fakeProvider, fakeSummary } from "./testing";
 
@@ -52,6 +58,24 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("Workspace brain view", () => {
+  it("opens in brain with the engine inactive and fed the last atlas view", () => {
+    webgl.ok = true;
+    mount();
+    const c = screen.getByTestId("canvas");
+    expect(c.dataset.view).toBe("overview");
+    expect(c.dataset.active).toBe("false");
+    expect(document.querySelector("[data-brain-slot]")).not.toBeNull();
+    fireEvent.keyDown(window, { key: "3" });
+    expect(c.dataset.view).toBe("units");
+    expect(c.dataset.active).toBe("true");
+    fireEvent.keyDown(window, { key: "1" });
+    expect(c.dataset.view).toBe("units");
+    expect(c.dataset.active).toBe("false");
+    webgl.ok = false;
+  });
 });
 
 describe("Workspace", () => {

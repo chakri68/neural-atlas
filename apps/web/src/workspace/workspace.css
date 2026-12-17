@@ -510,3 +510,38 @@
 .timeline.scrubbing .tok {
   transition: none;
 }
+
+.view-switcher {
+  display: inline-flex;
+  gap: 4px;
+}
+.view-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.view-caption p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.view-caption .hint {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.view-caption .link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.atlas-slot,
+.brain-slot {
+  position: absolute;
+  inset: 0;
+}

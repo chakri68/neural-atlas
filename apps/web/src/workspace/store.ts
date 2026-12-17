@@ -3,15 +3,20 @@ import { withViewTransition } from "../app/motion";
 import type { CameraCommand, Cell, HoverCell } from "../atlas/AtlasCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceSummary } from "../trace/provider";
+import { hasWebGL2 } from "./webgl";
 
 export const NOTICE_KEY = "na.notice.v1";
 export const SPEEDS = [1, 2, 4, 8] as const;
 export type Metric = "abs" | "signed";
-export type View = "units" | "overview";
+export type View = "brain" | "overview" | "units";
+/** The views the Pixi atlas engine understands. */
+export type AtlasViewName = "overview" | "units";
 
 export interface WorkspaceState {
   tokenCount: number;
   view: View;
+  /** Last non-brain view: what the Pixi engine shows while Brain is active. */
+  atlasView: AtlasViewName;
   position: number;
   selection: Cell | null;
   hover: HoverCell | null;
@@ -39,6 +44,7 @@ export interface WorkspaceState {
   setMetric(m: Metric): void;
   toggleCompareLayers(): void;
   toggleDimTemplates(): void;
+  setView(v: View): void;
   toggleView(): void;
   dismissNotice(): void;
   toggleLeft(): void;
@@ -62,76 +68,90 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
   const firstGenerated = summary.tokens.findIndex(
     (t) => t.phase === "generated",
   );
-  return createStore<WorkspaceState>()((set, get) => ({
-    tokenCount: n,
-    // First open (spec section 4): the layer x token overview, first generated token selected.
-    view: "overview",
-    position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
-    selection: {
-      layer: 0,
-      position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
-    },
-    hover: null,
-    transform: "symlog",
-    metric: "abs",
-    scaleMode: "layer",
-    dimTemplates: true,
-    playing: false,
-    speed: 4,
-    noticeDismissed: noticeSeen(),
-    leftOpen: true,
-    rightOpen: true,
-    camera: null,
-
-    setPosition: (p) => set({ position: clamp(p) }),
-    step: (d) => {
-      const next = clamp(get().position + d);
-      set({ position: next, ...(next >= n - 1 && { playing: false }) });
-    },
-    tick: () => {
-      const { position } = get();
-      if (position >= n - 1) set({ playing: false });
-      else {
-        const next = position + 1;
-        set({ position: next, ...(next >= n - 1 && { playing: false }) });
-      }
-    },
-    togglePlay: () => {
-      const { playing, position } = get();
-      if (playing) set({ playing: false });
-      else if (position < n - 1) set({ playing: true });
-      else if (n > 1) set({ position: 0, playing: true });
-    },
-    setSpeed: (s) => set({ speed: s }),
-    select: (c) => set({ selection: c }),
-    clearSelection: () => set({ selection: null }),
-    setHover: (c) => set({ hover: c }),
-    setTransform: (t) => set({ transform: t }),
-    setMetric: (m) => set({ metric: m }),
-    toggleCompareLayers: () =>
-      set({ scaleMode: get().scaleMode === "layer" ? "shared" : "layer" }),
-    toggleDimTemplates: () => set({ dimTemplates: !get().dimTemplates }),
-    toggleView: () =>
-      set({ view: get().view === "units" ? "overview" : "units", hover: null }),
-    dismissNotice: () => {
-      try {
-        window.localStorage.setItem(NOTICE_KEY, "1");
-      } catch {
-        /* storage unavailable: the notice just reappears next visit */
-      }
-      withViewTransition(() => set({ noticeDismissed: true }));
-    },
-    toggleLeft: () =>
-      withViewTransition(() => set({ leftOpen: !get().leftOpen })),
-    toggleRight: () =>
-      withViewTransition(() => set({ rightOpen: !get().rightOpen })),
-    camCommand: (type, target) =>
+  return createStore<WorkspaceState>()((set, get) => {
+    const applyView = (v: View) =>
       set({
-        camera: {
-          type,
-          ...(target && { target }),
-          nonce: (get().camera?.nonce ?? 0) + 1,
-        },
-      }),
-  }));
+        view: v,
+        atlasView: v === "brain" ? get().atlasView : v,
+        hover: null,
+      });
+    return {
+      tokenCount: n,
+      // First open: the brain when WebGL2 exists, else the layer x token overview.
+      view: hasWebGL2() ? "brain" : "overview",
+      atlasView: "overview",
+      position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
+      selection: {
+        layer: 0,
+        position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
+      },
+      hover: null,
+      transform: "symlog",
+      metric: "abs",
+      scaleMode: "layer",
+      dimTemplates: true,
+      playing: false,
+      speed: 4,
+      noticeDismissed: noticeSeen(),
+      leftOpen: true,
+      rightOpen: true,
+      camera: null,
+
+      setPosition: (p) => set({ position: clamp(p) }),
+      step: (d) => {
+        const next = clamp(get().position + d);
+        set({ position: next, ...(next >= n - 1 && { playing: false }) });
+      },
+      tick: () => {
+        const { position } = get();
+        if (position >= n - 1) set({ playing: false });
+        else {
+          const next = position + 1;
+          set({ position: next, ...(next >= n - 1 && { playing: false }) });
+        }
+      },
+      togglePlay: () => {
+        const { playing, position } = get();
+        if (playing) set({ playing: false });
+        else if (position < n - 1) set({ playing: true });
+        else if (n > 1) set({ position: 0, playing: true });
+      },
+      setSpeed: (s) => set({ speed: s }),
+      select: (c) => set({ selection: c }),
+      clearSelection: () => set({ selection: null }),
+      setHover: (c) => set({ hover: c }),
+      setTransform: (t) => set({ transform: t }),
+      setMetric: (m) => set({ metric: m }),
+      toggleCompareLayers: () =>
+        set({ scaleMode: get().scaleMode === "layer" ? "shared" : "layer" }),
+      toggleDimTemplates: () => set({ dimTemplates: !get().dimTemplates }),
+      // The target is computed when the update runs: a view transition defers it, and two quick
+      // O presses must still flip twice.
+      setView: (v) => withViewTransition(() => applyView(v)),
+      toggleView: () =>
+        withViewTransition(() =>
+          applyView(get().view === "overview" ? "units" : "overview"),
+        ),
+      dismissNotice: () => {
+        try {
+          window.localStorage.setItem(NOTICE_KEY, "1");
+        } catch {
+          /* storage unavailable: the notice just reappears next visit */
+        }
+        withViewTransition(() => set({ noticeDismissed: true }));
+      },
+      toggleLeft: () =>
+        withViewTransition(() => set({ leftOpen: !get().leftOpen })),
+      toggleRight: () =>
+        withViewTransition(() => set({ rightOpen: !get().rightOpen })),
+      camCommand: (type, target) =>
+        set({
+          camera: {
+            type,
+            ...(target && { target }),
+            nonce: (get().camera?.nonce ?? 0) + 1,
+          },
+        }),
+    };
+  });
 }

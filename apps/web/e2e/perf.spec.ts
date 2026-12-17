@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { openFromLanding, watchPage } from "./helpers";
+import { openFromLanding, showLayers, watchPage } from "./helpers";
 
 const FILE = resolve(
   import.meta.dirname,
@@ -19,6 +19,7 @@ test("long-context: first tile, step latency, worker cache peak", async ({
   await page.goto("/?debug=1");
   const t0 = Date.now();
   await openFromLanding(page, FILE);
+  await showLayers(page);
   await expect(page.locator("canvas")).toBeVisible({ timeout: 60_000 });
   await expect
     .poll(() => page.evaluate(() => window.__naDebug!.textures()), {

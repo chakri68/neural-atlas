@@ -9,6 +9,8 @@ import { kindLabel } from "./format";
 import { HoverCard } from "./HoverCard";
 import { Inspector } from "./Inspector";
 import { useKeyboard } from "./keyboard";
+import { ViewCaption } from "./ViewCaption";
+import { ViewSwitcher } from "./ViewSwitcher";
 import { LegendChip } from "./LegendChip";
 import { ModelNavigator } from "./ModelNavigator";
 import { StatusBar, type Verification } from "./StatusBar";
@@ -175,7 +177,7 @@ export function Workspace({
             <ModelNavigator
               summary={summary}
               kind={kind}
-              view={s.view}
+              view={s.atlasView}
               position={s.position}
               activeLayer={activeLayer}
               onFocus={(t) => s.camCommand("focus", t)}
@@ -234,14 +236,7 @@ export function Workspace({
               </button>
             ) : null}
             <div className="spacer" />
-            <button
-              type="button"
-              className="chip"
-              aria-label="Toggle overview and units view"
-              onClick={s.toggleView}
-            >
-              {s.view === "units" ? "Whole model overview" : "Neuron grids"}
-            </button>
+            <ViewSwitcher view={s.view} onChange={s.setView} />
             <button
               type="button"
               className="icon-btn"
@@ -266,31 +261,41 @@ export function Workspace({
               Fit
             </button>
           </div>
+          <ViewCaption view={s.view} />
           <div className="canvas-wrap">
-            <AtlasCanvas
-              provider={provider}
-              summary={summary}
-              kind={kind}
-              view={s.view}
-              position={s.position}
-              transform={s.transform}
-              palette={s.metric === "signed" ? "diverging" : "sequential"}
-              scaleMode={s.scaleMode}
-              dimTemplates={s.dimTemplates}
-              selection={s.selection}
-              onHover={s.setHover}
-              onSelect={(c) => {
-                s.select(c);
-                if (c && "position" in c) s.setPosition(c.position);
-              }}
-              onError={fail}
-              cameraCommand={s.camera}
-              insets={{
-                top: s.noticeDismissed ? 0 : 52,
-                bottom: FIT_INSET_BOTTOM,
-                right: FIT_INSET_RIGHT,
-              }}
-            />
+            <div
+              className="atlas-slot"
+              style={{ display: s.view === "brain" ? "none" : undefined }}
+            >
+              <AtlasCanvas
+                provider={provider}
+                summary={summary}
+                kind={kind}
+                view={s.atlasView}
+                active={s.view !== "brain"}
+                position={s.position}
+                transform={s.transform}
+                palette={s.metric === "signed" ? "diverging" : "sequential"}
+                scaleMode={s.scaleMode}
+                dimTemplates={s.dimTemplates}
+                selection={s.selection}
+                onHover={s.setHover}
+                onSelect={(c) => {
+                  s.select(c);
+                  if (c && "position" in c) s.setPosition(c.position);
+                }}
+                onError={fail}
+                cameraCommand={s.camera}
+                insets={{
+                  top: s.noticeDismissed ? 0 : 52,
+                  bottom: FIT_INSET_BOTTOM,
+                  right: FIT_INSET_RIGHT,
+                }}
+              />
+            </div>
+            {s.view === "brain" ? (
+              <div className="brain-slot" data-brain-slot />
+            ) : null}
             {!s.noticeDismissed ? (
               <div className="notice">
                 <span>
@@ -327,7 +332,7 @@ export function Workspace({
               layer={legendLayer}
               transform={s.transform}
               shared={shared}
-              view={s.view}
+              view={s.atlasView}
             />
           </div>
         </main>
