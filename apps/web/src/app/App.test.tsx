@@ -41,6 +41,26 @@ describe("App routing", () => {
     expect(withViewTransition).toHaveBeenCalled();
   });
 
+  it("a deferred transition renders the live hash, not the one at event time", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    // Let hashchange events queued by earlier tests drain before deferring transitions.
+    await new Promise((r) => setTimeout(r, 50));
+    const pending: (() => void)[] = [];
+    vi.mocked(withViewTransition).mockImplementation((u: () => void) => {
+      pending.push(u);
+    });
+    window.location.hash = "#/docs";
+    await waitFor(() => expect(pending.length).toBe(1));
+    window.location.hash = "#/docs/reading-the-atlas";
+    await waitFor(() => expect(pending.length).toBe(2));
+    vi.mocked(withViewTransition).mockImplementation((u: () => void) => u());
+    act(() => pending[0]!());
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Reading the atlas" }),
+    ).toBeTruthy();
+  });
+
   it("the loading screen renders in the same update that starts opening", async () => {
     window.location.hash = "#/";
     render(<App />);

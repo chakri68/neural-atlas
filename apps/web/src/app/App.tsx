@@ -98,8 +98,10 @@ export function App() {
       // The session already moved the route synchronously; the browser's own event is a no-op.
       if (next === current.current) return;
       withViewTransition(() => {
-        current.current = next;
-        setHash(next);
+        // Read the live hash: a newer hashchange may have landed before this callback runs.
+        const live = window.location.hash;
+        current.current = live;
+        setHash(live);
       });
     };
     window.addEventListener("hashchange", on);

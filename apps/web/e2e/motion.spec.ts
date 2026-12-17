@@ -1,8 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { waitForCanvas, watchPage } from "./helpers";
+import { openFromLanding, waitForCanvas, watchPage } from "./helpers";
 
 // Playwright runs with reduced motion globally; this spec checks the animated path.
 test.use({ reducedMotion: "no-preference" });
+
+/** Stretches view transitions to 2 s so a running one can be sampled deterministically. */
+const slowTransitions = (page: Page) =>
+  page.addStyleTag({
+    content:
+      "::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 2s !important; }",
+  });
 
 const layout = (page: Page) => page.evaluate(() => window.__naDebug!.layout());
 
@@ -44,6 +51,7 @@ const settleAnimations = (page: Page) =>
 
 test("panels and notice animate to the right end state", async ({ page }) => {
   const seen = await openExample(page);
+  await slowTransitions(page);
   const left = page.getByRole("button", { name: /model navigator/ });
   const right = page.getByRole("button", { name: /inspector/ });
   await expect(left).toHaveAttribute("aria-pressed", "true");
@@ -171,12 +179,35 @@ test("view switch and back", async ({ page }) => {
 
 test("navigating away mid-transition is clean", async ({ page }) => {
   const seen = await openExample(page);
-  await page.keyboard.press("o");
+  await slowTransitions(page);
+  await settleAnimations(page);
+  await page.getByRole("button", { name: /model navigator/ }).click();
+  expect((await animationCounts(page)).vt).toBeGreaterThan(0);
   await page.locator("a.brand").click();
   await expect(
     page.getByRole("button", { name: /Tiny synthetic/ }),
   ).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0);
+  expect(seen.consoleErrors).toEqual([]);
+});
+
+test("an invalid file opens the error screen and back returns to landing", async ({
+  page,
+}) => {
+  const seen = await watchPage(page);
+  await page.goto("/");
+  await openFromLanding(page, {
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("not a recording"),
+  });
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page).toHaveURL(/#\/view$/);
+  await page.goBack();
+  await expect(
+    page.getByRole("button", { name: /Tiny synthetic/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
   expect(seen.consoleErrors).toEqual([]);
 });
 
