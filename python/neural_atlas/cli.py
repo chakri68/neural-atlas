@@ -214,9 +214,9 @@ def _map(args: argparse.Namespace) -> int:
 
 
 def _map_run(args: argparse.Namespace) -> int:
-    from .mapping.mapfile import build_map, model_slug, write_map
+    from .mapping.mapfile import model_slug
     from .mapping.probes import load_probes, probe_set_digest
-    from .mapping.profiles import collect_profiles
+    from .mapping.run import run_map
 
     if not 0 <= args.seed < 2**32:
         print("error: --seed must be between 0 and 2^32-1", file=sys.stderr)
@@ -228,30 +228,27 @@ def _map_run(args: argparse.Namespace) -> int:
     model, tok = load_model(args.model, args.revision, args.dtype)
     revision = resolve_revision(args.model, args.revision, getattr(model, "config", None))
     print(f"model {args.model} (revision {revision}); profiles in {run_dir}", flush=True)
-    profiles = collect_profiles(
-        model,
-        tok,
-        probes,
-        run_dir,
-        model_key=f"{args.model}@{revision}:{args.dtype}",
-        on_progress=lambda done, total: print(f"probes {done}/{total}", flush=True),
-    )
 
     def stage(name: str, k: int | None) -> None:
         print(f"clustering k={k}" if name == "clustering" else name, flush=True)
 
-    data = build_map(
-        profiles,
+    data = run_map(
+        model,
+        tok,
         probes,
         model_id=args.model,
         revision=revision,
+        dtype=args.dtype,
         probe_set_id=probes_path.name.removesuffix(".json"),
         probe_sha256=probe_set_digest(probes_path),
+        run_dir=run_dir,
+        out=out,
         k_list=args.k_list,
         seed=args.seed,
+        on_progress=lambda done, total: print(f"probes {done}/{total}", flush=True),
         on_stage=stage,
     )
-    write_map(out, data)
+    assert data is not None  # no should_stop was given
     ari = data.settings["ari"]
     print(f"k={data.settings['k']} (stability ARI {ari:.3f}), {len(data.parts)} parts -> {out}")
     return 0

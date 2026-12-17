@@ -651,3 +651,240 @@ def test_hub_model_job_records_the_pinned_commit(tmp_path):
         assert model["checkpoint"] == "org/name" and model["revision"] == commit
     finally:
         mgr.shutdown()
+
+
+# -- map jobs -----------------------------------------------------------------------------------
+
+PROBES = Path(__file__).resolve().parent / "fixtures" / "mapping-30.json"
+
+
+def slow_probe_worker(cmd_q, evt_q, stop):
+    """The real worker with a pause per probe, so tests can cancel mid-profile."""
+    import neural_atlas.mapping.profiles as prof
+
+    real = prof._probe_profile
+
+    def slowed(*args, **kwargs):
+        time.sleep(0.05)
+        return real(*args, **kwargs)
+
+    prof._probe_profile = slowed
+    worker_main(cmd_q, evt_q, stop)
+
+
+def slow_cluster_worker(cmd_q, evt_q, stop):
+    """The real worker with a pause inside clustering, so tests can cancel mid-cluster."""
+    import neural_atlas.mapping.cluster as cl
+
+    real = cl.choose_k
+
+    def slowed(*args, **kwargs):
+        time.sleep(0.6)
+        return real(*args, **kwargs)
+
+    cl.choose_k = slowed
+    worker_main(cmd_q, evt_q, stop)
+
+
+def map_manager(registry, out, *targets, **kw):
+    return JobManager(registry, out, worker_factory=Factory(*targets), probes_path=PROBES, **kw)
+
+
+def progress(job):
+    return [e.data for e in job.events if e.type == "progress"]
+
+
+def map_files(out_dir: Path):
+    return sorted(p.name for p in out_dir.iterdir() if ".map.json" in p.name)
+
+
+@pytest.mark.worker
+def test_map_job_runs_and_stages_arrive_in_order(registry, tmp_path):
+    from neural_atlas.mapping.mapfile import read_map
+
+    mgr = map_manager(registry, tmp_path)
+    try:
+        job = mgr.start_map(model_id(registry, "tiny"))
+        job = wait_done(mgr, job.id, 120)
+        assert job.state == "complete", job.error
+        assert job.kind == "map"
+        last = job.events[-1]
+        assert last.type == "complete" and set(last.data) == {"map"}
+        assert last.data["map"] == job.file == "tiny.map.json"
+        assert read_map(tmp_path / "tiny.map.json").model["widths"] == [48] * 3
+        stages = [p["stage"] for p in progress(job)]
+        rank = {"probes": 0, "clustering": 1, "naming": 2}
+        assert [rank[s] for s in stages] == sorted(rank[s] for s in stages)
+        assert set(stages) == set(rank)
+        probes = [p for p in progress(job) if p["stage"] == "probes"]
+        assert probes[-1] == {"stage": "probes", "done": 30, "total": 30}
+        assert all("k" in p for p in progress(job) if p["stage"] == "clustering")
+        assert [e.seq for e in job.events] == list(range(1, len(job.events) + 1))
+        assert not [p for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
+        with pytest.raises(JobNotComplete):
+            mgr.snapshot_path(job.id)
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_second_map_of_the_same_model_keeps_the_first_file(registry, tmp_path):
+    mgr = map_manager(registry, tmp_path)
+    try:
+        tiny = model_id(registry, "tiny")
+        a = wait_done(mgr, mgr.start_map(tiny).id, 120)
+        b = wait_done(mgr, mgr.start_map(tiny).id, 120)
+        assert a.file == "tiny.map.json" and b.file == "tiny-2.map.json"
+        assert map_files(tmp_path) == ["tiny-2.map.json", "tiny.map.json"]
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_map_is_busy_during_a_capture_and_vice_versa(registry, tmp_path):
+    mgr = map_manager(registry, tmp_path)
+    try:
+        tiny = model_id(registry, "tiny")
+        cap = mgr.start(tiny, CaptureRequest(PROMPT, max_new_tokens=100))
+        with pytest.raises(Busy):
+            mgr.start_map(tiny)
+        mgr.cancel(cap.id)
+        wait_done(mgr, cap.id)
+        job = mgr.start_map(tiny)
+        with pytest.raises(Busy):
+            mgr.start(tiny, CaptureRequest(PROMPT))
+        mgr.cancel(job.id)
+        wait_done(mgr, job.id, 120)
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_cancel_during_probes_leaves_nothing_and_a_rerun_resumes(registry, tmp_path):
+    mgr = map_manager(registry, tmp_path, slow_probe_worker)
+    try:
+        tiny = model_id(registry, "tiny")
+        job = mgr.start_map(tiny)
+        wait_for(
+            lambda: any(
+                p["stage"] == "probes" and p["done"] >= 3 for p in progress(mgr.get(job.id))
+            )
+        )
+        mgr.cancel(job.id)
+        job = wait_done(mgr, job.id, 60)
+        assert job.state == "cancelled" and job.events[-1].data == {"state": "cancelled"}
+        assert not any(e.type == "complete" for e in job.events)
+        assert map_files(tmp_path) == []
+        assert leftovers(tmp_path) == []
+        assert (tmp_path / ".natlas-map-runs" / "tiny").is_dir()  # kept for the rerun
+
+        again = wait_done(mgr, mgr.start_map(tiny).id, 120)
+        assert again.state == "complete", again.error
+        assert progress(again)[0]["stage"] == "probes" and progress(again)[0]["done"] >= 3
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_cancel_during_clustering_leaves_no_map_and_a_rerun_reuses_profiles(registry, tmp_path):
+    mgr = map_manager(registry, tmp_path, slow_cluster_worker)
+    try:
+        tiny = model_id(registry, "tiny")
+        job = mgr.start_map(tiny)
+        wait_for(lambda: any(p["stage"] == "clustering" for p in progress(mgr.get(job.id))), 60)
+        mgr.cancel(job.id)
+        job = wait_done(mgr, job.id, 60)
+        assert job.state == "cancelled"
+        assert map_files(tmp_path) == []
+        assert leftovers(tmp_path) == []
+
+        again = wait_done(mgr, mgr.start_map(tiny).id, 120)
+        assert again.state == "complete", again.error
+        assert progress(again)[0] == {"stage": "probes", "done": 30, "total": 30}
+        assert map_files(tmp_path) == ["tiny.map.json"]
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_hung_map_worker_is_killed_and_cleaned(registry, tmp_path):
+    mgr = map_manager(registry, tmp_path, hang_worker, cancel_grace=1.0)
+    try:
+        job = mgr.start_map(model_id(registry, "tiny"))
+        wait_for(lambda: "prefill" in phases(mgr.get(job.id)))
+        mgr.cancel(job.id)
+        job = wait_done(mgr, job.id, 30)
+        assert job.state == "cancelled"
+        assert map_files(tmp_path) == []
+    finally:
+        mgr.shutdown()
+
+
+def test_map_run_dir_survives_the_startup_sweep(registry, tmp_path):
+    run = tmp_path / ".natlas-map-runs" / "tiny"
+    run.mkdir(parents=True)
+    (run / "values.npy").write_bytes(b"x")
+    (tmp_path / "tiny.map.json.tmp").write_bytes(b"x")
+    (tmp_path / "tiny.map.json").write_bytes(b"{}")
+    mgr = JobManager(registry, tmp_path, probes_path=PROBES)
+    try:
+        assert (run / "values.npy").exists()
+        assert (tmp_path / "tiny.map.json").exists()
+        assert not (tmp_path / "tiny.map.json.tmp").exists()
+    finally:
+        mgr.shutdown()
+
+
+def test_map_estimate_is_cheap_and_scales_with_probes(registry, tmp_path):
+    mgr = JobManager(registry, tmp_path, probes_path=PROBES)
+    try:
+        est = mgr.map_estimate(model_id(registry, "tiny"))
+        assert est["bytes"] == 144 * 30 * 4 + 64 * 1024 * 1024
+        assert est["seconds"] > 0
+        with pytest.raises(UnknownModel):
+            mgr.map_estimate("nope")
+    finally:
+        mgr.shutdown()
+
+
+def test_map_disk_check_fails_before_loading(registry, tmp_path, monkeypatch):
+    mgr = map_manager(registry, tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: SimpleNamespace(free=1024))
+    try:
+        job = wait_done(mgr, mgr.start_map(model_id(registry, "tiny")).id)
+        assert job.state == "failed" and job.error["error"] == "disk_full"
+        assert mgr.get(job.id).model_cached is None
+    finally:
+        mgr.shutdown()
+
+
+def test_map_unsupported_model_fails_the_job(registry, tmp_path):
+    mgr = map_manager(registry, tmp_path)
+    try:
+        job = wait_done(mgr, mgr.start_map(model_id(registry, "mixtral")).id)
+        assert job.state == "failed" and job.error["error"] == "unsupported_model"
+    finally:
+        mgr.shutdown()
+
+
+def test_map_with_an_unreadable_probe_set_is_a_bad_request(registry, tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text("[]")
+    mgr = JobManager(registry, tmp_path / "o", probes_path=bad)
+    try:
+        job = wait_done(mgr, mgr.start_map(model_id(registry, "tiny")).id)
+        assert job.state == "failed" and job.error["error"] == "bad_request"
+        assert str(tmp_path) not in job.error["message"]
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_map_dead_worker_fails_with_a_map_message(registry, tmp_path):
+    mgr = map_manager(registry, tmp_path, crash_worker)
+    try:
+        job = wait_done(mgr, mgr.start_map(model_id(registry, "tiny")).id)
+        assert job.state == "failed" and job.error["error"] == "map_failed"
+        assert "capture" not in job.error["message"]
+    finally:
+        mgr.shutdown()

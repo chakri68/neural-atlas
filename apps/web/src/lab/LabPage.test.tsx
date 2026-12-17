@@ -447,6 +447,7 @@ describe("LabPage", () => {
 
 const runInfo = (state: RunState, extra: Partial<RunInfo> = {}): RunInfo => ({
   id: "r1",
+  kind: "capture",
   state,
   model_id: "local:aaa",
   request: {
@@ -546,7 +547,7 @@ describe("LabPage reattach", () => {
     ctl.busy = true;
     await ready();
     fireEvent.click(screen.getByRole("button", { name: "Start capture" }));
-    await screen.findByText("A capture is already running in another tab.");
+    await screen.findByText("Another job is already running in another tab.");
   });
 
   it("ignores a second Start while one is starting", async () => {

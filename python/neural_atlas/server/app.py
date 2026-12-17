@@ -23,6 +23,7 @@ import json
 import logging
 import mimetypes
 import re
+import threading
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from importlib.metadata import PackageNotFoundError, version
@@ -36,6 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..capture.session import CaptureRequest
+from ..mapping.mapfile import NAME_MAX, MapError
 from .jobs import (
     MAX_NEW_TOKENS,
     MAX_PROMPT_TOKENS,
@@ -46,6 +48,7 @@ from .jobs import (
     validate_request,
 )
 from .loader import UnreadableModel, model_files
+from .maps import MapNotFound, list_maps, read_raw, rename_parts
 from .models import ModelNotUsable, PrepareError, UnknownModel
 
 log = logging.getLogger(__name__)
@@ -94,6 +97,7 @@ MESSAGES = {
     "not_found": "Not found.",
     "method_not_allowed": "This method is not allowed here.",
     "internal": "Something went wrong in the local runtime.",
+    "bad_map": "This map file is damaged or was not made by this version of the lab.",
     "unreadable_model": "This model's configuration or tokenizer could not be read.",
 }
 
@@ -204,6 +208,17 @@ class RunBody(EstimateBody):
     pass
 
 
+class MapBody(_Body):
+    model_id: StrictStr = Field(max_length=200)
+
+
+class NamesBody(_Body):
+    # Keys are part ids as decimal strings (JSON object keys); at most 25 parts exist (k <= 24
+    # plus Quiet), so a bigger object is refused before anything is read.
+    names: dict[StrictStr, StrictStr] = Field(max_length=64)
+    approve_all: StrictBool
+
+
 # -- helpers --------------------------------------------------------------------------------------
 
 
@@ -242,9 +257,10 @@ def _summary(job) -> dict[str, Any]:
     """A job as JSON: the user's own prompt is included, paths never are."""
     return {
         "id": job.id,
+        "kind": job.kind,
         "state": job.state,
         "model_id": job.model_id,
-        "request": asdict(job.request),
+        "request": asdict(job.request) if job.request is not None else None,
         "created_at": job.created_at,
         "file": job.file,
         "error": job.error,
@@ -334,6 +350,15 @@ def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
     async def _not_ready(_req, _exc):
         return error(409, "not_ready")
 
+    @app.exception_handler(MapNotFound)
+    async def _map_not_found(_req, _exc):
+        return error(404, "not_found")
+
+    @app.exception_handler(MapError)
+    async def _bad_map(_req, exc: MapError):
+        log.warning("a map file was rejected: %s", exc)
+        return error(422, "bad_map")
+
     @app.exception_handler(PrepareError)
     async def _prepare_error(_req, exc: PrepareError):
         return error(400, exc.code, exc.message)
@@ -346,6 +371,7 @@ def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
     # -- api --
 
     api = APIRouter(prefix="/api/v1")
+    map_lock = threading.Lock()
 
     def job_or_404(id: str):
         if not _JOB_ID.fullmatch(id):
@@ -406,6 +432,53 @@ def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
         except ValueError as exc:
             return error(422, "bad_request", str(exc))
         return {"id": job.id, "state": job.state}
+
+    @api.post("/map/estimate")
+    def map_estimate(body: MapBody):
+        # Errors split by stage, as in run_estimate.
+        try:
+            return jobs.map_estimate(body.model_id)  # UnknownModel -> 404
+        except ModelNotUsable as exc:
+            return error(400, "unsupported_model", exc.reason)
+        except UnreadableModel:
+            log.warning("could not read a model's config or tokenizer", exc_info=True)
+            return error(400, "unsupported_model", MESSAGES["unreadable_model"])
+        except ValueError as exc:
+            return error(400, "bad_request", str(exc))
+
+    @api.post("/maps", status_code=201)
+    def start_map(body: MapBody):
+        job = jobs.start_map(body.model_id)
+        return {"id": job.id, "state": job.state}
+
+    @api.get("/maps")
+    def maps():
+        return list_maps(jobs.out_dir)
+
+    @api.get("/maps/{file}")
+    def get_map(file: str):
+        raw, _ = read_raw(jobs.out_dir, file)  # MapNotFound -> 404, MapError -> 422
+        return Response(raw, media_type="application/json")
+
+    @api.put("/maps/{file}/names")
+    def put_names(file: str, body: NamesBody):
+        names: dict[int, str] = {}
+        for key, name in body.names.items():
+            if not (key.isascii() and key.isdecimal() and len(key) <= 3):
+                return error(422, "bad_request", "A part id must be a whole number.")
+            if not name.strip() or len(name.strip()) > NAME_MAX:
+                return error(422, "bad_request", f"A name must be 1 to {NAME_MAX} characters.")
+            names[int(key)] = name
+        with map_lock:  # two saves of one file must not interleave their read and write
+            try:
+                data = rename_parts(jobs.out_dir, file, names, body.approve_all)
+            except MapError as exc:
+                return error(422, "bad_request", str(exc)[:200])
+        return {
+            "file": file,
+            "reviewed": all(p["reviewed"] for p in data.parts),
+            "parts": data.parts,
+        }
 
     @api.get("/runs/{id}")
     def get_run(id: str):

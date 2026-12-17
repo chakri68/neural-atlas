@@ -25,6 +25,7 @@ export type RunState =
   | "prefill"
   | "decoding"
   | "finalizing"
+  | "mapping"
   | "complete"
   | "cancelled"
   | "failed";
@@ -63,9 +64,11 @@ export interface Estimate {
 }
 export interface RunInfo {
   id: string;
+  kind: "capture" | "map";
   state: RunState;
   model_id: string;
-  request: RunRequest;
+  /** Null for a map job. */
+  request: RunRequest | null;
   /** ISO 8601 timestamp, e.g. "2026-12-17T09:05:07+00:00". */
   created_at: string;
   file: string | null;
@@ -73,6 +76,34 @@ export interface RunInfo {
   /** Null until the worker has loaded the model for this run. */
   model_cached: boolean | null;
   last_event_id: number;
+}
+
+export interface MapEstimate {
+  seconds: number;
+  bytes: number;
+}
+export interface MapSummary {
+  file: string;
+  model_id: string;
+  revision: string | null;
+  parts: number;
+  reviewed: boolean;
+}
+export interface MapPart {
+  id: number;
+  auto_name: string;
+  /** Null until the user names the part or approves its auto name. */
+  name: string | null;
+  reviewed: boolean;
+  size: number;
+  top_prompts: { id: string; prompt: string; score: number }[];
+  top_tokens: string[];
+}
+/** The parts of a saved map: all the review screen needs (the neuron arrays are not parsed). */
+export interface MapParts {
+  file: string;
+  parts: MapPart[];
+  reviewed: boolean;
 }
 
 export async function errorFrom(res: Response): Promise<LabError> {
@@ -143,6 +174,38 @@ export const getRun = (id: string): Promise<RunInfo> =>
 export const cancelRun = async (id: string): Promise<void> => {
   await call("POST", `/runs/${encodeURIComponent(id)}/cancel`);
 };
+
+export const estimateMap = (
+  modelId: string,
+  signal?: AbortSignal,
+): Promise<MapEstimate> =>
+  json(call("POST", "/map/estimate", { model_id: modelId }, signal));
+export const startMap = (
+  modelId: string,
+): Promise<{ id: string; state: RunState }> =>
+  json(call("POST", "/maps", { model_id: modelId }));
+export const listMaps = (): Promise<MapSummary[]> => json(call("GET", "/maps"));
+export const getMapParts = async (file: string): Promise<MapParts> => {
+  const doc = await json<{ parts: MapPart[] }>(
+    call("GET", `/maps/${encodeURIComponent(file)}`),
+  );
+  return {
+    file,
+    parts: doc.parts,
+    reviewed: doc.parts.every((p) => p.reviewed),
+  };
+};
+export const saveMapNames = (
+  file: string,
+  names: Record<string, string>,
+  approveAll: boolean,
+): Promise<MapParts> =>
+  json(
+    call("PUT", `/maps/${encodeURIComponent(file)}/names`, {
+      names,
+      approve_all: approveAll,
+    }),
+  );
 
 /** Fetched with the token header and turned into a Blob: the token never goes into a URL. */
 export async function fetchSnapshot(
