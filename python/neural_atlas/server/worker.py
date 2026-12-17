@@ -1,0 +1,147 @@
+"""Capture worker: runs in one persistent spawned process, one capture at a time.
+
+Protocol (module-internal, shared with ``jobs.py``):
+
+- commands in: ``{"op": "run", "job_id", "path", "model_id", "revision", "dtype", "device",
+  "out", "request": {CaptureRequest fields}}`` or ``{"op": "shutdown"}``;
+- messages out: ``(job_id, "event", event_dict)`` for every capture event, and exactly one
+  ``(job_id, "done", outcome)`` per run, where ``outcome`` is ``{"outcome": "complete",
+  "n_tokens", "stop_reason"}``, ``{"outcome": "cancelled"}`` or ``{"outcome": "failed",
+  "error", "message"}``.
+
+Cancellation is the shared ``stop`` Event, polled before every forward pass. Messages carry plain
+language only: tracebacks go to this process's stderr, never to the client.
+"""
+
+from __future__ import annotations
+
+import errno
+import multiprocessing
+import queue
+import sys
+import traceback
+from pathlib import Path
+
+GENERIC_FAILURE = "The capture failed unexpectedly. Details are in the terminal running the lab."
+OOM_MESSAGE = (
+    "This computer ran out of memory. Try a smaller model or fewer new tokens, "
+    "or close other programs."
+)
+DISK_MESSAGE = "The disk filled up while saving the recording. Free some space and try again."
+LOAD_FAILURE = (
+    "This model could not be loaded. Its files may be incomplete "
+    "or in a format the lab does not support."
+)
+
+
+def _is_oom(exc: BaseException) -> bool:
+    if isinstance(exc, MemoryError):
+        return True
+    torch = sys.modules.get("torch")
+    oom = getattr(torch, "OutOfMemoryError", None) if torch is not None else None
+    return oom is not None and isinstance(exc, oom)
+
+
+def classify(exc: BaseException, *, loading: bool = False) -> tuple[str, str]:
+    """Map an exception to a ``(code, plain message)`` pair from the lab's error codes."""
+    from ..capture.session import PromptTooLong
+
+    if isinstance(exc, PromptTooLong):
+        return "prompt_too_long", (
+            f"The prompt is {exc.n} tokens long; the limit is {exc.limit} tokens."
+        )
+    if _is_oom(exc):
+        return "out_of_memory", OOM_MESSAGE
+    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+        return "disk_full", DISK_MESSAGE
+    if loading:
+        return "unsupported_model", LOAD_FAILURE
+    return "capture_failed", GENERIC_FAILURE
+
+
+class _ModelCache:
+    """Keeps the most recently loaded model, keyed by (resolved path, dtype, device)."""
+
+    def __init__(self):
+        self.key = None
+        self.value = None
+
+    def get(self, path: str, dtype: str, device: str):
+        from ..capture.model_io import load_model
+
+        key = (path, dtype, device)
+        if self.key != key:
+            self.key = self.value = None  # free the old model before loading the next
+            model, tok = load_model(path, None, dtype)
+            if device != "cpu":  # hook for cuda/mps; the manager never auto-selects it
+                model = model.to(device)
+            self.key, self.value = key, (model, tok)
+        return self.value
+
+
+def _run(cmd: dict, evt_q, stop, cache: _ModelCache) -> dict:
+    from ..capture.session import Cancelled, CaptureRequest, capture_to_file
+
+    job_id = cmd["job_id"]
+    if stop.is_set():
+        return {"outcome": "cancelled"}
+    try:
+        model, tok = cache.get(cmd["path"], cmd["dtype"], cmd["device"])
+    except BaseException as exc:
+        if isinstance(exc, KeyboardInterrupt):
+            raise
+        traceback.print_exc()
+        cache.key = cache.value = None
+        code, message = classify(exc, loading=True)
+        return {"outcome": "failed", "error": code, "message": message}
+
+    def on_event(event: dict) -> None:
+        evt_q.put((job_id, "event", event))
+
+    try:
+        result = capture_to_file(
+            model,
+            tok,
+            CaptureRequest(**cmd["request"]),
+            out=Path(cmd["out"]),
+            model_id=cmd["model_id"],
+            revision=cmd["revision"],
+            dtype=cmd["dtype"],
+            device=cmd["device"],
+            on_event=on_event,
+            should_stop=stop.is_set,
+        )
+    except BaseException as exc:
+        if isinstance(exc, KeyboardInterrupt):
+            raise
+        traceback.print_exc()
+        if _is_oom(exc):
+            cache.key = cache.value = None
+        code, message = classify(exc)
+        return {"outcome": "failed", "error": code, "message": message}
+    if isinstance(result, Cancelled):
+        return {"outcome": "cancelled"}
+    return {
+        "outcome": "complete",
+        "n_tokens": result.n_tokens,
+        "stop_reason": result.stop_reason,
+    }
+
+
+def worker_main(cmd_q, evt_q, stop) -> None:
+    """Serve run commands until told to shut down or the parent process goes away."""
+    cache = _ModelCache()
+    parent = multiprocessing.parent_process()
+    while True:
+        try:
+            cmd = cmd_q.get(timeout=1.0)
+        except queue.Empty:
+            if parent is not None and not parent.is_alive():
+                return  # never outlive the service
+            continue
+        except (EOFError, OSError):
+            return
+        if cmd.get("op") != "run":
+            return
+        outcome = _run(cmd, evt_q, stop, cache)
+        evt_q.put((cmd["job_id"], "done", outcome))

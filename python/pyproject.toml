@@ -38,7 +38,10 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["network: needs a tokenizer downloaded from the Hugging Face hub (skips if unavailable)"]
+markers = [
+  "network: needs a tokenizer downloaded from the Hugging Face hub (skips if unavailable)",
+  "worker: spawns the real capture worker process (slow: imports torch)",
+]
 
 [tool.ruff]
 line-length = 100
