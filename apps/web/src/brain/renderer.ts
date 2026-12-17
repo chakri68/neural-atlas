@@ -42,6 +42,8 @@ export interface BrainRendererLike {
   setGrey(layerOffset: number, count: number): void;
   setHighlight(selected: number, hovered: number): void;
   render(cam: OrbitCamera, now: number): boolean;
+  /** Most points the renderer can draw, if known. */
+  readonly maxPoints?: number;
   resize(w: number, h: number, dpr: number): void;
   destroy(): void;
 }
@@ -469,6 +471,12 @@ export class BrainRenderer implements BrainRendererLike {
     this.dpr = dpr > 0 ? dpr : 1;
     this.canvas.width = Math.max(1, Math.round(this.width * this.dpr));
     this.canvas.height = Math.max(1, Math.round(this.height * this.dpr));
+  }
+
+  /** Most points the colour texture can hold: TEX_WIDTH × MAX_TEXTURE_SIZE rows. */
+  get maxPoints(): number {
+    const rows = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number;
+    return TEX_WIDTH * (rows > 0 ? rows : 2048);
   }
 
   /** Point count and texture rows, for debugging and tests. */

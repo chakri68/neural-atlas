@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { createHandlers } from "./handlers";
+import { contentDigest, createHandlers } from "./handlers";
 import { ArchiveTraceProvider } from "./provider";
 import { serve } from "./rpc";
 import { blobOf, editJson, fixture, readZip, rewriteZip } from "./testing/zip";
@@ -164,5 +164,20 @@ describe("getNeuronColours", () => {
     expect(c.layers.every((l) => !l.recorded)).toBe(true);
     expect(c.layers[0]!.rgba.every((b) => b === 0)).toBe(true);
     p.close();
+  });
+});
+
+describe("summary digest", () => {
+  it("is present, stable across opens, and tracks the checksums", async () => {
+    const a = (await opened()).summary.digest;
+    const b = (await opened()).summary.digest;
+    expect(a).toMatch(/^[0-9a-f]{8,}$/);
+    expect(b).toBe(a);
+    expect(contentDigest({ "x.json": "11", "y.json": "22" })).toBe(
+      contentDigest({ "y.json": "22", "x.json": "11" }),
+    );
+    expect(contentDigest({ "x.json": "11" })).not.toBe(
+      contentDigest({ "x.json": "12" }),
+    );
   });
 });

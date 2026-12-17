@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const webgl = vi.hoisted(() => ({ ok: true }));
-vi.mock("./webgl", () => ({ hasWebGL2: () => webgl.ok }));
+vi.mock("./webgl", () => ({
+  hasWebGL2: () => webgl.ok,
+  hasFastWebGL2: () => webgl.ok,
+}));
 
 import { ViewSwitcher } from "./ViewSwitcher";
 

@@ -31,6 +31,11 @@ import { BrainRenderer } from "./renderer";
 import "./brain.css";
 
 export const WEBGL2_MESSAGE = "Brain view needs WebGL2.";
+export const TOO_MANY_MESSAGE = "Too many neurons for the Brain view.";
+export const CONTEXT_LOST_MESSAGE =
+  "Brain view lost its graphics context. Click to reload.";
+
+type Failure = "webgl2" | "tooMany" | "lost";
 
 const ROTATE_RAD_PER_S = 0.05;
 const ROTATE_IDLE_MS = 3000;
@@ -98,6 +103,8 @@ interface Engine {
   destroyed: boolean;
   /** Eases (or, under reduced motion, jumps) the camera to a target. */
   moveCamera(to: OrbitCamera): void;
+  /** The kind handed to the controller. */
+  kind: string;
   /** Re-arms the idle auto-rotation timer. */
   scheduleIdle(): void;
 }
@@ -139,7 +146,8 @@ export function BrainCanvas(props: BrainCanvasProps) {
   const propsRef = useRef(props);
   const wakeRef = useRef<() => void>(() => {});
   const [started, setStarted] = useState(props.active);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [epoch, setEpoch] = useState(0);
   const [progress, setProgress] = useState<LayoutProgress | null>(null);
   const [layers, setLayers] = useState<number[]>([]);
 
@@ -160,8 +168,8 @@ export function BrainCanvas(props: BrainCanvasProps) {
       renderer = new BrainRenderer(canvas);
     } catch (e) {
       if ((e as Error).message !== "webgl2") console.error(e);
-      setFailed(true);
-      propsRef.current.onUnavailable();
+      setFailure("webgl2");
+      if (propsRef.current.active) propsRef.current.onUnavailable();
       return;
     }
     const now = () => performance.now();
@@ -188,11 +196,13 @@ export function BrainCanvas(props: BrainCanvasProps) {
       destroyed: false,
       moveCamera: () => {},
       scheduleIdle: () => {},
+      kind: propsRef.current.kind,
     };
     const reduced = () => prefersReducedMotion();
     const p0 = propsRef.current;
     e.controller = new BrainController(p0.provider, p0.summary, renderer, {
       now,
+      maxPoints: renderer.maxPoints,
       reducedMotion: reduced,
       onChange: () => {
         const pr = e.controller.layoutProgress();
@@ -216,6 +226,8 @@ export function BrainCanvas(props: BrainCanvasProps) {
       !document.hidden &&
       e.drag === null &&
       e.camAnim === null &&
+      // Rotating under a hovered neuron would leave its hover card stale.
+      e.hovered < 0 &&
       t - e.lastInput >= ROTATE_IDLE_MS;
 
     const scheduleIdle = () => {
@@ -453,8 +465,9 @@ export function BrainCanvas(props: BrainCanvasProps) {
     };
     const onLost = (ev: Event) => {
       ev.preventDefault();
-      setFailed(true);
-      propsRef.current.onUnavailable();
+      setFailure("lost");
+      // Only a visible Brain hands over to another view; a hidden one waits for a click.
+      if (propsRef.current.active) propsRef.current.onUnavailable();
     };
     const onVisibility = () => {
       if (!document.hidden) {
@@ -520,13 +533,19 @@ export function BrainCanvas(props: BrainCanvasProps) {
 
     e.controller.setKind(p0.kind);
     setLayers(Array.from({ length: e.controller.layers }, (_, l) => l));
-    e.controller.setColourParams({
-      position: p0.position,
-      transform: p0.transform,
-      palette: p0.palette,
-      scaleMode: p0.scaleMode,
-      dimTemplates: p0.dimTemplates,
-    });
+    if (e.controller.tooMany) {
+      setFailure("tooMany");
+      if (p0.active) p0.onUnavailable();
+    } else setFailure(null);
+    // A hidden Brain fetches nothing; showing it applies the current params.
+    if (p0.active)
+      e.controller.setColourParams({
+        position: p0.position,
+        transform: p0.transform,
+        palette: p0.palette,
+        scaleMode: p0.scaleMode,
+        dimTemplates: p0.dimTemplates,
+      });
     scheduleIdle();
     wake();
 
@@ -550,19 +569,27 @@ export function BrainCanvas(props: BrainCanvasProps) {
       if (engineRef.current === e) engineRef.current = null;
       wakeRef.current = () => {};
     };
-  }, [started, props.provider, props.summary]);
+  }, [started, epoch, props.provider, props.summary]);
 
   // Kind.
   useEffect(() => {
     const e = engineRef.current;
-    if (!e) return;
+    if (!e || e.kind === props.kind) return;
+    e.kind = props.kind;
     e.controller.setKind(props.kind);
     setLayers(Array.from({ length: e.controller.layers }, (_, l) => l));
+    if (e.controller.tooMany) {
+      setFailure("tooMany");
+      if (propsRef.current.active) propsRef.current.onUnavailable();
+    } else setFailure((f) => (f === "tooMany" ? null : f));
   }, [props.kind]);
 
   // Colours follow the token and colour settings.
-  const { position, transform, palette, scaleMode, dimTemplates } = props;
+  const { active, position, transform, palette, scaleMode, dimTemplates } =
+    props;
   useEffect(() => {
+    // Hidden: no colour requests at all; on showing, the current params apply.
+    if (!active) return;
     engineRef.current?.controller.setColourParams({
       position,
       transform,
@@ -570,7 +597,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
       scaleMode,
       dimTemplates,
     });
-  }, [position, transform, palette, scaleMode, dimTemplates]);
+  }, [active, position, transform, palette, scaleMode, dimTemplates]);
 
   // Selection ring.
   const selKey = props.selection ? JSON.stringify(props.selection) : "";
@@ -635,10 +662,22 @@ export function BrainCanvas(props: BrainCanvasProps) {
 
   return (
     <div ref={hostRef} className="brain-canvas">
-      <canvas ref={canvasRef} aria-label="Brain view" />
-      {failed ? (
+      {/* A fresh canvas per reload: a lost context cannot be reused. */}
+      <canvas key={epoch} ref={canvasRef} aria-label="Brain view" />
+      {failure === "lost" ? (
+        <button
+          type="button"
+          className="brain-fallback brain-lost"
+          onClick={() => {
+            setFailure(null);
+            setEpoch((n) => n + 1);
+          }}
+        >
+          {CONTEXT_LOST_MESSAGE}
+        </button>
+      ) : failure !== null ? (
         <div className="brain-fallback" role="alert">
-          {WEBGL2_MESSAGE}
+          {failure === "tooMany" ? TOO_MANY_MESSAGE : WEBGL2_MESSAGE}
         </div>
       ) : (
         <>

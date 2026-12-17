@@ -194,6 +194,71 @@ describe("BrainController layout", () => {
   });
 });
 
+describe("BrainController limits and cache key", () => {
+  it("refuses a model with too many neurons: no positions, no requests", async () => {
+    const p = fakeProvider();
+    const rr = fakeRenderer();
+    const s = summary();
+    const huge = {
+      ...s,
+      model: {
+        components: s.model.components.map((c) =>
+          c.kind === KIND ? { ...c, width: 3_000_000 } : c,
+        ),
+      },
+    };
+    const c = new BrainController(p.provider, huge, rr.r, {
+      now: () => 0,
+      reducedMotion: () => true,
+    });
+    c.setKind(KIND);
+    c.setColourParams(params(3));
+    await flush();
+    expect(c.tooMany).toBe(true);
+    expect(rr.calls.filter((x) => x.op === "setPositions")).toHaveLength(0);
+    expect(p.layouts).toHaveLength(0);
+    expect(p.colours).toHaveLength(0);
+  });
+
+  it("refuses past the renderer's texture limit", () => {
+    const p = fakeProvider();
+    const rr = fakeRenderer();
+    const c = new BrainController(p.provider, summary(), rr.r, {
+      now: () => 0,
+      reducedMotion: () => true,
+      maxPoints: 50,
+    });
+    c.setKind(KIND);
+    expect(c.tooMany).toBe(true);
+    c.setKind(OTHER); // 16 points fit
+    expect(c.tooMany).toBe(false);
+    expect(c.points).toBe(16);
+  });
+
+  it("keys the layout cache by content digest, not trace_id alone", async () => {
+    const run = async (digest: string) => {
+      const p = fakeProvider();
+      const rr = fakeRenderer();
+      const c = new BrainController(
+        p.provider,
+        { ...summary(), digest },
+        rr.r,
+        { now: () => 0, reducedMotion: () => true },
+      );
+      c.setKind(KIND);
+      for (let i = 0; i < 4; i++) {
+        await flush();
+        for (const x of p.layouts.splice(0))
+          x.resolve(layoutOf(x.req.layer, 48));
+      }
+      return vi.mocked(p.provider.getBrainLayout).mock.calls.length;
+    };
+    expect(await run("aaa")).toBe(2);
+    expect(await run("aaa")).toBe(0);
+    expect(await run("bbb")).toBe(2);
+  });
+});
+
 describe("BrainController colours", () => {
   const coloured = (calls: { op: string; args: unknown[] }[]) =>
     calls

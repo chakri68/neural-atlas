@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { handleKey } from "./keyboard";
 import type { WorkspaceStore } from "./store";
 
-vi.mock("./webgl", () => ({ hasWebGL2: () => true }));
+vi.mock("./webgl", () => ({
+  hasWebGL2: () => true,
+  hasFastWebGL2: () => true,
+}));
 
 const fakeStore = () => {
   const state = { setView: vi.fn(), toggleView: vi.fn() };

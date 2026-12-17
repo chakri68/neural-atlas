@@ -3,7 +3,7 @@ import { withViewTransition } from "../app/motion";
 import type { CameraCommand, Cell, HoverCell } from "../atlas/AtlasCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceSummary } from "../trace/provider";
-import { hasWebGL2 } from "./webgl";
+import { hasFastWebGL2 } from "./webgl";
 
 export const NOTICE_KEY = "na.notice.v1";
 export const SPEEDS = [1, 2, 4, 8] as const;
@@ -69,7 +69,15 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
     (t) => t.phase === "generated",
   );
   return createStore<WorkspaceState>()((set, get) => {
-    let requested: View = hasWebGL2() ? "brain" : "overview";
+    let requested: View = hasFastWebGL2() ? "brain" : "overview";
+    const postCamera = (type: CameraCommand["type"], target?: Cell) =>
+      set({
+        camera: {
+          type,
+          ...(target && { target }),
+          nonce: (get().camera?.nonce ?? 0) + 1,
+        },
+      });
     const applyView = (v: View) =>
       set({
         view: v,
@@ -78,7 +86,7 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
       });
     return {
       tokenCount: n,
-      // First open: the brain when WebGL2 exists, else the layer x token overview.
+      // First open: the brain with hardware WebGL2, else the layer x token overview.
       view: requested,
       atlasView: "overview",
       position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
@@ -130,7 +138,14 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
       // which always applies the latest request, so the last key pressed wins.
       setView: (v) => {
         requested = v;
-        withViewTransition(() => applyView(requested));
+        withViewTransition(() => {
+          const from = get().view;
+          applyView(requested);
+          // Brain to Neurons: bring the selected neuron into view, in the same transition.
+          const sel = get().selection;
+          if (from === "brain" && requested === "units" && sel && "unit" in sel)
+            postCamera("focus", sel);
+        });
       },
       toggleView: () => {
         requested = requested === "overview" ? "units" : "overview";
@@ -149,14 +164,7 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
       toggleRight: () =>
         withViewTransition(() => set({ rightOpen: !get().rightOpen })),
       camCommand: (type, target) => {
-        const post = () =>
-          set({
-            camera: {
-              type,
-              ...(target && { target }),
-              nonce: (get().camera?.nonce ?? 0) + 1,
-            },
-          });
+        const post = () => postCamera(type, target);
         if (type === "focus" && get().view === "brain") {
           // Block focus lives in the grids: switch there, then focus once the engine is active.
           requested = "units";

@@ -6,12 +6,15 @@ vi.mock("../app/motion", () => ({
 }));
 
 import { withViewTransition } from "../app/motion";
-import { hasWebGL2 } from "./webgl";
+import { hasFastWebGL2 } from "./webgl";
 import { fakeSummary } from "./testing";
 import { createWorkspaceStore } from "./store";
 
-vi.mock("./webgl", () => ({ hasWebGL2: vi.fn(() => true) }));
-const gl = vi.mocked(hasWebGL2);
+vi.mock("./webgl", () => ({
+  hasWebGL2: vi.fn(() => true),
+  hasFastWebGL2: vi.fn(() => true),
+}));
+const gl = vi.mocked(hasFastWebGL2);
 const wvt = vi.mocked(withViewTransition);
 
 beforeEach(() => {
@@ -21,7 +24,7 @@ beforeEach(() => {
 });
 
 describe("views", () => {
-  it("defaults to brain with WebGL2, else overview", () => {
+  it("defaults to brain with hardware WebGL2, else overview", () => {
     expect(createWorkspaceStore(fakeSummary()).getState().view).toBe("brain");
     gl.mockReturnValue(false);
     expect(createWorkspaceStore(fakeSummary()).getState().view).toBe(
@@ -123,6 +126,27 @@ describe("camera commands in Brain", () => {
     st.getState().camCommand("focus", { layer: 1, unit: 0 });
     expect(st.getState().view).toBe("units");
     expect(st.getState().camera?.type).toBe("focus");
+  });
+  it("Brain to Neurons with a selected unit focuses it in the same transition", () => {
+    const st = createWorkspaceStore(fakeSummary());
+    st.getState().select({ layer: 1, unit: 7 });
+    wvt.mockClear();
+    st.getState().setView("units");
+    expect(wvt).toHaveBeenCalledTimes(1);
+    expect(st.getState().view).toBe("units");
+    expect(st.getState().camera).toMatchObject({
+      type: "focus",
+      target: { layer: 1, unit: 7 },
+    });
+  });
+  it("no focus when the selection is a column or the switch is not from Brain", () => {
+    const st = createWorkspaceStore(fakeSummary());
+    st.getState().setView("units");
+    expect(st.getState().camera).toBeNull();
+    st.getState().select({ layer: 1, unit: 7 });
+    st.getState().setView("overview");
+    st.getState().setView("units");
+    expect(st.getState().camera).toBeNull();
   });
   it("fit and zoom stay in Brain", () => {
     const st = createWorkspaceStore(fakeSummary());

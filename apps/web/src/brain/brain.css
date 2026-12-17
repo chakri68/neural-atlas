@@ -60,3 +60,9 @@
   color: var(--warn);
   background: var(--panel);
 }
+.brain-lost {
+  width: 100%;
+  border: 1px solid var(--border);
+  font: inherit;
+  cursor: pointer;
+}

@@ -22,6 +22,8 @@ import type { BrainRendererLike } from "./renderer";
 
 export const EASE_MS = 180;
 export const COLOUR_CACHE_SIZE = 8;
+/** Upper bound on points, whatever the GPU allows. */
+export const MAX_BRAIN_POINTS = 4_000_000;
 /** Longest a layout request waits for the first colours of a kind. */
 export const COLOUR_GATE_MS = 300;
 
@@ -36,6 +38,8 @@ export interface ColourParams {
 export interface BrainControllerOpts {
   now(): number;
   reducedMotion(): boolean;
+  /** The renderer's point limit (texture width × max texture height). */
+  maxPoints?: number;
   /** Called when positions, colours or progress change (the view should redraw). */
   onChange?(): void;
 }
@@ -103,6 +107,7 @@ export class BrainController {
   private shownGrey: [number, number][] = [];
   private lastStepMs: number | null = null;
   private destroyed = false;
+  private refused = false;
 
   constructor(
     private readonly provider: TraceProvider,
@@ -132,7 +137,23 @@ export class BrainController {
     }
     this.total = o;
 
-    const key = `${summary.manifest.trace_id}\0${kind}`;
+    // A crafted file can declare huge widths: refuse before allocating anything.
+    const max = Math.min(MAX_BRAIN_POINTS, this.opts.maxPoints ?? Infinity);
+    this.refused = o > max;
+    if (this.refused) {
+      this.widths = [];
+      this.offsets = [];
+      this.total = 0;
+      this.layout = null;
+      this.shownKey = null;
+      this.shownPosition = null;
+      for (const f of this.inflight.values()) f.ctrl.abort();
+      this.inflight.clear();
+      this.changed();
+      return;
+    }
+
+    const key = `${summary.manifest.trace_id}\0${summary.digest ?? ""}\0${kind}`;
     let entry = layoutCache.get(key);
     if (entry) {
       layoutCache.delete(key);
@@ -255,7 +276,7 @@ export class BrainController {
   setColourParams(p: ColourParams): void {
     if (this.destroyed) return;
     this.params = p;
-    if (this.kind === null) return;
+    if (this.kind === null || this.refused) return;
     const key = this.colourKey(p);
     const nextKey =
       p.position + 1 < this.summary.tokens.length
@@ -392,6 +413,11 @@ export class BrainController {
     this.colourCache.set(key, e);
     while (this.colourCache.size > COLOUR_CACHE_SIZE)
       this.colourCache.delete(this.colourCache.keys().next().value!);
+  }
+
+  /** True when the current kind has too many neurons to draw. */
+  get tooMany(): boolean {
+    return this.refused;
   }
 
   /** Position whose colours are on screen, or null. */

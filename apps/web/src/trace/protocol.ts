@@ -18,6 +18,11 @@ export interface TraceSummary {
     recordedPositions: number;
     metrics: ("abs" | "signed")[];
   };
+  /**
+   * Content digest of the archive: a hash over checksums.json's entries, so
+   * two files with the same trace_id but different contents differ.
+   */
+  digest?: string;
 }
 
 export interface UnitTileRequest {

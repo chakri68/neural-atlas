@@ -41,7 +41,10 @@ vi.mock("../atlas/AtlasCanvas", () => ({
   ),
 }));
 
-vi.mock("./webgl", () => ({ hasWebGL2: () => webgl.ok }));
+vi.mock("./webgl", () => ({
+  hasWebGL2: () => webgl.ok,
+  hasFastWebGL2: () => webgl.ok,
+}));
 
 // jsdom has no WebGL2: a real BrainCanvas would fall back and switch to the overview.
 vi.mock("../brain/BrainCanvas", () => ({

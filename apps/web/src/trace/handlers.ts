@@ -33,6 +33,24 @@ export const LRU_BYTES = 256 * 1024 * 1024;
 
 const DIM_ALPHA = 0.35;
 
+/**
+ * Order-independent 64-bit FNV-1a digest (hex) over `name:hash` pairs, such
+ * as checksums.json's entries: any content change changes some hash.
+ */
+export function contentDigest(entries: Record<string, string>): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (const name of Object.keys(entries).sort()) {
+    const line = `${name}:${entries[name]}\n`;
+    for (let i = 0; i < line.length; i++) {
+      const c = line.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ c, 0x5bd1e995) >>> 0;
+    }
+  }
+  return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+}
+
 export function createHandlers(lruBytes = LRU_BYTES): Record<string, Handler> {
   let archive: NatlasArchive | undefined;
   let generation = 0;
@@ -110,6 +128,7 @@ export function createHandlers(lruBytes = LRU_BYTES): Record<string, Handler> {
           recordedPositions: a.tokens.filter((t) => t.recorded).length,
           metrics: ["abs", "signed"],
         },
+        digest: contentDigest(a.checksums.entries),
       };
       return summary;
     },
