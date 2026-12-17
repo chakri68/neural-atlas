@@ -4,7 +4,9 @@ Protocol (module-internal, shared with ``jobs.py``):
 
 - commands in: ``{"op": "run", "job_id", "path", "model_id", "revision", "dtype", "device",
   "out", "request": {CaptureRequest fields}}`` or ``{"op": "shutdown"}``;
-- messages out: ``(job_id, "event", event_dict)`` for every capture event, and exactly one
+- messages out: ``(job_id, "loaded", {"cached": bool})`` once the model is ready (``cached``
+  is True when the previous run's model was reused), ``(job_id, "event", event_dict)`` for
+  every capture event, and exactly one
   ``(job_id, "done", outcome)`` per run, where ``outcome`` is ``{"outcome": "complete",
   "n_tokens", "stop_reason"}``, ``{"outcome": "cancelled"}`` or ``{"outcome": "failed",
   "error", "message"}``.
@@ -65,12 +67,14 @@ class _ModelCache:
     def __init__(self):
         self.key = None
         self.value = None
+        self.hit = False
 
     def get(self, path: str, dtype: str, device: str):
         from ..capture.model_io import load_model
 
         key = (path, dtype, device)
-        if self.key != key:
+        self.hit = self.key == key
+        if not self.hit:
             self.key = self.value = None  # free the old model before loading the next
             model, tok = load_model(path, None, dtype)
             if device != "cpu":  # hook for cuda/mps; the manager never auto-selects it
@@ -94,6 +98,8 @@ def _run(cmd: dict, evt_q, stop, cache: _ModelCache) -> dict:
         cache.key = cache.value = None
         code, message = classify(exc, loading=True)
         return {"outcome": "failed", "error": code, "message": message}
+
+    evt_q.put((job_id, "loaded", {"cached": cache.hit}))
 
     def on_event(event: dict) -> None:
         evt_q.put((job_id, "event", event))

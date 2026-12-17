@@ -38,6 +38,9 @@ log = logging.getLogger(__name__)
 TERMINAL = frozenset({"complete", "cancelled", "failed"})
 DISK_HEADROOM = 1.25
 CANCEL_GRACE_S = 10.0
+MAX_NEW_TOKENS = 128
+MAX_PROMPT_TOKENS = 256
+PROFILES = ("standard", "detailed")
 _POLL_S = 0.1
 
 DEAD_WORKER_MESSAGE = (
@@ -76,6 +79,7 @@ class Job:
     file: str | None = None  # basename under out_dir, set when complete
     error: dict[str, str] | None = None  # {"error": code, "message": plain text}
     events: list[Event] = field(default_factory=list)
+    model_cached: bool | None = None  # True when the worker reused an already-loaded model
     # driver-private state
     _out: Path | None = field(default=None, repr=False)
     _cancel_requested: bool = field(default=False, repr=False)
@@ -112,6 +116,24 @@ def recording_name(out_dir: Path, prompt: str, now: datetime) -> str:
         n += 1
         name = f"{base}-{n}.natlas"
     return name
+
+
+def _int_in(value: Any, low: int, high: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+def validate_request(req: CaptureRequest) -> None:
+    """Raise ``ValueError`` with a plain message if ``req`` is outside the lab's limits."""
+    if not _int_in(req.max_new_tokens, 1, MAX_NEW_TOKENS):
+        raise ValueError(f"New tokens must be a whole number from 1 to {MAX_NEW_TOKENS}.")
+    if not _int_in(req.max_prompt_tokens, 1, MAX_PROMPT_TOKENS):
+        raise ValueError(
+            f"The prompt token limit must be a whole number from 1 to {MAX_PROMPT_TOKENS}."
+        )
+    if req.profile not in PROFILES:
+        raise ValueError("The profile must be standard or detailed.")
+    if not isinstance(req.prompt, str) or not req.prompt.strip():
+        raise ValueError("The prompt is empty.")
 
 
 def _mb(n: float) -> str:
@@ -153,7 +175,9 @@ class JobManager:
 
     def start(self, model_id: str, req: CaptureRequest) -> Job:
         """Queue a capture. Raises ``UnknownModel`` for an unlisted id and ``Busy`` if a job is
-        active. An unusable model gives a job that has already failed (``unsupported_model``)."""
+        active, and ``ValueError`` for a request outside the limits. An unusable model gives a
+        job that has already failed (``unsupported_model``)."""
+        validate_request(req)
         try:
             resolved: ResolvedModel | None = self.registry.resolve(model_id)
             not_usable = None
@@ -255,14 +279,29 @@ class JobManager:
             )
             return list(job.events[max(seq, 0) :])
 
+    # Every terminal transition goes through these three methods, each guarded under the lock,
+    # so a job never gets more than one terminal event.
+
     def _fail(self, job: Job, code: str, message: str) -> None:
         with self._cond:
+            if job.state in TERMINAL:
+                return
             job.error = {"error": code, "message": message}
             self._emit(job, "error", dict(job.error))
             self._emit(job, "phase", {"state": "failed"})
 
     def _cancelled(self, job: Job) -> None:
-        self._emit(job, "phase", {"state": "cancelled"})
+        with self._cond:
+            if job.state not in TERMINAL:
+                self._emit(job, "phase", {"state": "cancelled"})
+
+    def _complete(self, job: Job, data: dict[str, Any]) -> None:
+        with self._cond:
+            if job.state in TERMINAL:
+                return
+            job.file = data["file"]
+            job.state = "complete"
+            self._emit(job, "complete", data)
 
     # -- driver --------------------------------------------------------------------------------------
 
@@ -294,13 +333,17 @@ class JobManager:
                 }
             )
             self._pump(job, worker)
-        except Exception:
+        except BaseException as exc:
+            # Whatever happens, the job ends terminal so the manager is never stuck busy.
             log.exception("job %s failed in the runner", job.id)
-            if job._worker is not None:  # it may still be capturing: never leave it running
-                self._replace(job._worker)
-            self._cleanup(job)
-            if job.state not in TERMINAL:
+            try:
+                if job._worker is not None:  # it may still be capturing: never leave it running
+                    self._replace(job._worker)
+                self._cleanup(job)
+            finally:
                 self._fail(job, "capture_failed", INTERNAL_MESSAGE)
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                raise
 
     def _preflight(self, job: Job, resolved: ResolvedModel) -> bool:
         """Estimate from config + tokenizer only, then check prompt length and free disk."""
@@ -348,24 +391,21 @@ class JobManager:
     def _pump(self, job: Job, worker: _Worker) -> None:
         while True:
             msg = self._next_message(worker)
-            if msg is not None:
-                job_id, kind, payload = msg
-                if job_id != job.id:
-                    continue
-                if kind == "event":
-                    self._relay(job, payload)
-                elif kind == "done":
-                    self._finish(job, payload)
-                    return
-                continue
+            if msg is not None and self._handle(job, msg):
+                return
+            # Checked on every iteration: a worker that ignores cancel may still be chatty.
+            deadline = job._cancel_deadline
+            if deadline is not None and time.monotonic() >= deadline:
+                log.warning("worker ignored cancel for %.1fs; killing it", self.cancel_grace)
+                self._replace(worker)
+                self._cleanup(job)
+                self._cancelled(job)
+                return
             if not worker.process.is_alive():
                 # Messages put just before exit may still be in the pipe: drain them first.
                 while (msg := self._next_message(worker)) is not None:
-                    if msg[0] == job.id and msg[1] == "done":
-                        self._finish(job, msg[2])
+                    if self._handle(job, msg):
                         return
-                    if msg[0] == job.id and msg[1] == "event":
-                        self._relay(job, msg[2])
                 self._replace(worker)
                 self._cleanup(job)
                 if job._cancel_requested:
@@ -374,13 +414,20 @@ class JobManager:
                     log.error("worker exited with code %s", worker.process.exitcode)
                     self._fail(job, "capture_failed", DEAD_WORKER_MESSAGE)
                 return
-            deadline = job._cancel_deadline
-            if deadline is not None and time.monotonic() >= deadline:
-                log.warning("worker ignored cancel for %.1fs; killing it", self.cancel_grace)
-                self._replace(worker)
-                self._cleanup(job)
-                self._cancelled(job)
-                return
+
+    def _handle(self, job: Job, msg) -> bool:
+        """Apply one worker message to ``job``; True once the run is over."""
+        job_id, kind, payload = msg
+        if job_id != job.id:
+            return False
+        if kind == "event":
+            self._relay(job, payload)
+        elif kind == "loaded":
+            job.model_cached = bool(payload["cached"])
+        elif kind == "done":
+            self._finish(job, payload)
+            return True
+        return False
 
     def _relay(self, job: Job, event: dict[str, Any]) -> None:
         self._emit(job, event["type"], {k: v for k, v in event.items() if k != "type"})
@@ -398,19 +445,19 @@ class JobManager:
         kind = outcome["outcome"]
         if kind == "complete":
             out = job._out
-            with self._cond:
-                job.file = out.name
-                job.state = "complete"
-                self._emit(
-                    job,
-                    "complete",
-                    {
-                        "file": out.name,
-                        "size_bytes": out.stat().st_size,
-                        "n_tokens": outcome["n_tokens"],
-                        "stop_reason": outcome["stop_reason"],
-                    },
-                )
+            try:  # everything that can fail, before the terminal transition
+                data = {
+                    "file": out.name,
+                    "size_bytes": out.stat().st_size,
+                    "n_tokens": int(outcome["n_tokens"]),
+                    "stop_reason": str(outcome["stop_reason"]),
+                }
+            except (OSError, KeyError, TypeError, ValueError):
+                log.exception("worker reported a recording that cannot be read")
+                self._cleanup(job)
+                self._fail(job, "capture_failed", INTERNAL_MESSAGE)
+                return
+            self._complete(job, data)
             return
         self._cleanup(job)
         if kind == "cancelled":

@@ -59,6 +59,31 @@ def crash_worker(cmd_q, evt_q, stop):
     os.kill(os.getpid(), signal.SIGKILL)
 
 
+def chatty_worker(cmd_q, evt_q, stop):
+    """Ignores cancellation but keeps emitting a token every 50 ms, with partial files on disk."""
+    cmd = cmd_q.get()
+    out = Path(cmd["out"])
+    (out.parent / f".natlas-tmp-{out.name}.partial").write_bytes(b"x")
+    (out.parent / f".natlas-tmp-{out.name}.chunks.abc").mkdir()
+    evt_q.put((cmd["job_id"], "event", {"type": "phase", "state": "prefill"}))
+    i = 0
+    while True:
+        tok = {"type": "token", "position": i, "piece": "a", "token_id": 5, "phase": "generated"}
+        evt_q.put((cmd["job_id"], "event", tok))
+        i += 1
+        time.sleep(0.05)
+
+
+def lying_worker(cmd_q, evt_q, stop):
+    """Reports success without writing the recording."""
+    while True:
+        cmd = cmd_q.get()
+        if cmd.get("op") != "run":
+            return
+        done = {"outcome": "complete", "n_tokens": 3, "stop_reason": "max_new_tokens"}
+        evt_q.put((cmd["job_id"], "done", done))
+
+
 class Factory:
     """Hands out workers running ``targets`` in order, then the slow real worker."""
 
@@ -126,6 +151,15 @@ def leftovers(out_dir: Path):
     )
 
 
+def terminal_count(job):
+    return sum(
+        1
+        for e in job.events
+        if e.type in ("complete", "error")
+        or (e.type == "phase" and e.data["state"] in ("cancelled", "failed"))
+    ) - sum(1 for e in job.events if e.type == "error")  # error + phase failed count once
+
+
 def phases(job):
     return [e.data["state"] for e in job.events if e.type == "phase"]
 
@@ -148,6 +182,70 @@ def test_recording_name_slug_and_collisions(tmp_path):
     assert set(slug) <= set("abcdefghijklmnopqrstuvwxyz0123456789-")
     assert 0 < len(slug) <= 40 and not slug.startswith("-") and not slug.endswith("-")
     assert recording_name(tmp_path, "   ", now) == "20261217-090507-recording.natlas"
+
+
+@pytest.mark.parametrize(
+    "req",
+    [
+        CaptureRequest(PROMPT, max_new_tokens=0),
+        CaptureRequest(PROMPT, max_new_tokens=129),
+        CaptureRequest(PROMPT, max_prompt_tokens=0),
+        CaptureRequest(PROMPT, max_prompt_tokens=257),
+        CaptureRequest(PROMPT, profile="compact"),
+    ],
+)
+def test_start_rejects_out_of_range_requests(registry, tmp_path, req):
+    factory = Factory()
+    mgr = JobManager(registry, tmp_path, worker_factory=factory)
+    with pytest.raises(ValueError) as info:
+        mgr.start(model_id(registry, "tiny"), req)
+    assert str(info.value) and "/" not in str(info.value)
+    assert mgr._jobs == {} and mgr._active is None and factory.calls == 0
+    mgr.shutdown()
+
+
+def test_start_accepts_limits(registry, tmp_path, monkeypatch):
+    mgr = JobManager(registry, tmp_path, worker_factory=Factory())
+    monkeypatch.setattr(mgr, "_drive", lambda job, resolved: None)
+    for req in (
+        CaptureRequest(PROMPT, max_new_tokens=1, max_prompt_tokens=1),
+        CaptureRequest(PROMPT, max_new_tokens=128, max_prompt_tokens=256, profile="detailed"),
+    ):
+        job = mgr.start(model_id(registry, "tiny"), req)
+        mgr._active = None  # nothing runs: free the slot for the next start
+        assert job.state == "queued"
+    mgr.shutdown()
+
+
+class Boom(BaseException):
+    pass
+
+
+# SystemExit is re-raised after the job is failed, so the thread reports it: expected here.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+@pytest.mark.parametrize("exc", [Boom, SystemExit])
+def test_runner_crash_ends_job_and_frees_manager(registry, tmp_path, monkeypatch, exc):
+    mgr = JobManager(registry, tmp_path, worker_factory=Factory())
+
+    def boom(job, resolved):
+        raise exc()
+
+    monkeypatch.setattr(mgr, "_preflight", boom)
+    job = wait_done(mgr, mgr.start(model_id(registry, "tiny"), CaptureRequest(PROMPT)).id)
+    assert job.state == "failed" and job.error["error"] == "capture_failed"
+    assert terminal_count(job) == 1
+    monkeypatch.setattr(mgr, "_preflight", lambda job, resolved: False)
+    mgr.start(model_id(registry, "tiny"), CaptureRequest(PROMPT))  # not Busy
+    mgr.shutdown()
+
+
+def test_single_terminal_event_even_if_failed_twice(registry, tmp_path):
+    mgr = JobManager(registry, tmp_path, worker_factory=Factory())
+    job = mgr.start(model_id(registry, "mixtral"), CaptureRequest(PROMPT))
+    mgr._fail(job, "capture_failed", "again")
+    mgr._cancelled(job)
+    assert terminal_count(job) == 1 and job.error["error"] == "unsupported_model"
+    mgr.shutdown()
 
 
 # -- failures that never reach the worker -----------------------------------------------------------
@@ -208,6 +306,7 @@ def test_full_run(manager, registry):
     assert first and first[0].seq == 1 and first[0].data == {"state": "queued"}
     job = wait_done(manager, job.id)
     assert job.state == "complete", job.error
+    assert job.model_cached is False
     assert phases(job) == ["queued", "loading", "prefill", "decoding", "finalizing"]
     assert [e.seq for e in job.events] == list(range(1, len(job.events) + 1))
     last = job.events[-1]
@@ -287,6 +386,49 @@ def test_dead_worker_fails_job_and_is_replaced(registry, tmp_path):
         nxt = wait_done(mgr, mgr.start(tiny, CaptureRequest(PROMPT, max_new_tokens=3)).id)
         assert nxt.state == "complete", nxt.error
         assert factory.calls == 2
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_second_job_reuses_loaded_model(manager, registry):
+    tiny = model_id(registry, "tiny")
+    job = wait_done(manager, manager.start(tiny, CaptureRequest(PROMPT, max_new_tokens=2)).id)
+    assert job.state == "complete" and job.model_cached is True
+
+
+@pytest.mark.worker
+def test_chatty_worker_ignoring_cancel_is_killed(registry, tmp_path):
+    factory = Factory(chatty_worker)
+    mgr = JobManager(registry, tmp_path, worker_factory=factory, cancel_grace=1.0)
+    try:
+        tiny = model_id(registry, "tiny")
+        job = mgr.start(tiny, CaptureRequest(PROMPT))
+        wait_for(lambda: any(e.type == "token" for e in mgr.get(job.id).events))
+        chatty = mgr._worker.process
+        t0 = time.monotonic()
+        mgr.cancel(job.id)
+        job = wait_done(mgr, job.id, timeout=10)
+        assert job.state == "cancelled"
+        assert time.monotonic() - t0 < 3.0
+        assert not chatty.is_alive() and mgr._worker is None
+        assert terminal_count(job) == 1
+        assert leftovers(tmp_path) == []
+        nxt = wait_done(mgr, mgr.start(tiny, CaptureRequest(PROMPT, max_new_tokens=3)).id)
+        assert nxt.state == "complete", nxt.error
+        assert factory.calls == 2
+    finally:
+        mgr.shutdown()
+
+
+@pytest.mark.worker
+def test_complete_without_file_fails_once(registry, tmp_path):
+    mgr = JobManager(registry, tmp_path, worker_factory=Factory(lying_worker))
+    try:
+        job = wait_done(mgr, mgr.start(model_id(registry, "tiny"), CaptureRequest(PROMPT)).id)
+        assert job.state == "failed" and job.error["error"] == "capture_failed"
+        assert job.file is None and not any(e.type == "complete" for e in job.events)
+        assert terminal_count(job) == 1
     finally:
         mgr.shutdown()
 
