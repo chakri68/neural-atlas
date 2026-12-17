@@ -17,7 +17,7 @@ Within a block the grid is filled row by row, 128 neurons per row, so neuron `i`
 
 ### Motion
 
-Motion follows your system's reduce-motion setting. Panels, the notice and the view switch ease in over a fraction of a second, and appear at once when reduce-motion is on. When you step to another token, the previous token's colours can show for a split second (about a tenth of a second) while the next one loads.
+Motion follows your system's reduce-motion setting. Panels, the notice, screens and the view switch ease in and out over a fraction of a second, and change at once when reduce-motion is on. When you step to another token, the previous token's colours can show for a split second (about a tenth of a second) while the next one loads.
 
 ## Colour scales
 

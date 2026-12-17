@@ -35,6 +35,11 @@ export interface DebugLayout {
    * sprite shows every token, so it reports null.
    */
   shownPositions: (number | null)[];
+  /**
+   * Per main sprite: the token position its backing (cross-fade) sprite shows while that
+   * sprite is visible, else null. All null once fades have ended.
+   */
+  backPositions: (number | null)[];
 }
 
 export interface DebugCell {

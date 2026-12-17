@@ -20,6 +20,28 @@ const tokenReadout = async (page: Page) => {
   return { position: Number(m![1]), last: Number(m![2]) };
 };
 
+/** Waits two animation frames (view-transition pseudo animations start about a frame after
+ * `ready`), then counts the document's animations; `vt` counts only view-transition ones. */
+const animationCounts = (page: Page) =>
+  page.evaluate(async () => {
+    await new Promise<void>((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => r())),
+    );
+    const all = document.getAnimations();
+    const vt = all.filter((a) =>
+      (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith(
+        "::view-transition",
+      ),
+    );
+    return { all: all.length, vt: vt.length };
+  });
+
+/** Lets entrance transitions from opening a file finish, so only the next change is measured. */
+const settleAnimations = (page: Page) =>
+  expect
+    .poll(() => page.evaluate(() => document.getAnimations().length))
+    .toBe(0);
+
 test("panels and notice animate to the right end state", async ({ page }) => {
   const seen = await openExample(page);
   const left = page.getByRole("button", { name: /model navigator/ });
@@ -27,22 +49,27 @@ test("panels and notice animate to the right end state", async ({ page }) => {
   await expect(left).toHaveAttribute("aria-pressed", "true");
   await expect(right).toHaveAttribute("aria-pressed", "true");
 
-  // Double toggle, the second press landing while the first transition runs.
+  // Triple toggle: the 2nd and 3rd presses land while a transition runs, and the last wins.
+  await settleAnimations(page);
   await left.click();
+  expect((await animationCounts(page)).vt).toBeGreaterThan(0);
   await left.click();
-  await right.click();
-  await right.click();
-  await expect(left).toHaveAttribute("aria-pressed", "true");
-  await expect(right).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("aside.sidebar.left")).toBeVisible();
-  await expect(page.locator("aside.sidebar").last()).toBeVisible();
-
-  // A single toggle still reaches its end state.
   await left.click();
   await expect(left).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("aside.sidebar.left")).toHaveCount(0);
   await left.click();
+  await expect(left).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("aside.sidebar.left")).toBeVisible();
+
+  // The right panel too: double toggle returns to open, one more closes it.
+  await right.click();
+  await right.click();
+  await expect(right).toHaveAttribute("aria-pressed", "true");
+  await right.click();
+  await expect(right).toHaveAttribute("aria-pressed", "false");
+  await right.click();
+  await expect(right).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("aside.sidebar").last()).toBeVisible();
 
   const notice = page.getByText(
     "Shows recorded activations, not explanations or causes.",
@@ -81,6 +108,10 @@ test("rapid stepping ends on the latest token", async ({ page }) => {
     )
     .toBe(true);
   await expect.poll(async () => (await layout(page))!.ticking).toBe(false);
+  // No cross-fade is left on a backing sprite.
+  expect((await layout(page))!.backPositions.every((p) => p === null)).toBe(
+    true,
+  );
   expect(seen.consoleErrors).toEqual([]);
 });
 
@@ -111,13 +142,18 @@ test("navigating away mid-transition is clean", async ({ page }) => {
 
 test("reduced motion makes changes instant", async ({ page }) => {
   const seen = await openExample(page);
-  // Let the entrance transitions from opening the file finish, so only the toggle is measured.
-  await expect
-    .poll(() => page.evaluate(() => document.getAnimations().length))
-    .toBe(0);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("button", { name: /model navigator/ }).click();
+  await settleAnimations(page);
+  const toggle = page.getByRole("button", { name: /model navigator/ });
+
+  // Control: with motion on, the same toggle does start animations.
+  await toggle.click();
+  expect((await animationCounts(page)).all).toBeGreaterThan(0);
   await expect(page.locator("aside.sidebar.left")).toHaveCount(0);
-  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await settleAnimations(page);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toggle.click();
+  expect((await animationCounts(page)).all).toBe(0);
+  await expect(page.locator("aside.sidebar.left")).toBeVisible();
   expect(seen.consoleErrors).toEqual([]);
 });

@@ -152,6 +152,8 @@ class Crossfade {
   readonly back = new Sprite();
   /** Cache key of the texture the backing sprite shows, or null when it is hidden. */
   backKey: string | null = null;
+  /** Token position the backing sprite shows (units view), or null. Debug only. */
+  backPos: number | null = null;
   private start: number | null = null;
   private lastChange = -Infinity;
 
@@ -205,6 +207,7 @@ class Crossfade {
     this.start = null;
     this.back.visible = false;
     this.backKey = null;
+    this.backPos = null;
     this.front.alpha = 1;
   }
 
@@ -769,6 +772,7 @@ export class AtlasEngine {
         if (!available) fade.snap();
         else if (sprite.visible)
           fade.change(now, this.shown[l] ?? null, reduced);
+        if (fade.active) fade.backPos = this.shownPos[l] ?? null;
         sprite.visible = false;
         this.shown[l] = null;
         this.shownPos[l] = null;
@@ -789,6 +793,7 @@ export class AtlasEngine {
           // Same token, new texture (LOD level, transform or palette): cross-fade it too.
           if (sprite.visible && this.shown[l] !== key)
             fade.change(now, this.shown[l] ?? null, reduced);
+          if (fade.active) fade.backPos = this.shownPos[l] ?? null;
           const g = tileGeometry(L, l, this.level, tt.width, tt.height);
           sprite.texture = tt.texture;
           sprite.position.set(g.rect.x, g.rect.y);
@@ -1040,6 +1045,9 @@ export class AtlasEngine {
         ? this.layerSprites.map((s, l) =>
             s.visible ? (this.shownPos[l] ?? null) : null,
           )
+        : [null],
+      backPositions: this.layerSprites.length
+        ? this.fades.map((f) => (f.back.visible ? f.backPos : null))
         : [null],
     };
   }
