@@ -288,6 +288,7 @@ def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
     index_html = _inject_token((ui_root / "index.html").read_bytes(), token)  # FileNotFoundError
     tokenizers: dict[str, tuple[Any, Any]] = {}
     tokenizer_lock = threading.Lock()
+    load_lock = threading.Lock()
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -372,17 +373,25 @@ def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
         return asdict(entry)
 
     def config_and_tokenizer(model_id: str):
-        from transformers import AutoConfig, AutoTokenizer
-
         resolved = registry.resolve(model_id)  # UnknownModel, ModelNotUsable
         with tokenizer_lock:
             cached = tokenizers.get(model_id)
-        if cached is None:
-            cfg = AutoConfig.from_pretrained(resolved.path, trust_remote_code=False)
-            tok = AutoTokenizer.from_pretrained(resolved.path, trust_remote_code=False)
-            cached = (cfg, tok)
+        if cached is not None:
+            return cached
+        # One load at a time: transformers' lazy imports are not safe to trigger from several
+        # threads at once (a parallel first estimate raised ImportError), and a second request
+        # for the same model should reuse the first one's result.
+        with load_lock:
             with tokenizer_lock:
-                tokenizers[model_id] = cached
+                cached = tokenizers.get(model_id)
+            if cached is None:
+                from transformers import AutoConfig, AutoTokenizer
+
+                cfg = AutoConfig.from_pretrained(resolved.path, trust_remote_code=False)
+                tok = AutoTokenizer.from_pretrained(resolved.path, trust_remote_code=False)
+                cached = (cfg, tok)
+                with tokenizer_lock:
+                    tokenizers[model_id] = cached
         return cached
 
     @api.post("/runs/estimate")

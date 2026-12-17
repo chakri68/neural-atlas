@@ -28,7 +28,7 @@ export default defineConfig({
       // The real local lab with a tiny model; it waits for the build above.
       command: "node e2e/lab-server.mjs",
       url: LAB_URL,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a stale server would lack the test token delay
       timeout: 240_000,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
     },

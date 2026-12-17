@@ -1,45 +1,63 @@
 // Starts the real local lab for the e2e run: a tiny offline model, an empty hub cache,
-// a temp recordings folder. Waits for the static build (made by the preview server) first.
+// a fresh temp recordings folder. Waits for the static build (made by the preview server) first.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const PORT = 8799;
-const TMP = join(tmpdir(), "neural-atlas-lab-e2e");
 const python = resolve(import.meta.dirname, "../../../python");
 const dist = resolve(import.meta.dirname, "../dist");
+const tmpFile = resolve(import.meta.dirname, ".lab-tmp");
 
-for (let i = 0; i < 1800 && !existsSync(join(dist, "index.html")); i++) {
-  await new Promise((r) => setTimeout(r, 100));
-}
-// The preview server starts only after `vite build` finished; wait for its port.
-for (let i = 0; i < 1800; i++) {
+const die = (msg) => {
+  console.error(`lab-server: ${msg}`);
+  process.exit(1);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+for (let i = 0; i < 1800 && !existsSync(join(dist, "index.html")); i++)
+  await sleep(100);
+if (!existsSync(join(dist, "index.html")))
+  die("apps/web/dist was not built within 180 s");
+let up = false;
+for (let i = 0; i < 1800 && !up; i++) {
   try {
     await fetch("http://127.0.0.1:4173/");
-    break;
+    up = true;
   } catch {
-    await new Promise((r) => setTimeout(r, 100));
+    await sleep(100);
   }
 }
+if (!up) die("the preview server on port 4173 did not start within 180 s");
 
-rmSync(TMP, { recursive: true, force: true });
-for (const d of ["models", "out", "hf-cache"])
-  mkdirSync(join(TMP, d), { recursive: true });
+const TMP = mkdtempSync(join(tmpdir(), "neural-atlas-lab-e2e-"));
+writeFileSync(tmpFile, TMP);
+for (const d of ["models", "out", "hf-cache"]) mkdirSync(join(TMP, d));
 const env = {
   ...process.env,
   HF_HUB_CACHE: join(TMP, "hf-cache"),
   HF_HUB_OFFLINE: "1",
 };
-// Test-only: slows each generated token so streaming and Cancel are observable on a tiny model.
-const serveEnv = { ...env, NEURAL_ATLAS_TEST_TOKEN_DELAY_MS: "60" };
 const made = spawnSync(
   "uv",
   ["run", "python", "scripts/make_lab_e2e_model.py", join(TMP, "models")],
   { cwd: python, env, stdio: "inherit" },
 );
-if (made.status !== 0) process.exit(made.status ?? 1);
+if (made.status !== 0) {
+  rmSync(TMP, { recursive: true, force: true });
+  die("could not create the tiny model");
+}
 
+// Test-only: slows each generated token so streaming and Cancel are observable on a tiny model.
+const serveEnv = { ...env, NEURAL_ATLAS_TEST_TOKEN_DELAY_MS: "60" };
+// detached: own process group, so the whole uv/python tree can be killed together.
 const child = spawn(
   "uv",
   [
@@ -55,8 +73,26 @@ const child = spawn(
     "--ui",
     dist,
   ],
-  { cwd: python, env: serveEnv, stdio: "inherit" },
+  { cwd: python, env: serveEnv, stdio: "inherit", detached: true },
 );
-for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"])
-  process.on(sig, () => child.kill("SIGTERM"));
+
+let cleaned = false;
+const cleanup = () => {
+  if (cleaned) return;
+  cleaned = true;
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {
+    /* already gone */
+  }
+  rmSync(TMP, { recursive: true, force: true });
+  rmSync(tmpFile, { force: true });
+};
+for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.on(sig, () => {
+    cleanup();
+    process.exit(0);
+  });
+}
+process.on("exit", cleanup);
 child.on("exit", (code) => process.exit(code ?? 0));

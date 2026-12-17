@@ -45,8 +45,8 @@ Nothing is downloaded unless you ask. Use **Download a model** on the lab page, 
 | Profile | What it records |
 | --- | --- |
 | Standard | all MLP neurons, every token, stored as float16, top-10 predictions. Recommended. |
-| Detailed | the same, stored as float32. Larger and slower. |
-| Compact | a smaller recording with fewer layers. Coming later. |
+| Detailed | float32 storage; the residual stream comes in a later release. |
+| Compact | Coming later. |
 
 Decoding is greedy, so the same prompt gives the same answer.
 

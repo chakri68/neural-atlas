@@ -9,11 +9,14 @@ import {
   waitForCanvas,
   watchPage,
 } from "./helpers";
-import { LAB_OUT, LAB_URL } from "./lab-env";
+import { LAB_TMP_FILE, LAB_URL } from "./lab-env";
+
+const labOut = (): string =>
+  join(readFileSync(LAB_TMP_FILE, "utf8").trim(), "out");
 
 const PROMPT = "Count the stars over the quiet harbour.";
 const recordings = (): string[] =>
-  readdirSync(LAB_OUT).filter((f) => f.endsWith(".natlas"));
+  readdirSync(labOut()).filter((f) => f.endsWith(".natlas"));
 
 async function openUnits(page: Page): Promise<void> {
   await waitForCanvas(page);
@@ -38,6 +41,7 @@ async function readCell(page: Page) {
     value: (await value.textContent())!,
     token: await page.locator(".tok.on").getAttribute("aria-label"),
     layers: layout.layers,
+    widths: layout.widths,
   };
 }
 
@@ -58,15 +62,13 @@ test("lab capture, export and the same value in the offline hosted build", async
 
   const answer = page.getByLabel("Generated answer");
   await expect(answer).not.toBeEmpty();
-  await expect(page.locator(".lab-step.on")).toHaveText(
-    /generating|saving|reading prompt|loading model/,
-  );
+  await expect(page.locator(".lab-step.on")).toHaveText("generating");
 
   // The atlas opens once saved; the recording was verified on the way in.
   await expect(page.getByText(/Verified/)).toBeVisible({ timeout: 60_000 });
   const files = recordings();
   expect(files).toHaveLength(1);
-  const serverFile = join(LAB_OUT, files[0]!);
+  const serverFile = join(labOut(), files[0]!);
 
   const labCell = await readCell(page);
 

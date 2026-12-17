@@ -841,3 +841,61 @@ def test_real_run_sse_replay_and_snapshot(tiny_registry, ui_dir, tmp_path):
         assert hashlib.sha256(snap.content).hexdigest() == hashlib.sha256(on_disk).hexdigest()
         assert snap.headers["content-disposition"] == f'attachment; filename="{summary["file"]}"'
         assert str(tmp_path) not in json.dumps(full) + json.dumps(summary)
+
+
+def test_concurrent_first_estimates_load_the_model_once(
+    tiny_registry, ui_dir, tmp_path, monkeypatch
+):
+    """Regression: parallel first estimates raced on transformers' lazy imports and loads."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import transformers
+
+    calls = []
+    real = transformers.AutoTokenizer.from_pretrained
+
+    def slow(*a, **kw):
+        calls.append(1)
+        time.sleep(0.2)  # widen the window in which a second request would also load
+        return real(*a, **kw)
+
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", slow)
+    app = create_app(tiny_registry, FakeJobs(tmp_path), ui_dir, TOKEN, PORT)
+    tiny = tiny_registry.list()[0].id
+    body = {"model_id": tiny, "prompt": "hello there", "max_new_tokens": 8}
+    with make_client(app) as c:
+        barrier = threading.Barrier(6)
+
+        def go(_):
+            barrier.wait()
+            return c.post("/api/v1/runs/estimate", json=body).status_code
+
+        with ThreadPoolExecutor(6) as pool:
+            codes = list(pool.map(go, range(6)))
+    assert codes == [200] * 6
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "seconds"),
+    [
+        (None, 0.0),
+        ("60", 0.06),
+        ("-5", 0.0),
+        ("abc", 0.0),
+        ("inf", 0.0),
+        ("nan", 0.0),
+        ("1e30", 5.0),
+        ("99999", 5.0),
+    ],
+)
+def test_test_token_delay_is_clamped(monkeypatch, raw, seconds):
+    from neural_atlas.server.worker import _test_token_delay
+
+    if raw is None:
+        monkeypatch.delenv("NEURAL_ATLAS_TEST_TOKEN_DELAY_MS", raising=False)
+    else:
+        monkeypatch.setenv("NEURAL_ATLAS_TEST_TOKEN_DELAY_MS", raw)
+    assert _test_token_delay() == pytest.approx(seconds)

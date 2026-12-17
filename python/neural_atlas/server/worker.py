@@ -18,6 +18,7 @@ language only: tracebacks go to this process's stderr, never to the client.
 from __future__ import annotations
 
 import errno
+import math
 import multiprocessing
 import os
 import queue
@@ -85,12 +86,21 @@ class _ModelCache:
         return self.value
 
 
+MAX_TEST_DELAY_MS = 5000.0
+
+
 def _test_token_delay() -> float:
-    """Seconds from NEURAL_ATLAS_TEST_TOKEN_DELAY_MS (test-only, off by default)."""
+    """Seconds from NEURAL_ATLAS_TEST_TOKEN_DELAY_MS (test-only, off by default).
+
+    Clamped to 0-5000 ms; missing, non-numeric or non-finite values mean no delay.
+    """
     try:
-        return max(0.0, float(os.environ.get("NEURAL_ATLAS_TEST_TOKEN_DELAY_MS", "0"))) / 1000
+        ms = float(os.environ.get("NEURAL_ATLAS_TEST_TOKEN_DELAY_MS", "0"))
     except ValueError:
         return 0.0
+    if not math.isfinite(ms):
+        return 0.0
+    return min(max(ms, 0.0), MAX_TEST_DELAY_MS) / 1000
 
 
 def _run(cmd: dict, evt_q, stop, cache: _ModelCache) -> dict:
