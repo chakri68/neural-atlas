@@ -17,6 +17,8 @@ LIFT_MIN = 0.5
 LIFT_RATIO = 1.5
 TOP_PROMPTS = 8
 TOP_TOKENS = 12
+TOKEN_MIN_COUNT = 3
+TEXT_MAX = 200  # schema cap for auto_name and each top token
 FIRES_MAX = 3
 QUIET = "Quiet"
 NO_PATTERN = "no clear pattern"
@@ -62,6 +64,10 @@ def auto_name(
     """
     if quiet:
         return QUIET
+    return _name(tag_lift, top_tokens)[:TEXT_MAX]
+
+
+def _name(tag_lift: Mapping[str, float], top_tokens: Sequence[str]) -> str:
     ranked = _ranked(tag_lift)
     if ranked:
         (t1, l1) = ranked[0]
@@ -75,8 +81,13 @@ def auto_name(
     return NO_PATTERN
 
 
-def fires_most_on(tag_lift: Mapping[str, float], top_tokens: Sequence[str]) -> list[str]:
-    """Up to 3 tags with lift >= 0.5, strongest first; else up to 3 quoted top tokens."""
+def fires_most_on(
+    tag_lift: Mapping[str, float], top_tokens: Sequence[str], *, quiet: bool = False
+) -> list[str]:
+    """Up to 3 tags with lift >= 0.5, strongest first; else up to 3 quoted top tokens.
+    The Quiet part fires on nothing: ``[]``."""
+    if quiet:
+        return []
     tags = [t for t, v in _ranked(tag_lift) if v >= LIFT_MIN][:FIRES_MAX]
     return tags if tags else _quoted(top_tokens)
 
@@ -103,8 +114,10 @@ def part_stats(
     """Per part: ``id``, ``size``, ``blocks`` (members per layer), ``tag_lift`` (mean part
     response over a tag's prompts minus the mean over all prompts; the response is the members'
     mean normalised profile), ``top_prompts`` (top 8 by response, ties in probe order; none when
-    the response is all zero) and ``top_tokens`` (the 12 token strings that occur most often in
-    the members' top (prompt, token) pairs, ties alphabetical)."""
+    the response is all zero) and ``top_tokens``: of the token strings seen at least 3 times in
+    the members' top (prompt, token) pairs, the 12 with the highest lift
+    ``(count / part_total) / (overall / grand_total)`` against every neuron's top pairs, ties by
+    count then alphabetically; each truncated to 200 characters."""
     part = np.asarray(part)
     p = z.shape[1]
     layer_of = np.repeat(np.arange(len(widths)), widths)
@@ -126,6 +139,9 @@ def part_stats(
     valid = (pr_ >= 0) & (top_pairs.token >= 0)
     flat_index = np.where(valid, offsets[np.clip(pr_, 0, None)] + top_pairs.token, offsets[-1])
     pair_sid = sid[flat_index]  # [n, TOP_N], -1 where empty or blank
+    every = pair_sid[pair_sid >= 0]
+    overall_counts = np.bincount(every, minlength=len(vocab)).astype(np.float64)
+    grand_total = float(every.size)
 
     out = []
     for c in range(n_parts):
@@ -150,9 +166,14 @@ def part_stats(
         top_tokens: list[str] = []
         if ids.size:
             counts = np.bincount(ids, minlength=len(vocab))
-            used = np.flatnonzero(counts)
-            ranked = sorted(used.tolist(), key=lambda s: (-counts[s], words[s]))
-            top_tokens = [str(words[s]) for s in ranked[:TOP_TOKENS]]
+            part_total = float(ids.size)
+            used = np.flatnonzero(counts >= TOKEN_MIN_COUNT)
+            tok_lift = (counts[used] / part_total) / (overall_counts[used] / grand_total)
+            ranked = sorted(
+                zip(used.tolist(), tok_lift.tolist(), strict=True),
+                key=lambda sl: (-sl[1], -counts[sl[0]], words[sl[0]]),
+            )
+            top_tokens = [str(words[s])[:TEXT_MAX] for s, _ in ranked[:TOP_TOKENS]]
         out.append(
             {
                 "id": c,

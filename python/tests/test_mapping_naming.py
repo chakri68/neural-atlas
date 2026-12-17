@@ -110,9 +110,9 @@ def test_part_stats():
     assert s0["tag_lift"]["science"] == pytest.approx(resp[[1, 2]].mean() - overall)
     assert s0["tag_lift"]["emotion"] == pytest.approx(resp[3] - overall)
     assert list(s0["tag_lift"]) == sorted(s0["tag_lift"])
-    # foo x3, bar x2, baz x1; "▁" stripped
-    assert s0["top_tokens"] == ["foo", "bar", "baz"]
-    assert stats[1]["top_tokens"] == ["x"]
+    # foo x3 survives ("▁" stripped); bar x2 and baz x1 are below the count floor of 3
+    assert s0["top_tokens"] == ["foo"]
+    assert stats[1]["top_tokens"] == []
     assert stats[2]["size"] == 1 and stats[2]["blocks"] == [0, 1]
     assert stats[2]["top_tokens"] == []
     assert stats[2]["top_prompts"] == []  # an all-zero response names no prompts
@@ -127,3 +127,42 @@ def test_part_stats_limits_and_empty_part():
     assert stats[3]["size"] == 0
     assert stats[3]["top_prompts"] == [] and stats[3]["top_tokens"] == []
     assert all(np.isfinite(v) for s in stats for v in s["tag_lift"].values())
+
+
+def test_top_tokens_ranked_by_lift_not_frequency():
+    """'the' is frequent in every part; a token specific to part 0 must outrank it."""
+    probes = [Probe("p-0", ("code",), "x")]
+    tokens = [["the", "glyph", "pad"]]
+    n = 6
+    part = np.array([0, 0, 1, 1, 2, 2], np.uint8)
+    tp = TopPairs(
+        np.full((n, TOP_N), -1, np.int32),
+        np.full((n, TOP_N), -1, np.int32),
+        np.zeros((n, TOP_N), np.float32),
+    )
+    # every neuron: "the" x5; part 0 neurons also "glyph" x2 each (4 in the part)
+    for nrn in range(n):
+        slots = [0] * 5 + ([1, 1] if nrn < 2 else [2])
+        for s, t in enumerate(slots):
+            tp.probe[nrn, s], tp.token[nrn, s] = 0, t
+    Z = np.zeros((n, 1), np.float32)
+    stats = part_stats(part, 3, Z, [6], probes, tp, tokens)
+    assert stats[0]["top_tokens"] == ["glyph", "the"]  # glyph count 4 >= 3, lift 3.0 > 0.85
+    assert stats[1]["top_tokens"] == ["the"]  # "pad" x2 is below the floor
+
+
+def test_long_tokens_and_names_truncated():
+    probes = [Probe("p-0", ("code",), "x")]
+    long = "w" * 500
+    tokens = [[long]]
+    tp = TopPairs(np.zeros((1, TOP_N), np.int32), np.zeros((1, TOP_N), np.int32),
+                  np.ones((1, TOP_N), np.float32))  # fmt: skip
+    stats = part_stats(np.zeros(1, np.uint8), 1, np.zeros((1, 1), np.float32), [1], probes, tp,
+                       tokens)  # fmt: skip
+    assert stats[0]["top_tokens"] == ["w" * 200]
+    assert len(auto_name({}, stats[0]["top_tokens"])) <= 200
+    assert len(auto_name({"t" * 300: 2.0}, [])) <= 200
+
+
+def test_quiet_fires_on_nothing():
+    assert fires_most_on({"code": 3.0}, ["x"], quiet=True) == []

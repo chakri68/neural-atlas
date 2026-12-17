@@ -231,8 +231,8 @@ def write_map(path: str | Path, data: MapData) -> None:
 
 def set_names(path: str | Path, names: Mapping[int, str], approve_all: bool = False) -> MapData:
     """Set reviewed names: each given part gets ``name`` and ``reviewed: true``; with
-    ``approve_all`` every part is marked reviewed (parts without a name keep their auto name).
-    ``auto_name`` is never changed."""
+    ``approve_all`` every part is marked reviewed, and a part without a name takes its auto
+    name as its name. ``auto_name`` is never changed."""
     data = read_map(path)
     by_id = {p["id"]: p for p in data.parts}
     for pid, name in names.items():
@@ -244,8 +244,10 @@ def set_names(path: str | Path, names: Mapping[int, str], approve_all: bool = Fa
     for pid, name in names.items():
         by_id[pid]["name"] = name.strip()
         by_id[pid]["reviewed"] = True
-    if approve_all:
+    if approve_all:  # a reviewed part always has a name: keep the auto name if none was given
         for p in data.parts:
+            if p["name"] is None:
+                p["name"] = p["auto_name"]
             p["reviewed"] = True
     write_map(path, data)
     return data

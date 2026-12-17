@@ -36,6 +36,11 @@ def item(i="a-1", tags=("code",), prompt="hello"):
 # ---- loader ----------------------------------------------------------------
 
 
+def test_loader_accepts_caps(tmp_path):
+    probes = load_probes(write(tmp_path, [item("a" * 128, ("t" * 64,), "p" * 2000)]))
+    assert len(probes) == 1
+
+
 def test_loader_accepts_valid(tmp_path):
     probes = load_probes(write(tmp_path, [item("a-1"), item("b-2", ("code", "science"))]))
     assert probes[1] == Probe("b-2", ("code", "science"), "hello")
@@ -51,6 +56,9 @@ def test_loader_accepts_valid(tmp_path):
         [item("a", prompt="   ")],
         [item("a", tags=())],
         [item("a", tags=("",))],
+        [item("a" * 129)],
+        [item("a", tags=("t" * 65,))],
+        [item("a", prompt="p" * 2001)],
         {"not": "a list"},
         [],
     ],

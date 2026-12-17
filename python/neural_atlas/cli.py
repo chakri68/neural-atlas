@@ -206,6 +206,14 @@ def _k_list(text: str) -> tuple[int, ...]:
 
 
 def _map(args: argparse.Namespace) -> int:
+    try:
+        return _map_run(args)
+    except ValueError as e:  # includes MapError and bad probe files
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+
+
+def _map_run(args: argparse.Namespace) -> int:
     from .mapping.mapfile import build_map, model_slug, write_map
     from .mapping.probes import load_probes, probe_set_digest
     from .mapping.profiles import collect_profiles
@@ -259,7 +267,8 @@ def _print_parts(data) -> None:
         print(f"part {p['id']}: {shown}  [{state}, {p['size']} neurons]")
         if p["name"] is not None:
             print(f"  auto name: {p['auto_name']}")
-        fires = ", ".join(fires_most_on(p["tag_lift"], p["top_tokens"])) or "-"
+        quiet = p["id"] == data.settings["k"]
+        fires = ", ".join(fires_most_on(p["tag_lift"], p["top_tokens"], quiet=quiet)) or "-"
         print(f"  Fires most on: {fires}")
         print(f"  From {count} probe prompts")
         lifts = sorted(p["tag_lift"].items(), key=lambda kv: (-kv[1], kv[0]))
@@ -271,13 +280,16 @@ def _print_parts(data) -> None:
 
 
 def _map_names(args: argparse.Namespace) -> int:
-    from .mapping.mapfile import MapError, read_map, set_names
+    from .mapping.mapfile import read_map, set_names
 
     names: dict[int, str] = {}
     for item in args.set:
         pid, sep, name = item.partition("=")
-        if not sep or not pid.strip().isdigit():
-            print(f"error: --set {item!r} must look like ID=NAME", file=sys.stderr)
+        pid = pid.strip()
+        if not sep or not pid.isascii() or not pid.isdecimal():
+            print(
+                f"error: --set {item!r} must look like ID=NAME with a numeric ID", file=sys.stderr
+            )
             return 2
         names[int(pid)] = name
     try:
@@ -285,7 +297,7 @@ def _map_names(args: argparse.Namespace) -> int:
             data = set_names(args.file, names, args.approve_all)
         else:
             data = read_map(args.file)
-    except MapError as e:
+    except ValueError as e:  # MapError is a ValueError
         print(f"error: {e}", file=sys.stderr)
         return 2
     _print_parts(data)

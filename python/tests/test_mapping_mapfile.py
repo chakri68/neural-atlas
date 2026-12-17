@@ -188,7 +188,10 @@ def test_set_names(tmp_path):
     set_names(path, {}, approve_all=True)
     doc = doc_of(path)
     assert all(p["reviewed"] for p in doc["parts"])
-    assert doc["parts"][0]["name"] is None and doc["parts"][1]["name"] == "word pieces"
+    # a reviewed part always has a name: approving keeps the auto name as the name
+    assert doc["parts"][0]["name"] == "numbers and arithmetic"
+    assert doc["parts"][0]["auto_name"] == "numbers and arithmetic"
+    assert doc["parts"][1]["name"] == "word pieces"
     for bad in ({9: "x"}, {0: ""}, {0: "x" * 201}):
         with pytest.raises(MapError):
             set_names(path, bad, approve_all=False)
@@ -242,10 +245,15 @@ def test_cli_map_end_to_end(tiny_dir, tmp_path, capsys):
     assert m2.parts[0]["name"] == "first part" and m2.parts[0]["reviewed"]
     assert not m2.parts[2]["reviewed"]
     assert main(["map-names", str(out), "--approve-all"]) == 0
-    assert "part 0: first part" in capsys.readouterr().out
+    listing = capsys.readouterr().out
+    assert "part 0: first part" in listing
+    assert f"part 2: {m.parts[2]['auto_name']}  [reviewed" in listing
     assert all(p["reviewed"] for p in read_map(out).parts)
-    for bad in (["--set", "x=y"], ["--set", "0"], ["--set", "99=y"]):
+    for bad in (["--set", "x=y"], ["--set", "0"], ["--set", "99=y"], ["--set", "\u00b2=y"]):
         assert main(["map-names", str(out), *bad]) == 2
+    capsys.readouterr()
+    assert main(["map-names", str(out), "--set", "\u00b2=y"]) == 2
+    assert "Traceback" not in capsys.readouterr().err
 
 
 def test_cli_map_deterministic_and_resumes(tiny_dir, tmp_path, capsys):
@@ -269,3 +277,16 @@ def test_cli_map_k_list_and_defaults(tiny_dir, tmp_path, monkeypatch, capsys):
     for bad in ("4,x", "1", "30", ""):
         with pytest.raises(SystemExit):
             main(["map", "--model", str(tiny_dir), "--k-list", bad])
+
+
+def test_cli_clean_errors(tiny_dir, tmp_path, capsys):
+    bad = tmp_path / "bad.json"
+    bad.write_text("[]")
+    assert main(["map", "--model", str(tiny_dir), "--probes", str(bad),
+                 "--out", str(tmp_path / "o.map.json")]) == 2  # fmt: skip
+    assert "error:" in capsys.readouterr().err
+    garbage = tmp_path / "g.map.json"
+    garbage.write_text("{}")
+    assert main(["map-names", str(garbage)]) == 2
+    assert main(["map-names", str(tmp_path / "missing.map.json")]) == 2
+    assert "error:" in capsys.readouterr().err

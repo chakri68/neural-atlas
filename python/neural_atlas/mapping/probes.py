@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _ID = re.compile(r"[a-z0-9-]+")
+ID_MAX, TAG_MAX, PROMPT_MAX = 128, 64, 2000  # the natlas-map schema caps
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,7 @@ def load_probes(path: str | Path) -> list[Probe]:
         if not isinstance(e, dict):
             raise ValueError(f"probe {i}: not an object")  # noqa: TRY004
         pid, tags, prompt = e.get("id"), e.get("tags"), e.get("prompt")
-        if not isinstance(pid, str) or not _ID.fullmatch(pid):
+        if not isinstance(pid, str) or not _ID.fullmatch(pid) or len(pid) > ID_MAX:
             raise ValueError(f"probe {i}: bad id {pid!r}")
         if pid in seen:
             raise ValueError(f"probe {i}: duplicate id {pid!r}")
@@ -37,11 +38,15 @@ def load_probes(path: str | Path) -> list[Probe]:
         if (
             not isinstance(tags, list)
             or not tags
-            or not all(isinstance(t, str) and t.strip() for t in tags)
+            or not all(isinstance(t, str) and t.strip() and len(t) <= TAG_MAX for t in tags)
         ):
-            raise ValueError(f"probe {pid}: tags must be a non-empty list of non-empty strings")
+            raise ValueError(
+                f"probe {pid}: tags must be a non-empty list of 1..{TAG_MAX}-character strings"
+            )
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError(f"probe {pid}: empty prompt")
+        if len(prompt) > PROMPT_MAX:
+            raise ValueError(f"probe {pid}: prompt is longer than {PROMPT_MAX} characters")
         probes.append(Probe(pid, tuple(tags), prompt))
     return probes
 
