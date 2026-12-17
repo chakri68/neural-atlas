@@ -11,8 +11,10 @@ export const BRAIN = { rx: 1.0, ry: 0.75, rz: 1.35 } as const;
 const SLAB_SPAN = 0.85;
 const BULGE = 0.08;
 const JITTER = 0.02;
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const GOLDEN_FRAC = (Math.sqrt(5) - 1) / 2;
+// R2 low-discrepancy sequence constants (from the plastic number).
+const PLASTIC = 1.324717957244746;
+const R2_A1 = 1 / PLASTIC;
+const R2_A2 = 1 / (PLASTIC * PLASTIC);
 
 export function slabZ(layer: number, layers: number): number {
   if (layers <= 1) return 0;
@@ -31,9 +33,16 @@ export function sheetPoint(
   v: number,
   jitter: number,
 ): [number, number, number] {
+  // Clamp (u, v) to the unit disc so every point stays in its cross-section.
+  let r2 = u * u + v * v;
+  if (r2 > 1) {
+    const r = Math.sqrt(r2);
+    u /= r;
+    v /= r;
+    r2 = 1;
+  }
   const z0 = slabZ(layer, layers);
   const s = Math.sqrt(Math.max(0, 1 - (z0 / BRAIN.rz) ** 2));
-  const r2 = Math.min(1, u * u + v * v);
   return [
     u * BRAIN.rx * s,
     v * BRAIN.ry * s,
@@ -53,14 +62,18 @@ function hash(layer: number, index: number): number {
 }
 
 /**
- * Deterministic placeholder spot inside the unit disc: a golden-angle spiral
- * by index, rotated and phase-shifted per layer so adjacent sheets differ.
+ * Deterministic placeholder spot inside the unit disc. Index i takes the
+ * i-th point (s, t) of the R2 low-discrepancy sequence, shifted by a
+ * per-layer hash offset, and maps it area-uniformly: r = √s, θ = 2πt.
+ * Radius and angle are independent, so the disc fills evenly with no arcs.
  */
 export function placeholderUV(layer: number, index: number): [number, number] {
-  const phase = hash(layer, 0) / 4294967296;
-  const f = ((index + 0.5) * GOLDEN_FRAC + phase) % 1;
-  const r = Math.sqrt(f);
-  const a = index * GOLDEN_ANGLE + phase * Math.PI * 2;
+  const os = hash(layer, 0x5eed) / 4294967296;
+  const ot = hash(layer, 0x7a11) / 4294967296;
+  const s = (os + (index + 1) * R2_A1) % 1;
+  const t = (ot + (index + 1) * R2_A2) % 1;
+  const r = Math.sqrt(s);
+  const a = t * Math.PI * 2;
   return [r * Math.cos(a), r * Math.sin(a)];
 }
 

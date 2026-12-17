@@ -12,7 +12,8 @@ export interface OrbitCamera {
 }
 
 export const FOV_Y = Math.PI / 4;
-const NEAR = 0.05;
+/** Near clip distance; points at or closer are clipped (and not pickable). */
+export const NEAR = 0.05;
 const FAR = 100;
 const PITCH_LIMIT = 1.4;
 const MIN_DISTANCE = 1.2;

@@ -23,7 +23,10 @@ export const GREY_RGBA: readonly [number, number, number, number] = [
   0x3a, 0x35, 0x30, 128,
 ];
 
-/** Point size factor: CSS px = clamp(POINT_K / clip w, 1.5, 6). */
+/**
+ * Point size factor: size = clamp(POINT_K / clip w, 1.5, 6) CSS px × dpr.
+ * The [1.5, 6] clamp is a recorded ruling (M7 Task 2 review); keep it.
+ */
 const POINT_K = 9;
 const SELECTED_RGB = [1, 0xb0 / 255, 0] as const; // #ffb000
 const HOVERED_RGB = [0.94, 0.91, 0.86] as const;

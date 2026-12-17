@@ -90,3 +90,51 @@ describe("buildPositions", () => {
     expect(Array.from(a)).toEqual(Array.from(b));
   });
 });
+
+describe("placeholderUV coverage", () => {
+  const N = 1000;
+  for (const layer of [0, 2, 17]) {
+    it(`fills the disc evenly for layer ${layer}`, () => {
+      const pts = Array.from({ length: N }, (_, i) => placeholderUV(layer, i));
+      // Equal-area radial rings (r² in quarters / eighths).
+      const ring = (r2: number, k: number) =>
+        Math.min(k - 1, Math.floor(r2 * k));
+      const ang = (u: number, v: number) =>
+        (((Math.atan2(v, u) / (2 * Math.PI)) % 1) + 1) % 1;
+      // Each of 4 radius bands spans at least 300 degrees of angle.
+      for (let b = 0; b < 4; b++) {
+        const a = pts
+          .filter(([u, v]) => ring(u * u + v * v, 4) === b)
+          .map(([u, v]) => ang(u, v) * 360)
+          .sort((x, y) => x - y);
+        expect(a.length).toBeGreaterThan(100);
+        let gap = 360 - a[a.length - 1]! + a[0]!;
+        for (let i = 1; i < a.length; i++)
+          gap = Math.max(gap, a[i]! - a[i - 1]!);
+        expect(360 - gap).toBeGreaterThanOrEqual(300);
+      }
+      // 8x8 angular-radial histogram: no empty cell beyond the innermost ring.
+      const hist = new Array(64).fill(0);
+      for (const [u, v] of pts) {
+        const r = ring(u * u + v * v, 8);
+        const t = Math.min(7, Math.floor(ang(u, v) * 8));
+        hist[r * 8 + t]++;
+      }
+      for (let r = 1; r < 8; r++)
+        for (let t = 0; t < 8; t++) expect(hist[r * 8 + t]).toBeGreaterThan(0);
+    });
+  }
+});
+
+describe("unit-disc clamp", () => {
+  it("sheetPoint clamps (u, v) to r <= 1", () => {
+    const a = sheetPoint(3, 26, 3, 4, 0);
+    const b = sheetPoint(3, 26, 0.6, 0.8, 0);
+    for (let k = 0; k < 3; k++) expect(a[k]).toBeCloseTo(b[k]!, 6);
+  });
+  it("buildPositions clamps out-of-disc layout coords", () => {
+    const far = buildPositions([1], [new Float32Array([3, 4])]);
+    const unit = buildPositions([1], [new Float32Array([0.6, 0.8])]);
+    for (let k = 0; k < 3; k++) expect(far[k]).toBeCloseTo(unit[k]!, 6);
+  });
+});

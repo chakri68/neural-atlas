@@ -3,10 +3,14 @@
  * then find the nearest one to the cursor through a 32-px bucket grid.
  */
 
+import { NEAR } from "./camera";
+
 const CELL = 32;
 /** Points further than this off-canvas cannot be picked; they become NaN. */
 const MARGIN = 64;
 const MAX_CELLS = 1 << 22;
+/** Near plane in clip w, with a hair of slack for float32 rounding. */
+const NEAR_W = NEAR * (1 + 1e-4);
 
 interface Grid {
   minX: number;
@@ -33,7 +37,8 @@ const grids = new WeakMap<
 
 /**
  * Writes screen x, y (CSS px, y down) for each point into `out` (2 per point).
- * Points behind the camera, or far outside the canvas, are written as NaN.
+ * Points at or behind the near plane (clipped on the GPU too), or far
+ * outside the canvas, are written as NaN.
  */
 export function projectAll(
   positions: Float32Array,
@@ -62,7 +67,8 @@ export function projectAll(
     const y = positions[i * 3 + 1]!;
     const z = positions[i * 3 + 2]!;
     const cw = m3 * x + m7 * y + m11 * z + m15;
-    if (!(cw > 1e-6)) {
+    // Clip w is the view depth; the GPU clips at the near plane, so match it.
+    if (!(cw > NEAR_W)) {
       out[i * 2] = NaN;
       out[i * 2 + 1] = NaN;
       continue;

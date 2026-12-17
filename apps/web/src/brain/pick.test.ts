@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultCamera, viewProj } from "./camera";
+import { defaultCamera, eye, NEAR, viewProj } from "./camera";
 import { nearest, projectAll } from "./pick";
 
 describe("projectAll", () => {
@@ -72,5 +72,28 @@ describe("projectAll + nearest", () => {
     expect(Math.hypot(screen[2]! - sx, screen[3]! - sy)).toBeGreaterThan(8);
     expect(nearest(screen, sx, sy)).toBe(-1);
     expect(nearest(screen, screen[2]!, screen[3]!)).toBe(1);
+  });
+});
+
+describe("near-plane clipping", () => {
+  it("treats points at or closer than the near plane as not pickable", () => {
+    const cam = defaultCamera();
+    const [ex, ey, ez] = eye(cam);
+    // Points on the eye-to-origin ray at view depth d.
+    const at = (d: number) => {
+      const f = 1 - d / cam.distance;
+      return [ex * f, ey * f, ez * f];
+    };
+    const positions = new Float32Array([
+      ...at(NEAR * 0.5),
+      ...at(NEAR),
+      ...at(NEAR * 4),
+    ]);
+    const out = new Float32Array(6);
+    projectAll(positions, viewProj(cam, 1), 200, 200, out);
+    expect(Number.isNaN(out[0])).toBe(true);
+    expect(Number.isNaN(out[2])).toBe(true);
+    expect(out[4]).toBeCloseTo(100);
+    expect(out[5]).toBeCloseTo(100);
   });
 });
