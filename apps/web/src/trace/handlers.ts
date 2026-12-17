@@ -1,4 +1,10 @@
 /** Worker-side request handlers. All archive work happens here, never on the main thread. */
+import {
+  profiles,
+  rankToDisc,
+  samplePositions,
+  topTwoComponents,
+} from "../brain/layoutMath";
 import { colourise, overviewRowScale } from "../atlas/colour";
 import { NatlasArchive, type LayerValues } from "./archive";
 import { ByteLru } from "./cache";
@@ -7,6 +13,10 @@ import { layoutGrid, poolTo } from "./pool";
 import type {
   Activation,
   ActivationRequest,
+  BrainLayout,
+  BrainLayoutRequest,
+  NeuronColours,
+  NeuronColoursRequest,
   OverviewOptions,
   TraceSummary,
   UnitHistory,
@@ -219,6 +229,101 @@ export function createHandlers(lruBytes = LRU_BYTES): Record<string, Handler> {
         values.buffer,
         recorded.buffer,
       ]);
+    },
+
+    async getBrainLayout(req: BrainLayoutRequest, ctx) {
+      const a = need();
+      const { kind, layer } = req;
+      const l = a.stats.kinds[kind]?.layers.find((x) => x.layer === layer);
+      if (!l || !hasLayer(a, kind, layer)) {
+        const out: BrainLayout = {
+          layer,
+          width: a.manifest.model.intermediate_size,
+          xy: null,
+          reason: "not-recorded",
+        };
+        return out;
+      }
+      const data = await layerData(a, kind, layer);
+      ctx.signal.throwIfAborted();
+      const content: number[] = [];
+      for (let p = 0; p < a.tokens.length; p++) {
+        const t = a.tokens[p]!;
+        if (
+          t.recorded &&
+          t.role !== "special" &&
+          t.role !== "template" &&
+          isRecorded(a, data, p)
+        )
+          content.push(p);
+      }
+      if (content.length < 2) {
+        const out: BrainLayout = {
+          layer,
+          width: data.width,
+          xy: null,
+          reason: "too-few-tokens",
+        };
+        return out;
+      }
+      const positions = samplePositions(content, 64);
+      const p50 = (l.percentiles_content ?? l.percentiles_all)[3]!;
+      const prof = profiles(data.data, data.width, positions, p50);
+      ctx.signal.throwIfAborted();
+      const scores = topTwoComponents(prof, data.width, positions.length);
+      ctx.signal.throwIfAborted();
+      const inter = new Float32Array(2 * data.width);
+      for (let n = 0; n < data.width; n++) {
+        inter[2 * n] = scores[n]!;
+        inter[2 * n + 1] = scores[data.width + n]!;
+      }
+      const xy = rankToDisc(inter);
+      const out: BrainLayout = { layer, width: data.width, xy };
+      return withTransfer(out, [xy.buffer]);
+    },
+
+    async getNeuronColours(req: NeuronColoursRequest, ctx) {
+      const a = need();
+      const { kind, position } = req;
+      const k = a.stats.kinds[kind];
+      if (!k) throw invalid(`no statistics for ${kind}`);
+      const dim =
+        req.dimTemplates && a.tokens[position]?.role === "template"
+          ? DIM_ALPHA
+          : undefined;
+      const layers: NeuronColours["layers"] = [];
+      const buffers: ArrayBuffer[] = [];
+      for (const l of [...k.layers].sort((x, y) => x.layer - y.layer)) {
+        const pct =
+          req.scaleMode === "shared"
+            ? (k.shared_content_percentiles ??
+              l.percentiles_content ??
+              l.percentiles_all)
+            : (l.percentiles_content ?? l.percentiles_all);
+        const data = hasLayer(a, kind, l.layer)
+          ? await layerData(a, kind, l.layer)
+          : undefined;
+        ctx.signal.throwIfAborted();
+        const width = data?.width ?? a.manifest.model.intermediate_size;
+        const recorded = data !== undefined && isRecorded(a, data, position);
+        const rgba = new Uint8ClampedArray(width * 4);
+        if (recorded) {
+          colourise(
+            data.data.subarray(position * width, (position + 1) * width),
+            rgba,
+            {
+              transform: req.transform,
+              palette: req.palette,
+              pct,
+              ...(dim !== undefined && { dim }),
+            },
+          );
+        }
+        buffers.push(rgba.buffer);
+        layers.push({ recorded, width, rgba });
+      }
+      const out: NeuronColours = { position, layers };
+      return withTransfer(out, buffers);
     },
 
     async verifyAll(_: unknown, ctx) {

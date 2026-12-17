@@ -1,0 +1,168 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { createHandlers } from "./handlers";
+import { ArchiveTraceProvider } from "./provider";
+import { serve } from "./rpc";
+import { blobOf, editJson, fixture, readZip, rewriteZip } from "./testing/zip";
+
+const KIND = "mlp.intermediate";
+
+function inProcess() {
+  return new ArchiveTraceProvider(() => {
+    const { port1, port2 } = new MessageChannel();
+    serve(port2, createHandlers());
+    return {
+      port: port1,
+      terminate: () => {
+        port1.close();
+        port2.close();
+      },
+    };
+  });
+}
+
+async function opened(bytes = fixture("tiny-valid.natlas")) {
+  const p = inProcess();
+  const summary = await p.open(blobOf(bytes), "t.natlas");
+  return { p, summary };
+}
+
+const colourReq = (position: number, extra = {}) => ({
+  kind: KIND,
+  position,
+  transform: "symlog" as const,
+  palette: "sequential" as const,
+  scaleMode: "layer" as const,
+  ...extra,
+});
+
+describe("getBrainLayout", () => {
+  it("returns 2 x width coordinates inside the unit disc", async () => {
+    const { p, summary } = await opened();
+    const r = await p.getBrainLayout({ kind: KIND, layer: 0 });
+    expect(r.layer).toBe(0);
+    expect(r.xy).not.toBeNull();
+    expect(r.xy!.length).toBe(2 * r.width);
+    expect(r.width).toBe(summary.manifest.model.intermediate_size);
+    for (let i = 0; i < r.width; i++)
+      expect(r.xy![2 * i]! ** 2 + r.xy![2 * i + 1]! ** 2).toBeLessThan(
+        1 + 1e-6,
+      );
+    p.close();
+  });
+
+  it("is deterministic across calls", async () => {
+    const { p } = await opened();
+    const a = await p.getBrainLayout({ kind: KIND, layer: 1 });
+    const b = await p.getBrainLayout({ kind: KIND, layer: 1 });
+    expect(Array.from(a.xy!)).toEqual(Array.from(b.xy!));
+    p.close();
+  });
+
+  it("fewer than 2 recorded content positions: too-few-tokens", async () => {
+    const src = fixture("tiny-valid.natlas");
+    const tokens = readZip(src).find((e) => e.name === "tokens.json")!.data;
+    const edited = rewriteZip(src, {
+      replace: {
+        "tokens.json": editJson(
+          tokens,
+          (t: { role: string; recorded: boolean }[]) =>
+            t.map((x, i) => (i === 3 ? x : { ...x, role: "template" })),
+        ),
+      },
+    });
+    const { p } = await opened(edited);
+    const r = await p.getBrainLayout({ kind: KIND, layer: 0 });
+    expect(r).toMatchObject({ xy: null, reason: "too-few-tokens" });
+    p.close();
+  });
+
+  it("a missing layer is not-recorded", async () => {
+    const { p } = await opened();
+    const r = await p.getBrainLayout({ kind: KIND, layer: 99 });
+    expect(r).toMatchObject({ layer: 99, xy: null, reason: "not-recorded" });
+    p.close();
+  });
+
+  it("an aborted signal rejects with AbortError", async () => {
+    const { p } = await opened();
+    const ac = new AbortController();
+    const r = p.getBrainLayout({ kind: KIND, layer: 0 }, ac.signal);
+    ac.abort();
+    await expect(r).rejects.toMatchObject({ name: "AbortError" });
+    p.close();
+  });
+});
+
+describe("getNeuronColours", () => {
+  for (const [scaleMode, palette] of [
+    ["layer", "sequential"],
+    ["shared", "diverging"],
+  ] as const) {
+    it(`matches getUnitTile level 0 in neuron order (${scaleMode}/${palette})`, async () => {
+      const { p, summary } = await opened();
+      const position = 4;
+      const c = await p.getNeuronColours(
+        colourReq(position, { scaleMode, palette }),
+      );
+      expect(c.position).toBe(position);
+      expect(c.layers).toHaveLength(3);
+      for (let layer = 0; layer < c.layers.length; layer++) {
+        const t = await p.getUnitTile({
+          kind: KIND,
+          layer,
+          position,
+          level: 0,
+          transform: "symlog",
+          palette,
+          scaleMode,
+        });
+        const L = c.layers[layer]!;
+        expect(L.recorded).toBe(true);
+        expect(L.width).toBe(summary.manifest.model.intermediate_size);
+        const expectedRgba = new Uint8ClampedArray(L.width * 4);
+        for (let i = 0; i < L.width; i++) {
+          const col = i % 128;
+          const row = Math.floor(i / 128);
+          expectedRgba.set(
+            t.rgba.subarray(
+              (row * t.width + col) * 4,
+              (row * t.width + col) * 4 + 4,
+            ),
+            i * 4,
+          );
+        }
+        expect(Array.from(L.rgba)).toEqual(Array.from(expectedRgba));
+      }
+      p.close();
+    });
+  }
+
+  it("dimTemplates matches getUnitTile dim on a template token", async () => {
+    const { p } = await opened();
+    const c = await p.getNeuronColours(colourReq(1, { dimTemplates: true }));
+    const t = await p.getUnitTile({
+      kind: KIND,
+      layer: 0,
+      position: 1,
+      level: 0,
+      transform: "symlog",
+      palette: "sequential",
+      scaleMode: "layer",
+      dim: 0.35,
+    });
+    expect(c.layers[0]!.rgba[3]).toBe(Math.round(255 * 0.35));
+    expect(Array.from(c.layers[0]!.rgba.subarray(0, 48 * 4))).toEqual(
+      Array.from(t.rgba.subarray(0, 48 * 4)),
+    );
+    p.close();
+  });
+
+  it("an unrecorded position gives recorded: false", async () => {
+    const { p } = await opened();
+    const c = await p.getNeuronColours(colourReq(13));
+    expect(c.layers.every((l) => !l.recorded)).toBe(true);
+    expect(c.layers[0]!.rgba.every((b) => b === 0)).toBe(true);
+    p.close();
+  });
+});

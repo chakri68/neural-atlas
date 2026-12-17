@@ -75,3 +75,32 @@ export interface UnitHistoryWire {
   /** 1 where the position was recorded, 0 where it was not. */
   recorded: Uint8Array;
 }
+
+export interface BrainLayoutRequest {
+  kind: string;
+  layer: number;
+}
+
+export interface BrainLayout {
+  layer: number;
+  width: number;
+  /** Interleaved x,y per neuron in the unit disc; null when no layout could be computed. */
+  xy: Float32Array | null;
+  reason?: "too-few-tokens" | "not-recorded";
+}
+
+export interface NeuronColoursRequest {
+  kind: string;
+  position: number;
+  transform: Transform;
+  palette: Palette;
+  scaleMode: "layer" | "shared";
+  /** Dim template-role positions to 35% alpha, as the Neurons view does. */
+  dimTemplates?: boolean;
+}
+
+export interface NeuronColours {
+  position: number;
+  /** One entry per layer, ascending; rgba is neuron-index order, width * 4 bytes. */
+  layers: { recorded: boolean; width: number; rgba: Uint8ClampedArray }[];
+}
