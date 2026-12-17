@@ -147,6 +147,8 @@ export function BrainCanvas(props: BrainCanvasProps) {
   const wakeRef = useRef<() => void>(() => {});
   const [started, setStarted] = useState(props.active);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const failureRef = useRef(failure);
+  failureRef.current = failure;
   const [epoch, setEpoch] = useState(0);
   const [progress, setProgress] = useState<LayoutProgress | null>(null);
   const [layers, setLayers] = useState<number[]>([]);
@@ -576,7 +578,9 @@ export function BrainCanvas(props: BrainCanvasProps) {
     const e = engineRef.current;
     if (!e || e.kind === props.kind) return;
     e.kind = props.kind;
-    e.controller.setKind(props.kind);
+    e.controller.setKind(props.kind, {
+      recolour: propsRef.current.active,
+    });
     setLayers(Array.from({ length: e.controller.layers }, (_, l) => l));
     if (e.controller.tooMany) {
       setFailure("tooMany");
@@ -607,6 +611,12 @@ export function BrainCanvas(props: BrainCanvasProps) {
 
   // Activation: resume drawing (and restart the idle clock) when shown.
   useEffect(() => {
+    // A failure found while hidden (too many neurons, no WebGL2) falls back once shown.
+    const f = failureRef.current;
+    if (props.active && (f === "tooMany" || f === "webgl2")) {
+      propsRef.current.onUnavailable();
+      return;
+    }
     const e = engineRef.current;
     if (!e) return;
     if (props.active) {

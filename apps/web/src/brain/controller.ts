@@ -118,7 +118,8 @@ export class BrainController {
 
   // ---- layout -------------------------------------------------------------
 
-  setKind(kind: string): void {
+  /** recolour: false while hidden; the canvas re-applies colour params when shown. */
+  setKind(kind: string, opts: { recolour?: boolean } = {}): void {
     if (this.destroyed || kind === this.kind) return;
     this.layoutCtrl?.abort();
     this.layoutCtrl = null;
@@ -182,7 +183,8 @@ export class BrainController {
       this.layoutCtrl = ctrl;
       void this.runLayout(kind, entry, ctrl.signal);
     }
-    if (this.params) this.setColourParams(this.params);
+    if (this.params && opts.recolour !== false)
+      this.setColourParams(this.params);
   }
 
   private async runLayout(

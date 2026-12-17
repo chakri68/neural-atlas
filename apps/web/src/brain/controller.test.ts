@@ -235,6 +235,28 @@ describe("BrainController limits and cache key", () => {
     expect(c.points).toBe(16);
   });
 
+  it("setKind with recolour: false requests no colours (hidden Brain)", async () => {
+    const p = fakeProvider();
+    const rr = fakeRenderer();
+    const c = new BrainController(p.provider, summary(), rr.r, {
+      now: () => 0,
+      reducedMotion: () => true,
+    });
+    c.setKind(KIND);
+    c.setColourParams(params(3));
+    await flush();
+    const n = vi.mocked(p.provider.getNeuronColours).mock.calls.length;
+    c.setKind(OTHER, { recolour: false });
+    await flush();
+    expect(vi.mocked(p.provider.getNeuronColours).mock.calls.length).toBe(n);
+    c.setKind(KIND, { recolour: false });
+    c.setKind(OTHER); // shown again: OTHER's colours are not cached yet
+    await flush();
+    expect(
+      vi.mocked(p.provider.getNeuronColours).mock.calls.length,
+    ).toBeGreaterThan(n);
+  });
+
   it("keys the layout cache by content digest, not trace_id alone", async () => {
     const run = async (digest: string) => {
       const p = fakeProvider();
