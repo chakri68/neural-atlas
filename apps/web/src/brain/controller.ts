@@ -22,6 +22,8 @@ import type { BrainRendererLike } from "./renderer";
 
 export const EASE_MS = 180;
 export const COLOUR_CACHE_SIZE = 8;
+/** Longest a layout request waits for the first colours of a kind. */
+export const COLOUR_GATE_MS = 300;
 
 export interface ColourParams {
   position: number;
@@ -169,7 +171,7 @@ export class BrainController {
     for (let l = 0; l < this.widths.length; l++) {
       const width = this.widths[l];
       if (width == null || entry.status[l] !== undefined) continue;
-      // Colours come first: a layer's layout waits for the latest colour request.
+      // Colours come first, briefly: see colourSettled.
       await this.colourSettled();
       if (signal.aborted) return;
       let status: LayerStatus;
@@ -328,13 +330,24 @@ export class BrainController {
       );
   }
 
-  /** Resolves once no request for the latest colours is in flight. */
+  /**
+   * Lets the first colours of a kind go ahead of the layout: resolves once
+   * colours are on screen, or no request for the latest colours is in
+   * flight, or after COLOUR_GATE_MS. The cap matters during playback, where
+   * every step supersedes a slow request and none might ever land.
+   */
   private async colourSettled(): Promise<void> {
-    for (;;) {
-      const f = this.latestKey ? this.inflight.get(this.latestKey) : undefined;
-      if (!f) return;
-      await f.done;
-    }
+    if (this.shownKey !== null) return;
+    const f = this.latestKey ? this.inflight.get(this.latestKey) : undefined;
+    if (!f) return;
+    let timer = 0;
+    await Promise.race([
+      f.done,
+      new Promise<void>((r) => {
+        timer = setTimeout(r, COLOUR_GATE_MS) as unknown as number;
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   /** Lays the worker's per-layer colours out in point order. */

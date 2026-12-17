@@ -187,80 +187,84 @@ export function Workspace({
         ) : null}
         <main className="stage">
           <div className="toolbar">
-            <span className="chip active">{kindLabel(kind)}</span>
-            <label className="chip">
-              Metric{" "}
-              <select
-                aria-label="Metric"
-                value={s.metric}
-                onChange={(e) =>
-                  s.setMetric(e.target.value as "abs" | "signed")
-                }
-              >
-                <option value="abs">|value|</option>
-                <option
-                  value="signed"
-                  disabled={!summary.coverage.metrics.includes("signed")}
+            <div className="toolbar-start">
+              <span className="chip active">{kindLabel(kind)}</span>
+              <label className="chip">
+                Metric{" "}
+                <select
+                  aria-label="Metric"
+                  value={s.metric}
+                  onChange={(e) =>
+                    s.setMetric(e.target.value as "abs" | "signed")
+                  }
                 >
-                  signed value
-                </option>
-              </select>
-            </label>
-            <label className="chip">
-              Transform{" "}
-              <select
-                aria-label="Colour transform"
-                value={s.transform}
-                onChange={(e) => s.setTransform(e.target.value as Transform)}
-              >
-                <option value="symlog">symlog</option>
-                <option value="linear">linear</option>
-                <option value="percentile">percentile</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              className={`chip${shared ? " active" : ""}`}
-              aria-pressed={shared}
-              onClick={s.toggleCompareLayers}
-            >
-              Compare layers
-            </button>
-            {s.view === "overview" ? (
+                  <option value="abs">|value|</option>
+                  <option
+                    value="signed"
+                    disabled={!summary.coverage.metrics.includes("signed")}
+                  >
+                    signed value
+                  </option>
+                </select>
+              </label>
+              <label className="chip">
+                Transform{" "}
+                <select
+                  aria-label="Colour transform"
+                  value={s.transform}
+                  onChange={(e) => s.setTransform(e.target.value as Transform)}
+                >
+                  <option value="symlog">symlog</option>
+                  <option value="linear">linear</option>
+                  <option value="percentile">percentile</option>
+                </select>
+              </label>
               <button
                 type="button"
-                className={`chip${s.dimTemplates ? "" : " active"}`}
-                aria-pressed={!s.dimTemplates}
-                onClick={s.toggleDimTemplates}
+                className={`chip${shared ? " active" : ""}`}
+                aria-pressed={shared}
+                onClick={s.toggleCompareLayers}
               >
-                Show template tokens at full strength
+                Compare layers
               </button>
-            ) : null}
-            <div className="spacer" />
-            <ViewSwitcher view={s.view} onChange={s.setView} />
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Zoom in"
-              onClick={() => s.camCommand("zoomIn")}
-            >
-              +
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Zoom out"
-              onClick={() => s.camCommand("zoomOut")}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className="btn small"
-              onClick={() => s.camCommand("fit")}
-            >
-              Fit
-            </button>
+              {s.view === "overview" ? (
+                <button
+                  type="button"
+                  className={`chip${s.dimTemplates ? "" : " active"}`}
+                  aria-pressed={!s.dimTemplates}
+                  onClick={s.toggleDimTemplates}
+                >
+                  Show template tokens at full strength
+                </button>
+              ) : null}
+            </div>
+            {/* Kept on one line: the chips on the left wrap first. */}
+            <div className="toolbar-end">
+              <ViewSwitcher view={s.view} onChange={s.setView} />
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Zoom in"
+                onClick={() => s.camCommand("zoomIn")}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Zoom out"
+                onClick={() => s.camCommand("zoomOut")}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => s.camCommand("fit")}
+              >
+                Fit
+              </button>
+            </div>
           </div>
           <ViewCaption view={s.view} />
           <div className="canvas-wrap">

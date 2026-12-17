@@ -281,6 +281,49 @@ describe("BrainController colours", () => {
   });
 });
 
+describe("BrainController during playback", () => {
+  it("finishes the layout while slow colours keep being superseded", async () => {
+    vi.useFakeTimers();
+    try {
+      const sum = fakeSummary(Array.from({ length: 60 }, (_, i) => `t${i}`));
+      const later = <T>(ms: number, v: () => T, signal?: AbortSignal) =>
+        new Promise<T>((resolve, reject) => {
+          const id = setTimeout(() => resolve(v()), ms);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(id);
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        });
+      const provider = {
+        getBrainLayout: vi.fn((req: BrainLayoutRequest, signal?: AbortSignal) =>
+          later(50, () => layoutOf(req.layer, 48), signal),
+        ),
+        getNeuronColours: vi.fn(
+          (req: NeuronColoursRequest, signal?: AbortSignal) =>
+            later(300, () => coloursAt(req.position, [48, 48]), signal),
+        ),
+      } as unknown as TraceProvider;
+      const { r } = fakeRenderer();
+      const c = new BrainController(provider, sum, r, {
+        now: () => Date.now(),
+        reducedMotion: () => true,
+      });
+      c.setKind(KIND);
+      // Playback: a new token every 100 ms, faster than colours arrive.
+      for (let p = 0; p < 40; p++) {
+        c.setColourParams(params(p));
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(c.layoutProgress().done).toBe(2);
+      // Steps stop: the final token's colours land.
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(c.colouredPosition).toBe(39);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("BrainController point order", () => {
   it("pointToCell and cellToPoint round-trip across a layer boundary", () => {
     const { c } = setup();

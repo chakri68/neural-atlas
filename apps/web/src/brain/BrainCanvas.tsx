@@ -25,7 +25,7 @@ import {
   type OrbitCamera,
 } from "./camera";
 import { BrainController, type LayoutProgress } from "./controller";
-import { BRAIN, slabZ } from "./geometry";
+import { LABEL_BOX, placeLabels } from "./labels";
 import { nearest, projectAll } from "./pick";
 import { BrainRenderer } from "./renderer";
 import "./brain.css";
@@ -39,8 +39,6 @@ const ZOOM_STEP = 1.25;
 const ORBIT_RAD_PER_PX = 0.006;
 const DRAG_PX = 4;
 const PICK_PX = 8;
-/** A label box, roughly: labels closer than this on both axes would overlap, so the later one hides. */
-const LABEL_BOX = { w: 72, h: 18 } as const;
 
 export interface BrainCanvasProps {
   provider: TraceProvider;
@@ -100,6 +98,8 @@ interface Engine {
   destroyed: boolean;
   /** Eases (or, under reduced motion, jumps) the camera to a target. */
   moveCamera(to: OrbitCamera): void;
+  /** Re-arms the idle auto-rotation timer. */
+  scheduleIdle(): void;
 }
 
 const lerpAngle = (a: number, b: number, t: number): number => {
@@ -187,6 +187,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
       frameTimes: [],
       destroyed: false,
       moveCamera: () => {},
+      scheduleIdle: () => {},
     };
     const reduced = () => prefersReducedMotion();
     const p0 = propsRef.current;
@@ -287,35 +288,27 @@ export function BrainCanvas(props: BrainCanvasProps) {
 
     function updateLabels(m: Float32Array): void {
       const L = e.controller.layers;
-      const placed: { x: number; y: number }[] = [];
+      const placed = placeLabels(
+        m,
+        L,
+        e.width,
+        e.height,
+        (l) => e.controller.layerRange(l) !== null,
+      );
       for (let l = 0; l < L; l++) {
         const el = labelRefs.current[l];
         if (!el) continue;
-        const z = slabZ(l, L);
-        const s = Math.sqrt(Math.max(0, 1 - (z / BRAIN.rz) ** 2));
-        const p = project(m, [0, BRAIN.ry * s + 0.04, z], e.width, e.height);
-        const clash =
-          p !== null &&
-          placed.some(
-            (q) =>
-              Math.abs(q.y - p.y) < LABEL_BOX.h &&
-              Math.abs(q.x - p.x) < LABEL_BOX.w,
-          );
-        if (
-          !p ||
-          clash ||
-          p.x < 0 ||
-          p.x > e.width ||
-          p.y < 0 ||
-          p.y > e.height ||
-          !e.controller.layerRange(l)
-        ) {
+        const p = placed[l];
+        if (!p) {
           el.style.visibility = "hidden";
           continue;
         }
-        placed.push(p);
+        const dx =
+          p.side === "left"
+            ? `calc(-100% - ${LABEL_BOX.gap}px)`
+            : `${LABEL_BOX.gap}px`;
         el.style.visibility = "";
-        el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
+        el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(${dx}, -50%)`;
       }
     }
 
@@ -348,6 +341,9 @@ export function BrainCanvas(props: BrainCanvasProps) {
         animating = true;
       }
 
+      // Picks against target positions and this frame's camera; during a
+      // layout ease or auto-rotation that can be a frame or a few px off,
+      // which is acceptable for hover.
       if (e.pickPending && e.pointer && e.drag === null) {
         e.pickPending = false;
         setHovered(pickAt(e.pointer.x, e.pointer.y));
@@ -381,6 +377,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
       wake();
     };
     e.moveCamera = moveCamera;
+    e.scheduleIdle = scheduleIdle;
 
     // ---- input -----------------------------------------------------------------
 
@@ -588,11 +585,14 @@ export function BrainCanvas(props: BrainCanvasProps) {
       e.lastInput = performance.now();
       e.lastFrame = null;
       e.pickPending = e.pointer !== null;
+      e.scheduleIdle();
       wakeRef.current();
     } else {
       cancelAnimationFrame(e.raf);
       e.raf = 0;
+      window.clearTimeout(e.idleTimer);
       e.rotating = false;
+      if (e.hovered >= 0) propsRef.current.onHover(null);
       e.hovered = -1;
       e.renderer.setHighlight(e.selected, -1);
     }
@@ -651,6 +651,8 @@ export function BrainCanvas(props: BrainCanvasProps) {
                 ref={(el) => {
                   labelRefs.current[l] = el;
                 }}
+                aria-label={`Open ${blockName(l)} in Neurons`}
+                title={`Open ${blockName(l)} in Neurons`}
                 onClick={() => propsRef.current.onOpenLayer(l)}
               >
                 {blockName(l)}
