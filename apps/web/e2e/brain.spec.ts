@@ -82,6 +82,7 @@ test("hover, select, then 3 shows the same neuron in Neurons", async ({
     `MLP neuron ${head.unit}`,
   );
   await expect(page.locator(".hover-card")).toContainText("Block 00");
+  expect((await brain(page))!.band).toBe(0);
   await page.mouse.down();
   await page.mouse.up();
   await expect(page.locator(".inspector")).toContainText(

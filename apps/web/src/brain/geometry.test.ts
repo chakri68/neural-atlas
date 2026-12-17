@@ -239,6 +239,8 @@ describe("bandPoint", () => {
       while (n < 200) {
         const [u, v] = discPoint(r);
         if (u * u + v * v < 0.05 ** 2) continue;
+        // |u| < 0.03 straddles the intended midline split (tested below).
+        if (Math.abs(u) < 0.03) continue;
         const ang = r() * Math.PI * 2;
         const d = r() * 0.02;
         const u2 = u + d * Math.cos(ang);
@@ -249,10 +251,32 @@ describe("bandPoint", () => {
         expect(
           Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]),
           `layer ${l} (${u}, ${v})`,
-        ).toBeLessThan(0.15);
+        ).toBeLessThan(0.08);
         n++;
       }
     }
+  });
+  it("jumps across the midline only where u changes sign", () => {
+    for (const l of [0, 5, 12, 22, 24]) {
+      for (const v of [0.3, 0.6, 0.9]) {
+        const left = bandPoint(l, 26, -0.005, v, 0);
+        const right = bandPoint(l, 26, 0.005, v, 0);
+        expect(left[0], `layer ${l} v ${v}`).toBeLessThan(0);
+        expect(right[0], `layer ${l} v ${v}`).toBeGreaterThan(0);
+        // The two hemispheres' offsets make the split at least 2·HEMI_GAP wide.
+        expect(right[0] - left[0]).toBeGreaterThanOrEqual(2 * HEMI_GAP * 0.95);
+      }
+    }
+  });
+  it("builds 26 × 6912 positions quickly", () => {
+    const widths = Array<number>(26).fill(6912);
+    const layouts = widths.map(() => null);
+    buildPositions(widths, layouts);
+    const t0 = performance.now();
+    const out = buildPositions(widths, layouts);
+    const ms = performance.now() - t0;
+    console.info(`buildPositions 26 × 6912: ${ms.toFixed(1)} ms`);
+    expect(out.length).toBe(26 * 6912 * 3);
   });
   it("clamps (u, v) to the unit disc", () => {
     const a = bandPoint(3, 26, 3, 4, 0.2);

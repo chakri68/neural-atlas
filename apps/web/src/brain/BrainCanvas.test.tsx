@@ -10,7 +10,11 @@ import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { fakeSummary } from "../workspace/testing";
 
 /** A fake renderer: throws "webgl2" unless `gl.ok`; counts constructions. */
-const gl = vi.hoisted(() => ({ ok: false, built: 0 }));
+const gl = vi.hoisted(() => ({
+  ok: false,
+  built: 0,
+  calls: [] as { op: string; args: unknown[] }[],
+}));
 vi.mock("./renderer", () => ({
   BrainRenderer: class {
     maxPoints = 2048 * 16384;
@@ -22,6 +26,12 @@ vi.mock("./renderer", () => ({
     setColours() {}
     setGrey() {}
     setHighlight() {}
+    setGroups(...args: unknown[]) {
+      gl.calls.push({ op: "setGroups", args });
+    }
+    setBand(...args: unknown[]) {
+      gl.calls.push({ op: "setBand", args });
+    }
     render() {
       return false;
     }
@@ -40,6 +50,7 @@ import {
 beforeEach(() => {
   gl.ok = false;
   gl.built = 0;
+  gl.calls = [];
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -197,5 +208,93 @@ describe("BrainCanvas", () => {
         .dispatchEvent(new Event("webglcontextlost"));
     });
     expect(onUnavailable).toHaveBeenCalledTimes(1);
+  });
+
+  describe("band highlight", () => {
+    const rect = { left: 0, top: 0, width: 800, height: 600, x: 0, y: 0 };
+    let frames: FrameRequestCallback[] = [];
+    const flushFrames = () => {
+      for (let k = 0; k < 5 && frames.length > 0; k++) {
+        const run = frames;
+        frames = [];
+        act(() => run.forEach((f) => f(performance.now())));
+      }
+    };
+    const bands = () =>
+      gl.calls.filter((c) => c.op === "setBand").map((c) => c.args[0]);
+    const lastBand = () => bands().at(-1);
+
+    beforeEach(() => {
+      gl.ok = true;
+      frames = [];
+      vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => {
+        frames.push(f);
+        return frames.length;
+      });
+      vi.stubGlobal("cancelAnimationFrame", () => {});
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        ...rect,
+        right: 800,
+        bottom: 600,
+        toJSON: () => rect,
+      } as DOMRect);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("sets block ids as groups once per layout", () => {
+      const base = { provider: provider(), summary: fakeSummary() };
+      const r = render(<BrainCanvas {...props(base)} />);
+      const groups = gl.calls.filter((c) => c.op === "setGroups");
+      expect(groups).toHaveLength(1);
+      const g = groups[0]!.args[0] as Uint16Array;
+      expect(g).toBeInstanceOf(Uint16Array);
+      expect(Array.from(g)).toEqual([
+        ...Array<number>(48).fill(0),
+        ...Array<number>(48).fill(1),
+      ]);
+      r.rerender(<BrainCanvas {...props({ ...base, position: 4 })} />);
+      expect(gl.calls.filter((c) => c.op === "setGroups")).toHaveLength(1);
+    });
+
+    it("highlights the hovered neuron's block and clears on leave", () => {
+      render(<BrainCanvas {...props()} />);
+      flushFrames();
+      const canvas = screen.getByLabelText("Brain view");
+      const pt = window.__naDebug!.brain()!.clientOf(1, 5)!;
+      expect(pt).not.toBeNull();
+      fireEvent.pointerMove(canvas, { clientX: pt.x, clientY: pt.y });
+      flushFrames();
+      expect(window.__naDebug!.brain()!.hovered).toBe(48 + 5);
+      expect(lastBand()).toBe(1);
+      expect(window.__naDebug!.brain()!.band).toBe(1);
+      fireEvent.pointerLeave(canvas);
+      flushFrames();
+      expect(lastBand()).toBeNull();
+      expect(window.__naDebug!.brain()!.band).toBeNull();
+    });
+
+    it("highlights a block while its label is hovered or focused", () => {
+      render(<BrainCanvas {...props()} />);
+      const label = screen.getByLabelText("Open Block 01 in Neurons");
+      fireEvent.mouseEnter(label);
+      expect(lastBand()).toBe(1);
+      fireEvent.mouseLeave(label);
+      expect(lastBand()).toBeNull();
+      fireEvent.focus(label);
+      expect(lastBand()).toBe(1);
+      fireEvent.blur(label);
+      expect(lastBand()).toBeNull();
+    });
+
+    it("clears the band on deactivate", () => {
+      const base = { provider: provider(), summary: fakeSummary() };
+      const r = render(<BrainCanvas {...props(base)} />);
+      fireEvent.mouseEnter(screen.getByLabelText("Open Block 00 in Neurons"));
+      expect(lastBand()).toBe(0);
+      r.rerender(<BrainCanvas {...props({ ...base, active: false })} />);
+      expect(lastBand()).toBeNull();
+    });
   });
 });

@@ -91,6 +91,10 @@ interface Engine {
   };
   hovered: number;
   selected: number;
+  /** Block whose label is hovered or focused, or null. */
+  labelBand: number | null;
+  /** Highlighted block: the label's, else the hovered neuron's; null for none. */
+  band: number | null;
   pointer: { x: number; y: number } | null;
   pickPending: boolean;
   drag: { id: number; x: number; y: number; moved: boolean } | null;
@@ -107,6 +111,8 @@ interface Engine {
   kind: string;
   /** Re-arms the idle auto-rotation timer. */
   scheduleIdle(): void;
+  /** Sets the label's block (null to clear) and updates the band highlight. */
+  setLabelBand(layer: number | null): void;
 }
 
 const lerpAngle = (a: number, b: number, t: number): number => {
@@ -186,6 +192,8 @@ export function BrainCanvas(props: BrainCanvasProps) {
       projected: { cam: null, positions: null, w: 0, h: 0 },
       hovered: -1,
       selected: -1,
+      labelBand: null,
+      band: null,
       pointer: null,
       pickPending: false,
       drag: null,
@@ -198,6 +206,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
       destroyed: false,
       moveCamera: () => {},
       scheduleIdle: () => {},
+      setLabelBand: () => {},
       kind: propsRef.current.kind,
     };
     const reduced = () => prefersReducedMotion();
@@ -292,10 +301,27 @@ export function BrainCanvas(props: BrainCanvasProps) {
         : { ...cell, notRecorded: true };
     };
 
+    const syncBand = () => {
+      const band =
+        e.labelBand ??
+        (e.hovered >= 0
+          ? (e.controller.pointToCell(e.hovered)?.layer ?? null)
+          : null);
+      if (band === e.band) return;
+      e.band = band;
+      renderer.setBand(band);
+      wake();
+    };
+    e.setLabelBand = (layer) => {
+      e.labelBand = layer;
+      syncBand();
+    };
+
     const setHovered = (i: number) => {
       if (i === e.hovered) return;
       e.hovered = i;
       renderer.setHighlight(e.selected, e.hovered);
+      syncBand();
       host.style.cursor = i >= 0 ? "pointer" : "";
       propsRef.current.onHover(i >= 0 ? hoverCell(i) : null);
     };
@@ -508,6 +534,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
         layers: pr.total,
         hovered: e.hovered,
         selected: e.selected,
+        band: e.band,
         colouredPosition: e.controller.colouredPosition,
         rotating: e.rotating,
         greyLayers: e.controller.greyLayers,
@@ -633,6 +660,9 @@ export function BrainCanvas(props: BrainCanvasProps) {
       if (e.hovered >= 0) propsRef.current.onHover(null);
       e.hovered = -1;
       e.renderer.setHighlight(e.selected, -1);
+      e.labelBand = null;
+      e.band = null;
+      e.renderer.setBand(null);
     }
   }, [props.active]);
 
@@ -704,6 +734,10 @@ export function BrainCanvas(props: BrainCanvasProps) {
                 aria-label={`Open ${blockName(l)} in Neurons`}
                 title={`Open ${blockName(l)} in Neurons`}
                 onClick={() => propsRef.current.onOpenLayer(l)}
+                onMouseEnter={() => engineRef.current?.setLabelBand(l)}
+                onMouseLeave={() => engineRef.current?.setLabelBand(null)}
+                onFocus={() => engineRef.current?.setLabelBand(l)}
+                onBlur={() => engineRef.current?.setLabelBand(null)}
               >
                 {blockName(l)}
               </button>

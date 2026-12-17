@@ -182,7 +182,13 @@ export function surfaceRadius(
  * direction from the band axis (perpendicular to z), so depth never blurs the
  * grooves between bands.
  */
-function partPoint(part: Part, a: number, t: number, depth01: number): Vec3 {
+function partPoint(
+  part: Part,
+  a: number,
+  t: number,
+  depth01: number,
+  out: Vec3 = [0, 0, 0],
+): Vec3 {
   const shape = PARTS[part];
   const side = a < 0 ? -1 : 1;
   const alpha = Math.abs(a) * WRAP;
@@ -201,7 +207,10 @@ function partPoint(part: Part, a: number, t: number, depth01: number): Vec3 {
   const R = surfaceRadius(part, dx, dy, dz);
   const k = 1 - SHELL * Math.min(1, Math.max(0, depth01));
   const [cx, cy, cz] = shape.centre;
-  return [cx + side * HEMI_GAP + dx * R * k, cy + dy * R * k, cz + dz * R];
+  out[0] = cx + side * HEMI_GAP + dx * R * k;
+  out[1] = cy + dy * R * k;
+  out[2] = cz + dz * R;
+  return out;
 }
 
 /** Axis position of square (a, b) within a band, with the groove's wave. */
@@ -223,6 +232,20 @@ export function bandPoint(
   v: number,
   depth01: number,
 ): Vec3 {
+  return bandPointIn(bandOf(layer, layers), u, v, depth01);
+}
+
+/**
+ * `bandPoint` for a band already looked up, so callers can hoist `bandOf`.
+ * Writes into `out` when given, so hot loops allocate nothing per point.
+ */
+export function bandPointIn(
+  band: Band,
+  u: number,
+  v: number,
+  depth01: number,
+  out?: Vec3,
+): Vec3 {
   const r2 = u * u + v * v;
   if (r2 > 1) {
     const r = Math.sqrt(r2);
@@ -230,8 +253,7 @@ export function bandPoint(
     v /= r;
   }
   const [a, b] = concentricSquare(u, v);
-  const band = bandOf(layer, layers);
-  return partPoint(band.part, a, bandT(band, a, b), depth01);
+  return partPoint(band.part, a, bandT(band, a, b), depth01, out);
 }
 
 const RIM_SAMPLES = 48;
@@ -326,23 +348,28 @@ export function buildPositions(
   let total = 0;
   for (const w of widths) total += w ?? 0;
   const out = new Float32Array(total * 3);
+  const p: Vec3 = [0, 0, 0];
   let o = 0;
   for (let l = 0; l < layers; l++) {
     const width = widths[l] ?? 0;
     const layout = layouts[l] ?? null;
     const usable = layout !== null && layout.length >= width * 2;
+    if (width === 0) continue;
+    const band = bandOf(l, layers);
     for (let i = 0; i < width; i++) {
       let u: number;
       let v: number;
       if (usable) {
         u = layout[i * 2]!;
         v = layout[i * 2 + 1]!;
-        if (!Number.isFinite(u) || !Number.isFinite(v)) [u, v] = [0, 0];
+        if (!Number.isFinite(u) || !Number.isFinite(v)) u = v = 0;
       } else {
-        [u, v] = placeholderUV(l, i);
+        const uv = placeholderUV(l, i);
+        u = uv[0];
+        v = uv[1];
       }
       const depth01 = hash(l, i) / 4294967296;
-      const p = bandPoint(l, layers, u, v, depth01);
+      bandPointIn(band, u, v, depth01, p);
       out[o++] = p[0];
       out[o++] = p[1];
       out[o++] = p[2];

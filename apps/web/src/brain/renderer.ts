@@ -4,12 +4,19 @@
  * One gl.POINTS draw for every neuron. Positions live in two static buffers
  * (`from` and `to`) mixed by a uniform `t` for easing; colours live in one
  * RGBA8 texture 2048 texels wide, where point i reads texel i via
- * gl_VertexID. Blending is premultiplied alpha with depth testing off: the
- * points are small and mostly opaque, so sort-free blending reads fine.
- * Shaders are inline strings (no eval), so the CSP is unchanged.
+ * gl_VertexID, and an R16UI texture of the same shape holds each point's
+ * group id (the block in M8) for the band highlight. Blending is
+ * premultiplied alpha with depth testing off: the points are small and
+ * mostly opaque, so sort-free blending reads fine. Shaders are inline
+ * strings (no eval), so the CSP is unchanged.
+ *
+ * Contrast: points are sized and faded by brightness (`valueWeight`) and by
+ * view depth across the bounding sphere (`depthFade`). RGB is never changed.
+ * Unrecorded grey points are exempt from both and keep their M7 look.
  */
 
 import { viewProj, type OrbitCamera } from "./camera";
+import { BOUND_RADIUS } from "./geometry";
 
 export const TEX_WIDTH = 2048;
 
@@ -23,11 +30,66 @@ export const GREY_RGBA: readonly [number, number, number, number] = [
   0x3a, 0x35, 0x30, 128,
 ];
 
+/** True for the exact unrecorded grey texel; such points skip contrast weighting. */
+export function isGrey(rgba: ArrayLike<number>): boolean {
+  return (
+    rgba[0] === GREY_RGBA[0] &&
+    rgba[1] === GREY_RGBA[1] &&
+    rgba[2] === GREY_RGBA[2] &&
+    rgba[3] === GREY_RGBA[3]
+  );
+}
+
 /**
- * Point size factor: size = clamp(POINT_K / clip w, 1.5, 6) CSS px × dpr.
- * The [1.5, 6] clamp is a recorded ruling (M7 Task 2 review); keep it.
+ * Point size factor: size = clamp(POINT_K / clip w, 1.0, 4.0) CSS px × dpr,
+ * then weighted. The [1.0, 4.0] clamp is the M8 ruling (it replaces M7's
+ * [1.5, 6]). Weighted sizes never go below 1 CSS px.
  */
 const POINT_K = 9;
+const SIZE_MIN = 1.0;
+const SIZE_MAX = 4.0;
+/** valueWeight at brightness 0 (size, alpha); brightness 1 is (1, 1). */
+const VALUE_W0 = [0.55, 0.35] as const;
+/** Alpha at the far side of the bounding sphere; the near side is 1. */
+const DEPTH_FAR = 0.35;
+/**
+ * Band highlight: the band's points get full alpha (1.0×, with no value or
+ * depth fade) and this size boost; every other point gets this alpha factor.
+ */
+const BAND_SIZE = 1.25;
+const BAND_OTHERS_ALPHA = 0.6;
+/** Group id of points that belong to no group. */
+const NO_GROUP = 0xffff;
+
+/** A GLSL float literal. */
+const glf = (x: number): string => x.toFixed(4);
+
+const smooth01 = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * Size and alpha multipliers for a point of brightness `lum` (0..1, the
+ * luminance of its colour). Mirrors the point shader: a smoothstep from
+ * (0.55, 0.35) at 0 to (1, 1) at 1.
+ */
+export function valueWeight(lum: number): [number, number] {
+  const s = smooth01(lum);
+  return [
+    VALUE_W0[0] + (1 - VALUE_W0[0]) * s,
+    VALUE_W0[1] + (1 - VALUE_W0[1]) * s,
+  ];
+}
+
+/**
+ * Alpha multiplier at depth `d01`: 0 at the near side of the bounding
+ * sphere, 1 at the far side. Mirrors the point shader (linear, clamped).
+ */
+export function depthFade(d01: number): number {
+  const d = Math.min(1, Math.max(0, d01));
+  return 1 + (DEPTH_FAR - 1) * d;
+}
 const SELECTED_RGB = [1, 0xb0 / 255, 0] as const; // #ffb000
 const HOVERED_RGB = [0.94, 0.91, 0.86] as const;
 
@@ -41,6 +103,13 @@ export interface BrainRendererLike {
   setColours(layerOffset: number, rgba: Uint8ClampedArray): void;
   setGrey(layerOffset: number, count: number): void;
   setHighlight(selected: number, hovered: number): void;
+  /**
+   * One group id per point, in point order (the block in M8). Groups need
+   * not be contiguous. Points past the array's end belong to no group.
+   */
+  setGroups(groups: Uint16Array): void;
+  /** Highlights every point of one group; null for none. */
+  setBand(group: number | null): void;
   render(cam: OrbitCamera, now: number): boolean;
   /** Most points the renderer can draw, if known. */
   readonly maxPoints?: number;
@@ -56,12 +125,36 @@ uniform float u_t;
 uniform float u_k;
 uniform float u_dpr;
 uniform highp sampler2D u_tex;
+uniform highp usampler2D u_groups;
+uniform int u_band;
+// View depth of the bounding sphere's near side, and its diameter.
+uniform float u_near;
+uniform float u_span;
 out vec4 v_colour;
+const uvec4 GREY = uvec4(${GREY_RGBA.join("u, ")}u);
 void main() {
   vec3 p = mix(a_from, a_to, u_t);
   gl_Position = u_viewProj * vec4(p, 1.0);
-  gl_PointSize = clamp(u_k / max(gl_Position.w, 1e-3), 1.5, 6.0) * u_dpr;
-  v_colour = texelFetch(u_tex, ivec2(gl_VertexID % ${TEX_WIDTH}, gl_VertexID / ${TEX_WIDTH}), 0);
+  ivec2 tc = ivec2(gl_VertexID % ${TEX_WIDTH}, gl_VertexID / ${TEX_WIDTH});
+  vec4 c = texelFetch(u_tex, tc, 0);
+  float size = clamp(u_k / max(gl_Position.w, 1e-3), ${glf(SIZE_MIN)}, ${glf(SIZE_MAX)});
+  float alpha = 1.0;
+  if (uvec4(round(c * 255.0)) != GREY) {
+    float s = smoothstep(0.0, 1.0, dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)));
+    size *= mix(${glf(VALUE_W0[0])}, 1.0, s);
+    alpha *= mix(${glf(VALUE_W0[1])}, 1.0, s);
+    float d = clamp((gl_Position.w - u_near) / u_span, 0.0, 1.0);
+    alpha *= mix(1.0, ${glf(DEPTH_FAR)}, d);
+  }
+  if (u_band >= 0) {
+    if (int(texelFetch(u_groups, tc, 0).r) == u_band) {
+      // The band is brightened: full (1.0×) alpha, undoing value and depth fades.
+      size *= ${glf(BAND_SIZE)};
+      alpha = 1.0;
+    } else alpha *= ${glf(BAND_OTHERS_ALPHA)};
+  }
+  gl_PointSize = max(size, 1.0) * u_dpr;
+  v_colour = vec4(c.rgb, c.a * alpha);
 }
 `;
 
@@ -91,7 +184,7 @@ out vec3 v_rgb;
 void main() {
   vec3 p = mix(a_from, a_to, u_t);
   gl_Position = u_viewProj * vec4(p, 1.0);
-  float core = clamp(u_k / max(gl_Position.w, 1e-3), 1.5, 6.0);
+  float core = clamp(u_k / max(gl_Position.w, 1e-3), ${glf(SIZE_MIN)}, ${glf(SIZE_MAX)});
   // Core, a 1px gap, then the ring, on both sides.
   v_size = (core + 2.0 * (1.0 + a_thick)) * u_dpr;
   v_thick = a_thick * u_dpr;
@@ -179,12 +272,17 @@ export class BrainRenderer implements BrainRendererLike {
   private readonly pointU: Uniforms;
   private readonly ringU: Uniforms;
   private readonly texLoc: WebGLUniformLocation | null;
+  private readonly groupsLoc: WebGLUniformLocation | null;
+  private readonly bandLoc: WebGLUniformLocation | null;
+  private readonly nearLoc: WebGLUniformLocation | null;
+  private readonly spanLoc: WebGLUniformLocation | null;
   private readonly pointVao: WebGLVertexArrayObject;
   private readonly ringVao: WebGLVertexArrayObject;
   private readonly toBuf: WebGLBuffer;
   private readonly fromBuf: WebGLBuffer;
   private readonly ringBuf: WebGLBuffer;
   private readonly tex: WebGLTexture;
+  private readonly groupTex: WebGLTexture;
 
   private count = 0;
   private texRows = 0;
@@ -202,6 +300,8 @@ export class BrainRenderer implements BrainRendererLike {
   private height = 1;
   private dpr = 1;
   private grey = new Uint8ClampedArray(0);
+  private groups: Uint16Array = new Uint16Array(0);
+  private band = -1;
   private destroyed = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -227,6 +327,10 @@ export class BrainRenderer implements BrainRendererLike {
     this.pointU = uniforms(gl, this.pointProgram);
     this.ringU = uniforms(gl, this.ringProgram);
     this.texLoc = gl.getUniformLocation(this.pointProgram, "u_tex");
+    this.groupsLoc = gl.getUniformLocation(this.pointProgram, "u_groups");
+    this.bandLoc = gl.getUniformLocation(this.pointProgram, "u_band");
+    this.nearLoc = gl.getUniformLocation(this.pointProgram, "u_near");
+    this.spanLoc = gl.getUniformLocation(this.pointProgram, "u_span");
 
     const make = <T>(x: T | null): T => {
       if (x === null) throw new Error("webgl2");
@@ -236,6 +340,7 @@ export class BrainRenderer implements BrainRendererLike {
     this.fromBuf = make(gl.createBuffer());
     this.ringBuf = make(gl.createBuffer());
     this.tex = make(gl.createTexture());
+    this.groupTex = make(gl.createTexture());
     this.pointVao = make(gl.createVertexArray());
     this.ringVao = make(gl.createVertexArray());
 
@@ -262,11 +367,13 @@ export class BrainRenderer implements BrainRendererLike {
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
 
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    for (const t of [this.tex, this.groupTex]) {
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
@@ -330,6 +437,38 @@ export class BrainRenderer implements BrainRendererLike {
       data,
     );
     gl.bindTexture(gl.TEXTURE_2D, null);
+    this.uploadGroups();
+  }
+
+  /** Uploads the group ids, padded with NO_GROUP, at the colour texture's size. */
+  private uploadGroups(): void {
+    if (this.texRows === 0) return;
+    const gl = this.gl;
+    const data = new Uint16Array(TEX_WIDTH * this.texRows).fill(NO_GROUP);
+    data.set(this.groups.subarray(0, Math.min(this.groups.length, this.count)));
+    gl.bindTexture(gl.TEXTURE_2D, this.groupTex);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R16UI,
+      TEX_WIDTH,
+      this.texRows,
+      0,
+      gl.RED_INTEGER,
+      gl.UNSIGNED_SHORT,
+      data,
+    );
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  setGroups(groups: Uint16Array): void {
+    if (this.destroyed) return;
+    this.groups = groups;
+    this.uploadGroups();
+  }
+
+  setBand(group: number | null): void {
+    this.band = group === null || group < 0 ? -1 : group;
   }
 
   /**
@@ -448,6 +587,14 @@ export class BrainRenderer implements BrainRendererLike {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.uniform1i(this.texLoc, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.groupTex);
+    gl.uniform1i(this.groupsLoc, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.bandLoc, this.band);
+    // The camera looks at the origin, so the sphere spans distance ± R in view depth.
+    gl.uniform1f(this.nearLoc, cam.distance - BOUND_RADIUS);
+    gl.uniform1f(this.spanLoc, 2 * BOUND_RADIUS);
     gl.bindVertexArray(this.pointVao);
     gl.drawArrays(gl.POINTS, 0, this.count);
 
@@ -492,6 +639,7 @@ export class BrainRenderer implements BrainRendererLike {
     gl.deleteBuffer(this.fromBuf);
     gl.deleteBuffer(this.ringBuf);
     gl.deleteTexture(this.tex);
+    gl.deleteTexture(this.groupTex);
     gl.deleteVertexArray(this.pointVao);
     gl.deleteVertexArray(this.ringVao);
     gl.deleteProgram(this.pointProgram);
@@ -499,5 +647,6 @@ export class BrainRenderer implements BrainRendererLike {
     this.to = new Float32Array(0);
     this.from = new Float32Array(0);
     this.grey = new Uint8ClampedArray(0);
+    this.groups = new Uint16Array(0);
   }
 }
