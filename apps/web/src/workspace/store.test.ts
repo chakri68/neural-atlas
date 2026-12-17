@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../app/motion", () => ({
   prefersReducedMotion: () => false,
@@ -78,5 +78,55 @@ describe("layout changes go through withViewTransition", () => {
     store.getState().dismissNotice();
     expect(wvt).toHaveBeenCalledTimes(1);
     expect(store.getState().noticeDismissed).toBe(true);
+  });
+});
+
+describe("rapid view requests converge on the last one", () => {
+  const defer = () => {
+    const q: (() => void)[] = [];
+    wvt.mockImplementation((u: () => void) => void q.push(u));
+    return q;
+  };
+  afterEach(() => wvt.mockImplementation((u: () => void) => u()));
+
+  it("2 then 3 ends on Neurons whatever order the callbacks run", () => {
+    for (const reverse of [false, true]) {
+      const q = defer();
+      const st = createWorkspaceStore(fakeSummary());
+      st.getState().setView("overview");
+      st.getState().setView("units");
+      (reverse ? q.reverse() : q).forEach((f) => f());
+      expect(st.getState().view).toBe("units");
+    }
+  });
+
+  it("O then a digit converges on the digit; digit then O on the toggle", () => {
+    let q = defer();
+    let st = createWorkspaceStore(fakeSummary());
+    st.getState().toggleView();
+    st.getState().setView("units");
+    q.reverse().forEach((f) => f());
+    expect(st.getState().view).toBe("units");
+    q = defer();
+    st = createWorkspaceStore(fakeSummary());
+    st.getState().setView("units");
+    st.getState().toggleView();
+    q.forEach((f) => f());
+    expect(st.getState().view).toBe("overview");
+  });
+});
+
+describe("camera commands in Brain", () => {
+  it("a focus switches to Neurons and posts the command with the view", () => {
+    const st = createWorkspaceStore(fakeSummary());
+    expect(st.getState().view).toBe("brain");
+    st.getState().camCommand("focus", { layer: 1, unit: 0 });
+    expect(st.getState().view).toBe("units");
+    expect(st.getState().camera?.type).toBe("focus");
+  });
+  it("fit and zoom stay in Brain", () => {
+    const st = createWorkspaceStore(fakeSummary());
+    st.getState().camCommand("zoomIn");
+    expect(st.getState().view).toBe("brain");
   });
 });

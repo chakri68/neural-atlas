@@ -70,12 +70,17 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
     if (!host) return;
     let disposed = false;
     let engine: AtlasEngine | null = null;
-    AtlasEngine.create(host, state(propsRef.current), {
-      onHover: (c) => propsRef.current.onHover(c),
-      onSelect: (c) => propsRef.current.onSelect(c),
-      onError: (e) => propsRef.current.onError?.(e),
-      onContextLost: () => setLost(true),
-    }).then(
+    AtlasEngine.create(
+      host,
+      state(propsRef.current),
+      {
+        onHover: (c) => propsRef.current.onHover(c),
+        onSelect: (c) => propsRef.current.onSelect(c),
+        onError: (e) => propsRef.current.onError?.(e),
+        onContextLost: () => setLost(true),
+      },
+      propsRef.current.active ?? true,
+    ).then(
       (e) => {
         if (disposed) e.destroy();
         else {

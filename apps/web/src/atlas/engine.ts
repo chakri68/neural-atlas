@@ -283,6 +283,7 @@ export class AtlasEngine {
     host: HTMLElement,
     state: AtlasState,
     cb: AtlasCallbacks,
+    active = true,
   ): Promise<AtlasEngine> {
     const app = new Application();
     await app.init({
@@ -296,7 +297,7 @@ export class AtlasEngine {
       sharedTicker: false,
       preference: "webgl",
     });
-    return new AtlasEngine(host, app, state, cb);
+    return new AtlasEngine(host, app, state, cb, active);
   }
 
   private constructor(
@@ -304,7 +305,9 @@ export class AtlasEngine {
     private readonly app: Application,
     private state: AtlasState,
     private readonly cb: AtlasCallbacks,
+    active: boolean,
   ) {
+    this.active = active;
     app.ticker.stop();
     const canvas = app.canvas;
     canvas.style.display = "block";
@@ -436,6 +439,8 @@ export class AtlasEngine {
   }
 
   command(cmd: CameraCommand): void {
+    // A hidden camera nobody can see must not move.
+    if (this.dead || !this.active) return;
     const vp = this.viewport;
     const cur: SavedCamera = {
       scale: vp.scale.x,

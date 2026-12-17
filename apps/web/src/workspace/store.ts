@@ -69,6 +69,7 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
     (t) => t.phase === "generated",
   );
   return createStore<WorkspaceState>()((set, get) => {
+    let requested: View = hasWebGL2() ? "brain" : "overview";
     const applyView = (v: View) =>
       set({
         view: v,
@@ -78,7 +79,7 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
     return {
       tokenCount: n,
       // First open: the brain when WebGL2 exists, else the layer x token overview.
-      view: hasWebGL2() ? "brain" : "overview",
+      view: requested,
       atlasView: "overview",
       position: clamp(firstGenerated < 0 ? 0 : firstGenerated),
       selection: {
@@ -125,13 +126,16 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
       toggleCompareLayers: () =>
         set({ scaleMode: get().scaleMode === "layer" ? "shared" : "layer" }),
       toggleDimTemplates: () => set({ dimTemplates: !get().dimTemplates }),
-      // The target is computed when the update runs: a view transition defers it, and two quick
-      // O presses must still flip twice.
-      setView: (v) => withViewTransition(() => applyView(v)),
-      toggleView: () =>
-        withViewTransition(() =>
-          applyView(get().view === "overview" ? "units" : "overview"),
-        ),
+      // Requests are recorded at once and applied by the (possibly deferred) transition callback,
+      // which always applies the latest request, so the last key pressed wins.
+      setView: (v) => {
+        requested = v;
+        withViewTransition(() => applyView(requested));
+      },
+      toggleView: () => {
+        requested = requested === "overview" ? "units" : "overview";
+        withViewTransition(() => applyView(requested));
+      },
       dismissNotice: () => {
         try {
           window.localStorage.setItem(NOTICE_KEY, "1");
@@ -144,14 +148,24 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
         withViewTransition(() => set({ leftOpen: !get().leftOpen })),
       toggleRight: () =>
         withViewTransition(() => set({ rightOpen: !get().rightOpen })),
-      camCommand: (type, target) =>
-        set({
-          camera: {
-            type,
-            ...(target && { target }),
-            nonce: (get().camera?.nonce ?? 0) + 1,
-          },
-        }),
+      camCommand: (type, target) => {
+        const post = () =>
+          set({
+            camera: {
+              type,
+              ...(target && { target }),
+              nonce: (get().camera?.nonce ?? 0) + 1,
+            },
+          });
+        if (type === "focus" && get().view === "brain") {
+          // Block focus lives in the grids: switch there, then focus once the engine is active.
+          requested = "units";
+          withViewTransition(() => {
+            applyView(requested);
+            post();
+          });
+        } else post();
+      },
     };
   });
 }

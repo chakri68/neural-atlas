@@ -20,7 +20,9 @@ describe("ViewCaption", () => {
 
   it("remembers a dismissed hint per view", () => {
     const { unmount } = render(<ViewCaption view="overview" />);
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss hint: Layers" }),
+    );
     expect(window.localStorage.getItem("na.hint.overview")).not.toBeNull();
     expect(screen.queryByText(HINTS.overview)).toBeNull();
     unmount();

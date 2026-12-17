@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { View } from "./store";
+import { VIEW_LABELS } from "./ViewSwitcher";
 
 export const CAPTIONS: Record<View, string> = {
   brain:
@@ -39,9 +40,14 @@ export function ViewCaption({ view }: { view: View }) {
     <div className="view-caption">
       <p className="caption">{CAPTIONS[view]}</p>
       {showHint ? (
-        <p className="hint">
+        <p className="hint" role="status">
           <span>{HINTS[view]}</span>
-          <button type="button" className="link-btn" onClick={dismiss}>
+          <button
+            type="button"
+            className="link-btn"
+            aria-label={`Dismiss hint: ${VIEW_LABELS[view]}`}
+            onClick={dismiss}
+          >
             Dismiss
           </button>
         </p>
