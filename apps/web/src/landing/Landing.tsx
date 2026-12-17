@@ -1,4 +1,5 @@
 import { openRecording } from "../app/session";
+import { isLabMode } from "../lab/labMode";
 import { Gallery, useGalleryIndex } from "./Gallery";
 import { OpenFileButton } from "./OpenFile";
 import "./landing.css";
@@ -64,10 +65,20 @@ export function Landing() {
               computer.
             </p>
             <div className="row">
-              <a className="btn" href="#/docs/local-lab">
-                Local lab
-              </a>
-              <span className="muted small">Coming in the next release</span>
+              {isLabMode() ? (
+                <a className="btn primary" href="#/lab">
+                  Open the local lab
+                </a>
+              ) : (
+                <>
+                  <a className="btn" href="#/docs/local-lab">
+                    Local lab
+                  </a>
+                  <span className="muted small">
+                    Needs the free local runtime — see how
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </section>

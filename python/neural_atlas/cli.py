@@ -3,72 +3,16 @@
 from __future__ import annotations
 
 import argparse
-import platform
-import shutil
 import sys
-import tempfile
-import time
-from dataclasses import dataclass
 from pathlib import Path
 
-DTYPES = {"bfloat16": "bfloat16", "float32": "float32"}
-STORAGE = {"float16": "float16", "float32": "float32"}
-
-
-@dataclass
-class CaptureSummary:
-    out: Path
-    n_tokens: int
-    n_prompt: int
-    stop_reason: str
-    answer: str
-    capture_s: float
-
-
-def load_model(model_id: str, revision: str | None, dtype: str):
-    """Load model and tokenizer for capture (eager attention, safetensors only)."""
-    import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-
-    tok = AutoTokenizer.from_pretrained(model_id, revision=revision)
-    model = AutoModelForCausalLM.from_pretrained(
-        model_id,
-        revision=revision,
-        dtype=getattr(torch, DTYPES[dtype]),
-        attn_implementation="eager",
-        use_safetensors=True,
-        trust_remote_code=False,
-    ).eval()
-    return model, tok
-
-
-def resolve_revision(model_id: str, revision: str | None, config=None) -> str | None:
-    """Pin the commit hash of a loaded checkpoint from the Hugging Face cache snapshot path.
-
-    A local directory has no hub revision, so ``revision`` is returned as given. Otherwise the
-    cached ``config.json`` lives at ``.../snapshots/<commit>/config.json``; failing that, fall
-    back to ``config._commit_hash`` and then ``revision``.
-    """
-    if Path(model_id).is_dir():
-        return revision
-    try:
-        from transformers.utils import cached_file
-
-        found = cached_file(
-            model_id,
-            "config.json",
-            revision=revision,
-            local_files_only=True,
-            _raise_exceptions_for_missing_entries=False,
-            _raise_exceptions_for_connection_errors=False,
-        )
-    except (OSError, ValueError):
-        found = None
-    if found:
-        snapshot = Path(found).parent
-        if snapshot.parent.name == "snapshots":
-            return snapshot.name
-    return getattr(config, "_commit_hash", None) or revision
+from .capture.model_io import (  # noqa: F401  (re-exported)
+    DTYPES,
+    STORAGE,
+    CaptureSummary,
+    load_model,
+    resolve_revision,
+)
 
 
 def _g(v: float | None) -> str:
@@ -89,99 +33,51 @@ def capture_prompt(
     revision: str | None,
     dtype: str,
 ) -> CaptureSummary | None:
-    """Capture one prompt into ``out``; returns None if the prompt is too long."""
-    import torch
-    import transformers
+    """Capture one prompt into ``out`` and print a summary; None if the prompt is too long."""
+    from .capture.session import PROFILE_STORAGE, CaptureRequest, PromptTooLong, capture_to_file
 
-    from .adapters.gated_mlp import GatedMLPAdapter
-    from .capture.generate import run_capture
-    from .capture.roles import prompt_token_roles
-    from .natlas.chunks import ChunkSink
-    from .natlas.writer import remove_stale_temps, temp_prefix, write_natlas
+    profile = next((k for k, v in PROFILE_STORAGE.items() if v == storage), None)
+    if profile is None:
+        raise ValueError(f"unsupported storage dtype {storage!r}")
+    req = CaptureRequest(
+        prompt,
+        max_new_tokens=max_new_tokens,
+        max_prompt_tokens=max_prompt_tokens,
+        profile=profile,
+        raw=raw,
+    )
 
-    tok = tokenizer
-    adapter = GatedMLPAdapter()
-    points = adapter.capture_points(model)
+    def show_warning(event: dict) -> None:
+        if event["type"] == "warning":
+            print(event["message"])
 
-    templated = not raw and bool(getattr(tok, "chat_template", None))
-    ids, roles = prompt_token_roles(tok, prompt, chat_template=templated)
-    if len(ids) > max_prompt_tokens:
-        print(f"prompt is {len(ids)} tokens; limit is {max_prompt_tokens}", file=sys.stderr)
-        return None
-
-    eos = tok.eos_token_id
-    eos_ids = set(eos if isinstance(eos, list) else [eos]) if eos is not None else set()
-    gen_cfg = getattr(model, "generation_config", None)
-    if gen_cfg is not None and gen_cfg.eos_token_id is not None:
-        g = gen_cfg.eos_token_id
-        eos_ids |= set(g if isinstance(g, list) else [g])
-
-    revision = resolve_revision(model_id, revision, model.config)
-
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    for stale in remove_stale_temps(out):
-        print(f"removed stale temp {stale.name} from an earlier interrupted capture")
-    work = Path(tempfile.mkdtemp(prefix=f"{temp_prefix(out)}chunks.", dir=out.parent))
     try:
-        sink = ChunkSink(work, {p.layer: p.width for p in points}, getattr(torch, STORAGE[storage]))
-        t1 = time.perf_counter()
-        result = run_capture(
+        summary = capture_to_file(
             model,
-            ids,
-            points,
-            max_new_tokens=max_new_tokens,
-            tokenizer=tok,
-            eos_token_ids=eos_ids,
-            storage_dtype=getattr(torch, STORAGE[storage]),
-            prompt_roles=roles,
-            special_ids=set(tok.all_special_ids),
-            sink=sink,
+            tokenizer,
+            req,
+            out=Path(out),
+            model_id=model_id,
+            revision=revision,
+            dtype=dtype,
+            device=str(getattr(model, "device", "cpu")),
+            on_event=show_warning,
         )
-        capture_s = time.perf_counter() - t1
-
-        n_prompt = len(ids)
-        answer = tok.decode(
-            [t.token_id for t in result.tokens[n_prompt:]], skip_special_tokens=True
-        )
-        metadata = {
-            "provenance": "recorded",
-            "model": {
-                "checkpoint": model_id,
-                "revision": revision,
-                **{k: v for k, v in adapter.describe_topology(model).items() if k != "layers"},
-            },
-            "runtime": {
-                "name": "pytorch",
-                "torch_version": torch.__version__,
-                "transformers_version": transformers.__version__,
-                "python": platform.python_version(),
-                "device": "cpu",
-                "compute_dtype": dtype,
-                "attention_backend": "eager",
-            },
-            "capture": {"max_new_tokens": max_new_tokens, "chat_template": templated},
-            "text": {"prompt": prompt, "answer": answer},
-        }
-        written = write_natlas(result, out, metadata)
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    overflow = [s for s, v in result.layer_stats.items() if v["fp16_overflow"]]
-    print(f"answer: {answer!r}")
+    except PromptTooLong as e:
+        print(f"prompt is {e.n} tokens; limit is {e.limit}", file=sys.stderr)
+        return None
+    assert isinstance(summary, CaptureSummary)  # no should_stop, so never cancelled
+    print(f"answer: {summary.answer!r}")
     print(
-        f"{len(result.tokens)} tokens ({n_prompt} prompt), stop: {result.stop_reason}, "
-        f"capture {capture_s:.1f}s -> {written}"
+        f"{summary.n_tokens} tokens ({summary.n_prompt} prompt), stop: {summary.stop_reason}, "
+        f"capture {summary.capture_s:.1f}s -> {summary.out}"
     )
-    if overflow:
-        print(f"WARNING: float16 overflow in layers {overflow}; rerun with --storage float32")
-    return CaptureSummary(
-        out=Path(written),
-        n_tokens=len(result.tokens),
-        n_prompt=n_prompt,
-        stop_reason=str(result.stop_reason),
-        answer=answer,
-        capture_s=capture_s,
-    )
+    if summary.overflow_layers:
+        print(
+            f"WARNING: float16 overflow in layers {summary.overflow_layers}; "
+            "rerun with --storage float32"
+        )
+    return summary
 
 
 def _bounded_int(lo: int, hi: int):
@@ -296,6 +192,48 @@ def _inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+HOST_MESSAGE = (
+    "neural-atlas serve only binds to this computer (127.0.0.1); remote access is not supported."
+)
+BUILD_MESSAGE = "Build the web app first: pnpm --filter web build"
+DEFAULT_UI = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
+
+
+def _serve(args: argparse.Namespace) -> int:
+    if args.host not in LOOPBACK_HOSTS:
+        print(HOST_MESSAGE, file=sys.stderr)
+        return 2
+    ui = Path(args.ui)
+    if not (ui / "index.html").is_file():
+        print(BUILD_MESSAGE, file=sys.stderr)
+        return 2
+    import secrets
+
+    import uvicorn
+    from huggingface_hub.constants import HF_HUB_CACHE
+
+    from .server.app import create_app
+    from .server.jobs import JobManager
+    from .server.models import ModelRegistry
+
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    registry = ModelRegistry([Path(p) for p in args.models_root], hf_cache=Path(HF_HUB_CACHE))
+    jobs = JobManager(registry, out_dir, dtype=args.dtype)
+    token = secrets.token_urlsafe(32)  # never printed, logged or written to disk
+    app = create_app(registry, jobs, ui, token, args.port)
+    shown = "[::1]" if args.host == "::1" else "127.0.0.1"
+    print(f"Neural Atlas lab: http://{shown}:{args.port}/")
+    print(f"Recordings are saved in {out_dir}", flush=True)
+    try:
+        # The app's lifespan shuts the job manager down; open event streams get 3 s to close.
+        uvicorn.run(app, host=args.host, port=args.port, timeout_graceful_shutdown=3)
+    finally:
+        jobs.shutdown()  # idempotent; covers a failed bind, where the lifespan never ran
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="neural-atlas")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -322,6 +260,19 @@ def build_parser() -> argparse.ArgumentParser:
     val.add_argument("path")
     insp = sub.add_parser("inspect", help="summarise a .natlas archive")
     insp.add_argument("path")
+    srv = sub.add_parser("serve", help="start the local model lab on this computer")
+    srv.add_argument("--host", default="127.0.0.1", help="127.0.0.1, ::1 or localhost only")
+    srv.add_argument("--port", type=_bounded_int(1, 65535), default=8765)
+    srv.add_argument(
+        "--models-root",
+        action="append",
+        default=[],
+        metavar="DIR",
+        help="folder holding model folders (repeatable)",
+    )
+    srv.add_argument("--out-dir", default="neural-atlas-recordings", metavar="DIR")
+    srv.add_argument("--ui", default=str(DEFAULT_UI), metavar="DIR", help="built web app")
+    srv.add_argument("--dtype", choices=DTYPES, default="float32")
     return parser
 
 
@@ -335,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
         return _validate(args)
     if args.command == "inspect":
         return _inspect(args)
+    if args.command == "serve":
+        return _serve(args)
     return 1
 
 

@@ -4,6 +4,7 @@ import { downloadBlob, isAbort } from "../app/session";
 import { AtlasCanvas } from "../atlas/AtlasCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
+import { PRIVACY_NOTE } from "../app/privacy";
 import { kindLabel } from "./format";
 import { HoverCard } from "./HoverCard";
 import { Inspector } from "./Inspector";
@@ -23,6 +24,8 @@ export interface WorkspaceProps {
   source: { blob: Blob; name: string };
   /** Licence note of a gallery recording, shown in the top bar. */
   note?: string;
+  /** Captured by the local lab: remind about privacy before the first Export. */
+  fromLab?: boolean;
   onOpen?: () => void;
   /** Called on verification or rendering failures (Task 7 shows the error screen). */
   onError?: (err: unknown) => void;
@@ -31,6 +34,9 @@ export interface WorkspaceProps {
 /** Fit keeps the legend row (bottom) and the minimap (right) clear. */
 const FIT_INSET_BOTTOM = 48;
 const FIT_INSET_RIGHT = 136;
+
+/** The privacy reminder shows once per page load, before the first Export of a lab recording. */
+let privacyAcknowledged = false;
 
 const NOT_RECORDED_NOTE =
   "The final token was emitted but never fed back through the model, so no activations exist for it.";
@@ -44,6 +50,7 @@ export function Workspace({
   summary,
   source,
   note,
+  fromLab,
   onOpen,
   onError,
 }: WorkspaceProps) {
@@ -104,7 +111,19 @@ export function Workspace({
   const legendLayer = s.selection?.layer ?? s.hover?.layer ?? 0;
   const activeLayer = s.selection?.layer ?? null;
 
-  const exportBytes = () => downloadBlob(source.blob, source.name);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const exportBytes = () => {
+    if (fromLab && !privacyAcknowledged) {
+      setPrivacyOpen(true);
+      return;
+    }
+    downloadBlob(source.blob, source.name);
+  };
+  const acknowledge = (exportNow: boolean) => {
+    privacyAcknowledged = true;
+    setPrivacyOpen(false);
+    if (exportNow) downloadBlob(source.blob, source.name);
+  };
 
   if (fatal !== null) {
     return (
@@ -131,6 +150,25 @@ export function Workspace({
         onOpen={onOpen}
         onExport={exportBytes}
       />
+      {privacyOpen ? (
+        <div className="privacy-note" role="note">
+          <span>{PRIVACY_NOTE}</span>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => acknowledge(true)}
+          >
+            Export anyway
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => acknowledge(false)}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       <div className="body">
         {s.leftOpen ? (
           <aside className="sidebar left" aria-label="Model navigator">

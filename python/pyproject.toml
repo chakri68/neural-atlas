@@ -17,6 +17,11 @@ neural-atlas = "neural_atlas.cli:main"
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
 analysis = ["matplotlib>=3.8"]
+lab = [
+    "fastapi>=0.168.1",
+    "httpx>=0.29.0",
+    "uvicorn>=0.58.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -26,7 +31,7 @@ build-backend = "hatchling.build"
 packages = ["neural_atlas"]
 
 [tool.uv]
-default-groups = ["dev", "analysis"]
+default-groups = ["dev", "analysis", "lab"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
@@ -38,7 +43,10 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["network: needs a tokenizer downloaded from the Hugging Face hub (skips if unavailable)"]
+markers = [
+  "network: needs a tokenizer downloaded from the Hugging Face hub (skips if unavailable)",
+  "worker: spawns the real capture worker process (slow: imports torch)",
+]
 
 [tool.ruff]
 line-length = 100

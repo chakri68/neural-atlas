@@ -215,8 +215,10 @@ def _num_layers(docs: dict[str, Any]) -> list[str]:
     want = max((c["layer"] for c in comps), default=-1) + 1
     if n != want or n > MAX_LAYERS:
         return [
-            f"manifest.json: model.num_layers {n} must equal the highest component layer + 1"
-            f" ({want}) and be at most {MAX_LAYERS}"
+            (
+                f"manifest.json: model.num_layers {n} must equal the highest component layer + 1"
+                f" ({want}) and be at most {MAX_LAYERS}"
+            )
         ]
     return []
 
