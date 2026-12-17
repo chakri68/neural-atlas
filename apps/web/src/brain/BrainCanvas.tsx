@@ -152,6 +152,8 @@ export function BrainCanvas(props: BrainCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Bumped when a label element mounts, so newly mounted labels get placed.
+  const labelMounts = useRef(0);
   const engineRef = useRef<Engine | null>(null);
   const propsRef = useRef(props);
   const wakeRef = useRef<() => void>(() => {});
@@ -341,8 +343,17 @@ export function BrainCanvas(props: BrainCanvasProps) {
       propsRef.current.onHover(i >= 0 ? hoverCell(i) : null);
     };
 
+    // Labels only move when the camera, the size or the set of shown blocks changes;
+    // skip the hull projection on frames where none of those did.
+    let labelKey = "";
     function updateLabels(m: Float32Array): void {
       const L = e.controller.layers;
+      let shown = "";
+      for (let l = 0; l < L; l++)
+        shown += e.controller.layerRange(l) !== null ? "1" : "0";
+      const key = `${Array.prototype.join.call(m, ",")}|${e.width}x${e.height}|${shown}|${labelMounts.current}`;
+      if (key === labelKey) return;
+      labelKey = key;
       const placed = placeLabels(
         m,
         L,
@@ -749,6 +760,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
                 className="brain-label"
                 style={{ visibility: "hidden" }}
                 ref={(el) => {
+                  if (el && labelRefs.current[l] !== el) labelMounts.current++;
                   labelRefs.current[l] = el;
                 }}
                 aria-label={`Open ${blockName(l)} in Neurons`}
