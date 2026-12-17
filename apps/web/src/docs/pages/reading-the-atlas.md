@@ -16,7 +16,7 @@ The brain view puts every MLP neuron in one 3D cloud. Drag to turn it, scroll to
 
 ### What the shape means
 
-- **Blocks are sheets.** Each block is one flat disc. The discs are stacked front to back in block order, with block 0 at the front.
+- **Blocks are sheets.** Each block is one flat disc. The discs are stacked in block order along the long axis of the shape, with block 0 at one end and the last block at the other. Turn the shape and use the block labels to see which end is which.
 - **Close together means behaved alike.** Within a sheet, neurons that rose and fell together across the recorded tokens sit near each other.
 
 ### What it does not mean
