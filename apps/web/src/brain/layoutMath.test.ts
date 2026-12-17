@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import golden from "../../../../examples/fixtures/rank-to-disc-golden.json";
 import {
   profiles,
   rankToDisc,
@@ -99,5 +100,11 @@ describe("rankToDisc", () => {
   });
   it("maps a single point to the origin", () => {
     expect(Array.from(rankToDisc(new Float32Array([3, 4])))).toEqual([0, 0]);
+  });
+  it("matches the golden values shared with the Python port", () => {
+    for (const c of golden.cases) {
+      const d = Array.from(rankToDisc(new Float32Array(c.xy)));
+      expect(d, c.name).toEqual(c.disc);
+    }
   });
 });

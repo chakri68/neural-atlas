@@ -323,3 +323,17 @@ def test_kill_between_array_writes_and_checkpoints(loaded, tmp_path, monkeypatch
         collect_profiles(model, tok, PROBES, run, model_key=KEY)
     monkeypatch.setattr(pm, "_merge", real)
     _same(collect_profiles(model, tok, PROBES, run, model_key=KEY), full)
+
+
+def test_missing_values_file_invalidates_checkpoint(loaded, tmp_path):
+    model, tok = loaded
+    full = collect_profiles(model, tok, PROBES, tmp_path / "full", model_key=KEY)
+    run = tmp_path / "run"
+    _partial(model, tok, run, n=3)
+    (run / "values.npy").unlink()  # the checkpoint still marks 3 probes done
+    seen = []
+    again = collect_profiles(
+        model, tok, PROBES, run, model_key=KEY, on_progress=lambda d, t: seen.append(d)
+    )
+    assert seen[0] == 0  # nothing trusted without the values it describes
+    _same(again, full)

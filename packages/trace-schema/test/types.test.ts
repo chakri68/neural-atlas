@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
-import type { NatlasManifest, NatlasTokens } from "../src/index";
+import type { NatlasManifest, NatlasMap, NatlasTokens } from "../src/index";
+import { validateNatlasMap } from "../src/validators.js";
 
 const pkg = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const json = (p: string) => JSON.parse(readFileSync(pkg(p), "utf8")) as unknown;
@@ -41,6 +42,8 @@ describe("generated types", () => {
       "NatlasTensorIndex",
       "NatlasStats",
       "NatlasChecksums",
+      "NatlasMap",
+      "NatlasMapPart",
     ]) {
       expect(src).toMatch(new RegExp(`export (interface|type) ${n}\\b`));
     }
@@ -59,5 +62,26 @@ describe("generated types", () => {
     const vt = ajv.compile(json("schema/tokens.schema.json") as object);
     expect(vm(manifest)).toBe(true);
     expect(vt(tokens)).toBe(true);
+  });
+});
+
+describe("natlas-map schema", () => {
+  const map = json("test/fixtures/tiny.map.json") as NatlasMap;
+
+  it("accepts the tiny map fixture through the precompiled validator", () => {
+    expect(validateNatlasMap(map)).toBe(true);
+    expect(map.parts.length).toBe(map.settings.k + 1);
+  });
+
+  it("rejects a wrong format, an extra field and a bad base64 string", () => {
+    expect(validateNatlasMap({ ...map, format: "natlas" })).toBe(false);
+    expect(validateNatlasMap({ ...map, extra: 1 })).toBe(false);
+    expect(
+      validateNatlasMap({
+        ...map,
+        neurons: { ...map.neurons, part: "AA*A" },
+      }),
+    ).toBe(false);
+    expect(validateNatlasMap({ ...map, parts: [] })).toBe(false);
   });
 });

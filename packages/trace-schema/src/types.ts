@@ -182,3 +182,76 @@ entries: {
 [k: string]: string
 }
 }
+/**
+ * Parts of a model's MLP neurons found by the mapping bench. Neurons are in point order (layer, then index); a null-width layer contributes nothing.
+ */
+export interface NatlasMap {
+format: "natlas-map"
+version: 1
+model: {
+id: string
+revision: (string | null)
+kind: "mlp"
+/**
+ * @minItems 1
+ * @maxItems 4096
+ */
+widths: [(number | null), ...((number | null))[]]
+}
+probe_set: {
+id: string
+sha256: string
+count: number
+}
+settings: {
+k: number
+seed: number
+ari: number
+topk: 3
+}
+/**
+ * @minItems 1
+ * @maxItems 25
+ */
+parts: [NatlasMapPart, ...(NatlasMapPart)[]]
+neurons: {
+/**
+ * base64 of one uint8 part id per neuron
+ */
+part: string
+/**
+ * base64 of little-endian int16 (u, v) pairs per neuron; value / 32767, in [-1, 1]
+ */
+uv: string
+/**
+ * base64 of one uint8 per neuron; value / 255
+ */
+confidence: string
+}
+}
+export interface NatlasMapPart {
+id: number
+auto_name: string
+name: (string | null)
+reviewed: boolean
+size: number
+/**
+ * @maxItems 4096
+ */
+blocks: number[]
+tag_lift: {
+[k: string]: number
+}
+/**
+ * @maxItems 8
+ */
+top_prompts: {
+id: string
+prompt: string
+score: number
+}[]
+/**
+ * @maxItems 12
+ */
+top_tokens: string[]
+}

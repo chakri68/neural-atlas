@@ -18,6 +18,7 @@ const names = {
   "tensor-index": "validateTensorIndex",
   stats: "validateStats",
   checksums: "validateChecksums",
+  "natlas-map": "validateNatlasMap",
 };
 
 const ajv = new Ajv2020({

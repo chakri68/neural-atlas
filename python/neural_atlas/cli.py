@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .capture.model_io import (  # noqa: F401  (re-exported)
+from .capture.model_io import (
     DTYPES,
     STORAGE,
     CaptureSummary,
@@ -192,6 +192,106 @@ def _inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+DEFAULT_PROBES = Path(__file__).resolve().parents[1] / "probes" / "mapping-v1.json"
+
+
+def _k_list(text: str) -> tuple[int, ...]:
+    try:
+        ks = tuple(int(t) for t in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid k list: {text!r}") from None
+    if not ks or any(not 2 <= k <= 24 for k in ks):
+        raise argparse.ArgumentTypeError("every k must be between 2 and 24")
+    return ks
+
+
+def _map(args: argparse.Namespace) -> int:
+    from .mapping.mapfile import build_map, model_slug, write_map
+    from .mapping.probes import load_probes, probe_set_digest
+    from .mapping.profiles import collect_profiles
+
+    if not 0 <= args.seed < 2**32:
+        print("error: --seed must be between 0 and 2^32-1", file=sys.stderr)
+        return 2
+    probes_path = Path(args.probes)
+    probes = load_probes(probes_path)
+    out = Path(args.out or f"{model_slug(args.model)}.map.json")
+    run_dir = Path(args.run_dir or out.with_name(out.name.removesuffix(".json") + ".run"))
+    model, tok = load_model(args.model, args.revision, args.dtype)
+    revision = resolve_revision(args.model, args.revision, getattr(model, "config", None))
+    print(f"model {args.model} (revision {revision}); profiles in {run_dir}", flush=True)
+    profiles = collect_profiles(
+        model,
+        tok,
+        probes,
+        run_dir,
+        model_key=f"{args.model}@{revision}:{args.dtype}",
+        on_progress=lambda done, total: print(f"probes {done}/{total}", flush=True),
+    )
+
+    def stage(name: str, k: int | None) -> None:
+        print(f"clustering k={k}" if name == "clustering" else name, flush=True)
+
+    data = build_map(
+        profiles,
+        probes,
+        model_id=args.model,
+        revision=revision,
+        probe_set_id=probes_path.name.removesuffix(".json"),
+        probe_sha256=probe_set_digest(probes_path),
+        k_list=args.k_list,
+        seed=args.seed,
+        on_stage=stage,
+    )
+    write_map(out, data)
+    ari = data.settings["ari"]
+    print(f"k={data.settings['k']} (stability ARI {ari:.3f}), {len(data.parts)} parts -> {out}")
+    return 0
+
+
+def _print_parts(data) -> None:
+    from .mapping.naming import fires_most_on
+
+    count = data.probe_set["count"]
+    for p in data.parts:
+        shown = p["name"] if p["name"] is not None else f"auto: {p['auto_name']}"
+        state = "reviewed" if p["reviewed"] else "unreviewed"
+        print(f"part {p['id']}: {shown}  [{state}, {p['size']} neurons]")
+        if p["name"] is not None:
+            print(f"  auto name: {p['auto_name']}")
+        fires = ", ".join(fires_most_on(p["tag_lift"], p["top_tokens"])) or "-"
+        print(f"  Fires most on: {fires}")
+        print(f"  From {count} probe prompts")
+        lifts = sorted(p["tag_lift"].items(), key=lambda kv: (-kv[1], kv[0]))
+        print("  tag lift: " + ", ".join(f"{t} {v:+.2f}" for t, v in lifts))
+        print("  top tokens: " + (", ".join(repr(t) for t in p["top_tokens"]) or "-"))
+        print("  top prompts:")
+        for tp in p["top_prompts"][:3]:
+            print(f"    {tp['score']:+.2f} {tp['id']}: {tp['prompt']}")
+
+
+def _map_names(args: argparse.Namespace) -> int:
+    from .mapping.mapfile import MapError, read_map, set_names
+
+    names: dict[int, str] = {}
+    for item in args.set:
+        pid, sep, name = item.partition("=")
+        if not sep or not pid.strip().isdigit():
+            print(f"error: --set {item!r} must look like ID=NAME", file=sys.stderr)
+            return 2
+        names[int(pid)] = name
+    try:
+        if names or args.approve_all:
+            data = set_names(args.file, names, args.approve_all)
+        else:
+            data = read_map(args.file)
+    except MapError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    _print_parts(data)
+    return 0
+
+
 LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
 HOST_MESSAGE = (
     "neural-atlas serve only binds to this computer (127.0.0.1); remote access is not supported."
@@ -260,6 +360,21 @@ def build_parser() -> argparse.ArgumentParser:
     val.add_argument("path")
     insp = sub.add_parser("inspect", help="summarise a .natlas archive")
     insp.add_argument("path")
+    mp = sub.add_parser("map", help="find a model's neuron parts by clustering probe profiles")
+    mp.add_argument("--model", required=True, help="local model folder or Hugging Face id")
+    mp.add_argument("--revision", default=None)
+    mp.add_argument("--probes", default=str(DEFAULT_PROBES), help="probe set JSON file")
+    mp.add_argument("--out", default=None, help="map file (default <model-slug>.map.json)")
+    mp.add_argument("--k-list", type=_k_list, default=(12, 16, 20, 24), metavar="K,K,...")
+    mp.add_argument("--run-dir", default=None, help="resumable profile folder")
+    mp.add_argument("--seed", type=int, default=0, help="random seed, 0..2^32-1")
+    mp.add_argument("--dtype", choices=DTYPES, default="float32")
+    names = sub.add_parser("map-names", help="list a map's parts for review, or set their names")
+    names.add_argument("file")
+    names.add_argument(
+        "--set", action="append", default=[], metavar="ID=NAME", help="name a part (repeatable)"
+    )
+    names.add_argument("--approve-all", action="store_true", help="mark every part reviewed")
     srv = sub.add_parser("serve", help="start the local model lab on this computer")
     srv.add_argument("--host", default="127.0.0.1", help="127.0.0.1, ::1 or localhost only")
     srv.add_argument("--port", type=_bounded_int(1, 65535), default=8765)
@@ -288,6 +403,10 @@ def main(argv: list[str] | None = None) -> int:
         return _inspect(args)
     if args.command == "serve":
         return _serve(args)
+    if args.command == "map":
+        return _map(args)
+    if args.command == "map-names":
+        return _map_names(args)
     return 1
 
 

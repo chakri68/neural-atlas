@@ -1,0 +1,212 @@
+[
+  {
+    "id": "arithmetic-01",
+    "tags": [
+      "arithmetic"
+    ],
+    "prompt": "What is 47 plus 38?"
+  },
+  {
+    "id": "code-01",
+    "tags": [
+      "code"
+    ],
+    "prompt": "Write a Python function that returns the n-th Fibonacci number."
+  },
+  {
+    "id": "geography-01",
+    "tags": [
+      "geography"
+    ],
+    "prompt": "What is the capital of Australia?"
+  },
+  {
+    "id": "french-01",
+    "tags": [
+      "french"
+    ],
+    "prompt": "Quelle est la capitale de la France ?"
+  },
+  {
+    "id": "spanish-01",
+    "tags": [
+      "spanish"
+    ],
+    "prompt": "¿Cuál es la capital de España?"
+  },
+  {
+    "id": "emotion-01",
+    "tags": [
+      "emotion"
+    ],
+    "prompt": "I just got the job I wanted and I can't stop smiling."
+  },
+  {
+    "id": "dates-time-01",
+    "tags": [
+      "dates-time"
+    ],
+    "prompt": "What day of the week was July 4, 1976?"
+  },
+  {
+    "id": "lists-formatting-01",
+    "tags": [
+      "lists-formatting"
+    ],
+    "prompt": "Give me a bulleted list of five healthy breakfast ideas."
+  },
+  {
+    "id": "science-01",
+    "tags": [
+      "science"
+    ],
+    "prompt": "Why is the sky blue?"
+  },
+  {
+    "id": "dialogue-01",
+    "tags": [
+      "dialogue"
+    ],
+    "prompt": "\"Where were you last night?\" asked Tom. \"Out,\" said Anna. \"Out where?\""
+  },
+  {
+    "id": "names-people-01",
+    "tags": [
+      "names-people"
+    ],
+    "prompt": "Who was Ada Lovelace?"
+  },
+  {
+    "id": "arithmetic-02",
+    "tags": [
+      "arithmetic"
+    ],
+    "prompt": "Compute 12 times 15 and show your steps."
+  },
+  {
+    "id": "code-02",
+    "tags": [
+      "code"
+    ],
+    "prompt": "How do I reverse a string in JavaScript?"
+  },
+  {
+    "id": "geography-02",
+    "tags": [
+      "geography"
+    ],
+    "prompt": "Which river flows through Cairo?"
+  },
+  {
+    "id": "french-02",
+    "tags": [
+      "french"
+    ],
+    "prompt": "Comment dit-on \"good morning\" en français ?"
+  },
+  {
+    "id": "spanish-02",
+    "tags": [
+      "spanish"
+    ],
+    "prompt": "¿Cómo se dice \"thank you very much\" en español?"
+  },
+  {
+    "id": "emotion-02",
+    "tags": [
+      "emotion"
+    ],
+    "prompt": "I feel so lonely since I moved to this new city."
+  },
+  {
+    "id": "dates-time-02",
+    "tags": [
+      "dates-time"
+    ],
+    "prompt": "How many days are there between March 3 and April 20?"
+  },
+  {
+    "id": "lists-formatting-02",
+    "tags": [
+      "lists-formatting"
+    ],
+    "prompt": "Make a numbered list of the steps to brew a good cup of tea."
+  },
+  {
+    "id": "science-02",
+    "tags": [
+      "science"
+    ],
+    "prompt": "How does photosynthesis work?"
+  },
+  {
+    "id": "dialogue-02",
+    "tags": [
+      "dialogue"
+    ],
+    "prompt": "User: Hi there! Assistant: Hello, how can I help you today?"
+  },
+  {
+    "id": "names-people-02",
+    "tags": [
+      "names-people"
+    ],
+    "prompt": "Tell me about the life of Nelson Mandela."
+  },
+  {
+    "id": "arithmetic-03",
+    "tags": [
+      "arithmetic"
+    ],
+    "prompt": "If a train travels 60 miles per hour for 2.5 hours, how far does it go?"
+  },
+  {
+    "id": "code-03",
+    "tags": [
+      "code"
+    ],
+    "prompt": "Explain what this does: for i in range(10): print(i * i)"
+  },
+  {
+    "id": "geography-03",
+    "tags": [
+      "geography"
+    ],
+    "prompt": "Name the five largest countries by land area."
+  },
+  {
+    "id": "french-03",
+    "tags": [
+      "french"
+    ],
+    "prompt": "Je voudrais un croissant et un café, s'il vous plaît."
+  },
+  {
+    "id": "spanish-03",
+    "tags": [
+      "spanish"
+    ],
+    "prompt": "Quisiera una mesa para cuatro personas, por favor."
+  },
+  {
+    "id": "emotion-03",
+    "tags": [
+      "emotion"
+    ],
+    "prompt": "Why do I get anxious before every presentation?"
+  },
+  {
+    "id": "dates-time-03",
+    "tags": [
+      "dates-time"
+    ],
+    "prompt": "If it is 3 pm in New York, what time is it in Tokyo?"
+  },
+  {
+    "id": "lists-formatting-03",
+    "tags": [
+      "lists-formatting"
+    ],
+    "prompt": "Create a markdown table comparing cats and dogs as pets."
+  }
+]

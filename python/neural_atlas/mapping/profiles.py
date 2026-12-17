@@ -233,6 +233,8 @@ def collect_profiles(
             _move_aside(run)
     run.mkdir(parents=True, exist_ok=True)
     loaded = _load_checkpoint(run, n_neurons, n_probes) if meta_path.exists() else None
+    if loaded is not None and loaded[0].any() and not (run / "values.npy").exists():
+        loaded = None  # done probes without the values they describe: start again
     if loaded is None:
         done = np.zeros(n_probes, dtype=bool)
         top = TopPairs(
