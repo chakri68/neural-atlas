@@ -5,7 +5,7 @@ import {
   samplePositions,
   topTwoComponents,
 } from "../brain/layoutMath";
-import { colourise, overviewRowScale } from "../atlas/colour";
+import { colourise, overviewRowScale, toUnit } from "../atlas/colour";
 import { NatlasArchive, type LayerValues } from "./archive";
 import { ByteLru } from "./cache";
 import { invalid } from "./errors";
@@ -18,6 +18,7 @@ import type {
   NeuronColours,
   NeuronColoursRequest,
   OverviewOptions,
+  PartActivityRequest,
   TraceSummary,
   UnitHistory,
   UnitRef,
@@ -345,6 +346,49 @@ export function createHandlers(lruBytes = LRU_BYTES): Record<string, Handler> {
       }
       const out: NeuronColours = { position, layers };
       return withTransfer(out, buffers);
+    },
+
+    async getPartActivity(req: PartActivityRequest, ctx) {
+      const a = need();
+      const { kind, position, parts, partOf } = req;
+      const k = a.stats.kinds[kind];
+      if (!k) throw invalid(`no statistics for ${kind}`);
+      if (!Number.isInteger(parts) || parts < 1 || parts > 256)
+        throw invalid("invalid part count");
+      const sums = new Float64Array(parts);
+      const counts = new Float64Array(parts);
+      let offset = 0;
+      for (const l of [...k.layers].sort((x, y) => x.layer - y.layer)) {
+        ctx.signal.throwIfAborted();
+        const data = hasLayer(a, kind, l.layer)
+          ? await layerData(a, kind, l.layer)
+          : undefined;
+        ctx.signal.throwIfAborted();
+        const width = data?.width ?? a.manifest.model.intermediate_size;
+        if (offset + width > partOf.length)
+          throw invalid("partOf does not cover every neuron");
+        if (data !== undefined && isRecorded(a, data, position)) {
+          const pct = l.percentiles_content ?? l.percentiles_all;
+          const row = data.data.subarray(
+            position * width,
+            (position + 1) * width,
+          );
+          for (let i = 0; i < width; i++) {
+            const part = partOf[offset + i]!;
+            const x = row[i]!;
+            if (part >= parts || !Number.isFinite(x)) continue;
+            sums[part]! += toUnit(Math.abs(x), req.transform, pct);
+            counts[part]!++;
+          }
+        }
+        offset += width;
+      }
+      if (offset !== partOf.length)
+        throw invalid("partOf does not cover every neuron");
+      const out = new Float32Array(parts);
+      for (let i = 0; i < parts; i++)
+        out[i] = counts[i]! > 0 ? sums[i]! / counts[i]! : NaN;
+      return withTransfer(out, [out.buffer]);
     },
 
     async verifyAll(_: unknown, ctx) {

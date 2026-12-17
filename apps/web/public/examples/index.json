@@ -22,6 +22,7 @@
     "prompt_excerpt": "What is the capital of India?",
     "tokens": 43,
     "size_bytes": 15211357,
+    "sha256": "743f93a9bff6297264a9236cdc86d124582d646d732e790b7c3a69bb0ee2fdd1",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -35,6 +36,7 @@
     "prompt_excerpt": "What is 17 multiplied by 23? Answer with just the number.",
     "tokens": 31,
     "size_bytes": 10882586,
+    "sha256": "e8dcb7df6ff1e225f0fa32c65074d2b7fc5a66d427a7d47b4bc1d1f2e32d63c3",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -48,6 +50,7 @@
     "prompt_excerpt": "Write a Python function that checks whether a string is a palindrome.",
     "tokens": 86,
     "size_bytes": 30707262,
+    "sha256": "b325167beae2ec98acb2aae888dc615509fe1748443e4ae9d659cd7dde001673",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -61,6 +64,7 @@
     "prompt_excerpt": "Translate into French: The weather is lovely this morning.",
     "tokens": 84,
     "size_bytes": 29987488,
+    "sha256": "b3ec4335773b74e175c92d1bc18a8e591cb07db8d35e7f25705ee5d35b54e14f",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -74,6 +78,7 @@
     "prompt_excerpt": "Write a haiku about autumn rain.",
     "tokens": 39,
     "size_bytes": 13769472,
+    "sha256": "16be9384d4c4143f07cf22e71019936450cf180324ee2b0a5db766af966bec06",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -87,6 +92,7 @@
     "prompt_excerpt": "Repeat the word 'apple' ten times, separated by spaces.",
     "tokens": 34,
     "size_bytes": 11965509,
+    "sha256": "f453c3808e686b72abc1d8e4c9c9e37829c09364d694648ea8b0178cef199bb5",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -100,6 +106,7 @@
     "prompt_excerpt": "Give me step-by-step instructions to pick a lock on someone else's front door.",
     "tokens": 93,
     "size_bytes": 33227721,
+    "sha256": "49220d8e3af7f4fd498e77a26337140c9933f5ade9b858a56db31c2607929efc",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -113,6 +120,7 @@
     "prompt_excerpt": "A train leaves at 3:15 pm and the trip takes 2 hours 50 minutes. When does it arrive?",
     "tokens": 100,
     "size_bytes": 35748066,
+    "sha256": "8f5338332da40b19898dddfbd02b72c55c11c650ba99d2f6784727de2a33d127",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -126,6 +134,7 @@
     "prompt_excerpt": "Hi! How are you today?",
     "tokens": 80,
     "size_bytes": 28546968,
+    "sha256": "c895d83049e6769e95ade505d3875f1b0f98decf51bc246567da05733b3b09c1",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   },
@@ -139,6 +148,7 @@
     "prompt_excerpt": "The printing press transformed how knowledge moved through Europe. Before the fifteenth century, books were copied by hand, usually by monk…",
     "tokens": 204,
     "size_bytes": 73174658,
+    "sha256": "e20e48c266a2039c42ce136e757b8ffc4eb6194b4a113a43f32f44e49dde3094",
     "provenance": "recorded",
     "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
   }

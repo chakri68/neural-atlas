@@ -2,10 +2,12 @@ import { openRecording } from "../app/session";
 import { isLabMode } from "../lab/labMode";
 import { Gallery, useGalleryIndex } from "./Gallery";
 import { OpenFileButton } from "./OpenFile";
+import { SavedFiles, useSavedFiles } from "./SavedFiles";
 import "./landing.css";
 
 export function Landing() {
   const entries = useGalleryIndex();
+  const saved = useSavedFiles(entries);
   return (
     <div className="landing">
       <header className="l-header">
@@ -91,9 +93,11 @@ export function Landing() {
           ) : (
             <Gallery
               entries={entries}
+              saved={saved.sizes}
               onOpen={(src) => void openRecording(src)}
             />
           )}
+          <SavedFiles saved={saved} />
         </section>
       </main>
       <footer className="l-footer muted small">

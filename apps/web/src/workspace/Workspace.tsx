@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
-import { downloadBlob, isAbort } from "../app/session";
+import { downloadBlob, isAbort, type MapSource } from "../app/session";
 import { AtlasCanvas } from "../atlas/AtlasCanvas";
 import { BrainCanvas } from "../brain/BrainCanvas";
+import { fetchExampleMap, fetchLabMap } from "../brain/mapLoad";
+import type { NatlasMap } from "../brain/mapFile";
+import { LoadMap } from "./LoadMap";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { PRIVACY_NOTE } from "../app/privacy";
@@ -29,6 +32,8 @@ export interface WorkspaceProps {
   note?: string;
   /** Captured by the local lab: remind about privacy before the first Export. */
   fromLab?: boolean;
+  /** Where this example's map is served; the viewer fetches and matches it. */
+  mapSource?: MapSource;
   onOpen?: () => void;
   /** Called on verification or rendering failures (Task 7 shows the error screen). */
   onError?: (err: unknown) => void;
@@ -54,6 +59,7 @@ export function Workspace({
   source,
   note,
   fromLab,
+  mapSource,
   onOpen,
   onError,
 }: WorkspaceProps) {
@@ -98,6 +104,23 @@ export function Workspace({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider]);
+
+  // An example lists its map; a lab recording asks the lab. A miss is silent (blocks are shown).
+  useEffect(() => {
+    if (!mapSource && !fromLab) return;
+    const ctl = new AbortController();
+    const apply = (r: NatlasMap | Error | null) => {
+      if (ctl.signal.aborted || r === null) return;
+      if (r instanceof Error)
+        store.getState().setMapStatus(`Could not read this map: ${r.message}`);
+      else store.getState().setMap(r);
+    };
+    const run = mapSource
+      ? fetchExampleMap(mapSource, ctl.signal)
+      : fetchLabMap(summary, ctl.signal);
+    run.then(apply, () => undefined);
+    return () => ctl.abort();
+  }, [store, summary, mapSource, fromLab]);
 
   useEffect(() => {
     if (!s.playing) return;
@@ -227,6 +250,18 @@ export function Workspace({
               >
                 Compare layers
               </button>
+              {s.view === "brain" ? (
+                <LoadMap onMap={s.setMap} onStatus={s.setMapStatus} />
+              ) : null}
+              {s.view === "brain" && s.mapStatus ? (
+                <span
+                  className="chip map-status"
+                  role="status"
+                  aria-label="Map status"
+                >
+                  {s.mapStatus}
+                </span>
+              ) : null}
               {s.view === "overview" ? (
                 <button
                   type="button"

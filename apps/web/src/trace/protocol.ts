@@ -109,3 +109,13 @@ export interface NeuronColours {
   /** One entry per layer, ascending; rgba is neuron-index order, width * 4 bytes. */
   layers: { recorded: boolean; width: number; rgba: Uint8ClampedArray }[];
 }
+
+export interface PartActivityRequest {
+  kind: string;
+  position: number;
+  transform: Transform;
+  /** Part id per neuron in point order (layer, then index); one entry for every neuron of `kind`. */
+  partOf: Uint8Array;
+  /** Number of parts; the result has this many entries. */
+  parts: number;
+}

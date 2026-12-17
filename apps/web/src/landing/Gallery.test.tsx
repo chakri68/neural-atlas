@@ -1,6 +1,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Gallery, resolveEntryUrl, type GalleryEntry } from "./Gallery";
+import {
+  Gallery,
+  parseIndex,
+  resolveEntryUrl,
+  type GalleryEntry,
+} from "./Gallery";
 
 afterEach(cleanup);
 
@@ -73,5 +78,71 @@ describe("resolveEntryUrl", () => {
   });
   it("refuses a cross-origin base", () => {
     expect(resolveEntryUrl("https://cdn.example/x/", "a.natlas")).toBeNull();
+  });
+});
+
+describe("examples index", () => {
+  const raw = (extra: object) => ({
+    ...base,
+    id: "capital",
+    title: "Capital",
+    file: "capital.natlas",
+    provenance: "recorded",
+    license_note: "n",
+    ...extra,
+  });
+
+  it("accepts the optional map and sha256 fields", () => {
+    const out = parseIndex([
+      raw({
+        sha256: "a".repeat(64),
+        map: "gemma-3-1b-it.map.json",
+        map_sha256: "b".repeat(64),
+      }),
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      map: "gemma-3-1b-it.map.json",
+      map_sha256: "b".repeat(64),
+    });
+  });
+
+  it("still accepts an entry with no map", () => {
+    expect(parseIndex([raw({})])).toHaveLength(1);
+  });
+
+  it("drops an unsafe map name or a malformed sha256 instead of trusting it", () => {
+    expect(
+      parseIndex([raw({ map: "../evil.map.json" })])[0]!.map,
+    ).toBeUndefined();
+    expect(
+      parseIndex([raw({ map: "https://x/y.map.json" })])[0]!.map,
+    ).toBeUndefined();
+    expect(parseIndex([raw({ sha256: "zz" })])[0]!.sha256).toBeUndefined();
+  });
+
+  it("passes the sha256 and the map to onOpen", () => {
+    const onOpen = vi.fn();
+    const e: GalleryEntry = {
+      ...entries[1]!,
+      sha256: "a".repeat(64),
+      map: "m.map.json",
+      map_sha256: "b".repeat(64),
+    };
+    render(<Gallery entries={[e]} onOpen={onOpen} />);
+    screen.getByRole("button", { name: /Capital/ }).click();
+    expect(onOpen).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sha256: "a".repeat(64),
+        map: {
+          url: expect.stringMatching(/examples\/m\.map\.json$/),
+          sha256: "b".repeat(64),
+        },
+      }),
+    );
+  });
+
+  it("resolves map names only when they are plain .map.json files", () => {
+    expect(resolveEntryUrl("./examples/", "g.map.json")).toBeNull();
   });
 });

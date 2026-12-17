@@ -4,6 +4,7 @@
  * Every failure becomes `{status: "error"}` with the exact user message.
  */
 import { useSyncExternalStore } from "react";
+import { cachedFetch } from "./fileCache";
 import { withViewTransition } from "./motion";
 import { NatlasError, invalid } from "../trace/errors";
 import {
@@ -17,7 +18,21 @@ export type OpenSource =
   /** `lab` marks a recording just captured by the local lab (the workspace reminds about privacy). */
   | { file: File; lab?: boolean }
   /** `note` is the gallery licence note, shown in the workspace top bar. */
-  | { url: string; name: string; note?: string };
+  | {
+      url: string;
+      name: string;
+      note?: string;
+      /** Key under which the file is saved in the browser; absent means it is never saved. */
+      sha256?: string;
+      /** The recording's map, found beside it on this site. */
+      map?: MapSource;
+    };
+
+/** Where an example's map is served, and the sha256 it is saved under. */
+export interface MapSource {
+  url: string;
+  sha256: string | null;
+}
 
 export type Session =
   | { status: "idle" }
@@ -34,6 +49,7 @@ export type Session =
       source: { blob: Blob; name: string };
       note?: string;
       fromLab?: boolean;
+      mapSource?: MapSource;
     }
   | { status: "error"; name: string; message: string; details: string[] };
 
@@ -158,7 +174,7 @@ function checkSameOrigin(url: string): URL {
   return u;
 }
 
-async function download(
+export async function download(
   url: string,
   signal: AbortSignal,
   onProgress: (p: number | null) => void,
@@ -231,9 +247,13 @@ export async function openRecording(source: OpenSource): Promise<void> {
     if ("file" in source) {
       blob = source.file;
     } else {
-      blob = await download(source.url, ctl.signal, (progress) => {
-        if (mine === generation) set({ status: "loading", name, progress });
-      });
+      const get = () =>
+        download(source.url, ctl.signal, (progress) => {
+          if (mine === generation) set({ status: "loading", name, progress });
+        });
+      blob = source.sha256
+        ? (await cachedFetch(source.sha256, get)).blob
+        : await get();
     }
     if (mine !== generation) return;
     await ensureWorkerScript();
@@ -252,6 +272,7 @@ export async function openRecording(source: OpenSource): Promise<void> {
       source: { blob, name: "file" in source ? source.file.name : name },
       ...("note" in source && source.note ? { note: source.note } : {}),
       ...("lab" in source && source.lab ? { fromLab: true } : {}),
+      ...("map" in source && source.map ? { mapSource: source.map } : {}),
     });
   } catch (e) {
     if (mine !== generation) {

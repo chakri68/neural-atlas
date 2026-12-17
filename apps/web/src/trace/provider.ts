@@ -6,6 +6,7 @@ import type {
   NeuronColours,
   NeuronColoursRequest,
   OverviewOptions,
+  PartActivityRequest,
   Tile,
   TraceSummary,
   UnitHistory,
@@ -26,6 +27,7 @@ export type {
   NeuronColours,
   NeuronColoursRequest,
   OverviewOptions,
+  PartActivityRequest,
   Tile,
   TraceSummary,
   UnitHistory,
@@ -52,6 +54,11 @@ export interface TraceProvider {
     req: NeuronColoursRequest,
     signal?: AbortSignal,
   ): Promise<NeuronColours>;
+  /** Mean transformed value per part at a position; NaN for a part with no recorded members. */
+  getPartActivity(
+    req: PartActivityRequest,
+    signal?: AbortSignal,
+  ): Promise<Float32Array>;
   verifyAll(onProgress?: (done: number, total: number) => void): Promise<void>;
   /** Terminates the worker and rejects pending calls. */
   close(): void;
@@ -188,6 +195,13 @@ export class ArchiveTraceProvider implements TraceProvider {
     signal?: AbortSignal,
   ): Promise<NeuronColours> {
     return this.rpc.call("getNeuronColours", req, { signal });
+  }
+
+  getPartActivity(
+    req: PartActivityRequest,
+    signal?: AbortSignal,
+  ): Promise<Float32Array> {
+    return this.rpc.call("getPartActivity", req, { signal });
   }
 
   verifyAll(onProgress?: (done: number, total: number) => void): Promise<void> {

@@ -53,6 +53,8 @@ vi.mock("../brain/BrainCanvas", () => ({
   ),
 }));
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { Workspace } from "./Workspace";
 import { fakeProvider, fakeSummary } from "./testing";
 
@@ -92,6 +94,95 @@ describe("Workspace brain view", () => {
     expect(c.dataset.view).toBe("units");
     expect(c.dataset.active).toBe("false");
     webgl.ok = false;
+  });
+});
+
+describe("Load map…", () => {
+  const mapText = readFileSync(
+    resolve(
+      process.cwd(),
+      "../../packages/trace-schema/test/fixtures/tiny.map.json",
+    ),
+    "utf8",
+  );
+  const pick = async (content: string, name = "x.map.json") => {
+    const input = document.querySelector<HTMLInputElement>(
+      "input[data-map-input]",
+    )!;
+    const file = new File([content], name, { type: "application/json" });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+  };
+
+  it("is in the Brain toolbar only", () => {
+    webgl.ok = true;
+    mount();
+    expect(screen.getByRole("button", { name: "Load map…" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "3" });
+    expect(screen.queryByRole("button", { name: "Load map…" })).toBeNull();
+    webgl.ok = false;
+  });
+
+  it("shows the exact fallback status for a map made for another model", async () => {
+    webgl.ok = true;
+    mount();
+    await pick(mapText);
+    expect(
+      (await screen.findByRole("status", { name: "Map status" })).textContent,
+    ).toBe("This map was made for a different model; showing blocks.");
+    webgl.ok = false;
+  });
+
+  it("says why a damaged map was refused", async () => {
+    webgl.ok = true;
+    mount();
+    await pick("{nope");
+    const st = await screen.findByRole("status", { name: "Map status" });
+    expect(st.textContent).toMatch(/^Could not read this map: /);
+    webgl.ok = false;
+  });
+});
+
+describe("automatic maps", () => {
+  const mapText = readFileSync(
+    resolve(
+      process.cwd(),
+      "../../packages/trace-schema/test/fixtures/tiny.map.json",
+    ),
+    "utf8",
+  );
+
+  it("an example's map is fetched and, being for another model, shows the fallback", async () => {
+    webgl.ok = true;
+    const f = vi.fn(async (u: string) => {
+      const r = new Response(mapText);
+      Object.defineProperty(r, "url", { value: new URL(u, location.href) });
+      return r;
+    });
+    vi.stubGlobal("fetch", f);
+    render(
+      <Workspace
+        provider={fakeProvider()}
+        summary={summary}
+        source={source}
+        mapSource={{ url: "./examples/m.map.json", sha256: null }}
+      />,
+    );
+    expect(
+      (await screen.findByRole("status", { name: "Map status" })).textContent,
+    ).toBe("This map was made for a different model; showing blocks.");
+    expect(f).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    webgl.ok = false;
+  });
+
+  it("fetches nothing for a plain recording", () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    mount();
+    expect(f).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 

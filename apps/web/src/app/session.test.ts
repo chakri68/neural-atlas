@@ -257,6 +257,49 @@ describe("fetching by URL", () => {
     expect(seen.length).toBeGreaterThan(0);
   });
 
+  it("saves a listed example by sha256 and opens it from the saved copy next time", async () => {
+    const bytes = fixture("tiny-valid.natlas");
+    vi.stubGlobal("Blob", NodeBlob);
+    const store = new Map<string, Response>();
+    const cache = {
+      match: async (r: Request | string) =>
+        store.get(typeof r === "string" ? r : r.url)?.clone(),
+      put: async (r: Request | string, res: Response) => {
+        store.set(typeof r === "string" ? r : r.url, res);
+      },
+      delete: async (r: Request | string) =>
+        store.delete(typeof r === "string" ? r : r.url),
+      keys: async () => [...store.keys()].map((u) => new Request(u)),
+    };
+    vi.stubGlobal("caches", { open: async () => cache });
+    const f = vi.fn(async (u: string) => {
+      const r = new Response(bytes as BodyInit);
+      Object.defineProperty(r, "url", { value: new URL(u, location.href) });
+      return r;
+    });
+    vi.stubGlobal("fetch", f);
+    const src = {
+      url: "./examples/capital.natlas",
+      name: "capital.natlas",
+      sha256: sha(bytes),
+    };
+    await openRecording(src);
+    expect(getSession().status).toBe("open");
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(store.size).toBe(1);
+    await openRecording(src);
+    expect(getSession().status).toBe("open");
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("never saves a local file", async () => {
+    const put = vi.fn();
+    vi.stubGlobal("caches", { open: async () => ({ put }) });
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    expect(getSession().status).toBe("open");
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it("refuses URLs on another origin without fetching", async () => {
     const f = vi.fn();
     vi.stubGlobal("fetch", f);

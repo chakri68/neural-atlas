@@ -195,6 +195,16 @@ export const getMapParts = async (file: string): Promise<MapParts> => {
     reviewed: doc.parts.every((p) => p.reviewed),
   };
 };
+/** The raw bytes of a saved map, for the viewer to validate and match. */
+export const fetchMapBytes = async (
+  file: string,
+  signal?: AbortSignal,
+): Promise<Uint8Array> =>
+  new Uint8Array(
+    await (
+      await call("GET", `/maps/${encodeURIComponent(file)}`, undefined, signal)
+    ).arrayBuffer(),
+  );
 export const saveMapNames = (
   file: string,
   names: Record<string, string>,

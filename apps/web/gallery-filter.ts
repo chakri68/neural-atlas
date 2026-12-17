@@ -24,6 +24,8 @@ export function galleryFilterPlugin(): Plugin {
       const entries = JSON.parse(readFileSync(index, "utf8")) as {
         file?: unknown;
         provenance?: unknown;
+        map?: unknown;
+        map_sha256?: unknown;
       }[];
       // With VITE_EXAMPLES_BASE set, recorded entries are hosted elsewhere and stay listed.
       const kept = entries.filter(
@@ -32,7 +34,16 @@ export function galleryFilterPlugin(): Plugin {
           ((hosted && e.provenance === "recorded") ||
             existsSync(join(dir, e.file))),
       );
-      writeFileSync(index, `${JSON.stringify(kept, null, 2)}\n`);
+      // A map that is not shipped is dropped from its entry; the recording still opens.
+      const tidy = kept.map((e) => {
+        if (e.map === undefined) return e;
+        const shipped =
+          typeof e.map === "string" && (hosted || existsSync(join(dir, e.map)));
+        if (shipped) return e;
+        const { map: _map, map_sha256: _sha, ...rest } = e;
+        return rest;
+      });
+      writeFileSync(index, `${JSON.stringify(tidy, null, 2)}\n`);
     },
   };
 }
