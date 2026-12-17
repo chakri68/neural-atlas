@@ -1,11 +1,41 @@
 # Reading the atlas
 
-## Overview and units views
+## Brain, Layers and Neurons
 
-A recording opens on the **overview**. Press **O** (or use the toggle in the top bar) to switch to the **units** view and back.
+The top bar switches between three views of the same recording. Press **1**, **2** or **3**, or use the switcher. **O** toggles between Layers and Neurons. A recording opens in **Brain** when your browser supports WebGL2, and in **Layers** otherwise.
 
-- **Overview.** One row per block (layer), one column per token. Each cell is the RMS (root mean square) of that block's MLP neurons at that token, so it summarises thousands of numbers as one. Each row is coloured on its own scale.
-- **Units.** Blocks are stacked top to bottom, block 0 at the top. Each block is a grid of its MLP neurons. The first generated token is selected when a recording opens. The grids show the values at the selected token. Use the timeline to move to another token.
+- **Brain.** Every MLP neuron as a dot in a rotatable 3D shape. See [Brain view](#brain-view) below.
+- **Layers.** One row per block, one column per token. Each cell is the RMS (root mean square) of that block's MLP neurons at that token, so it summarises thousands of numbers as one. Each row is coloured on its own scale.
+- **Neurons.** Blocks are stacked top to bottom, block 0 at the top. Each block is a grid of its MLP neurons. The first generated token is selected when a recording opens. The grids show the values at the selected token. Use the timeline to move to another token.
+
+Each view has a one-line caption and a dismissible first-visit hint.
+
+## Brain view
+
+The brain view puts every MLP neuron in one 3D cloud. Drag to turn it, scroll to zoom, and click a block label to open that block in Neurons. Brightness is the recorded value at the selected token, so the cloud lights up as you step through the tokens. Colours are exactly the ones the Neurons view uses for the same neuron and token. Hovering a dot names its block and neuron, and selecting it fills the inspector. Press **3** and the same neuron is selected in Neurons.
+
+### What the shape means
+
+- **Blocks are sheets.** Each block is one flat disc, and the discs are stacked in block order.
+- **Close together means behaved alike.** Within a sheet, neurons that rose and fell together across the recorded tokens sit near each other.
+
+### What it does not mean
+
+- It is **not anatomy**. The shape is an illustration, not a map of where anything is in the model.
+- Distances are **only comparable within one sheet**, and only roughly. Two dots in different sheets being near each other means nothing.
+- Closeness shows **similar behaviour in this recording**, not similar function. A different prompt could arrange the same neurons differently.
+- The sheet's two axes have no names. A cluster is a hint to look closer, not a finding.
+- Bright still does not mean important. See [Bright does not mean important](#bright-does-not-mean-important).
+
+### How positions are computed
+
+For each block, the viewer samples up to 64 recorded content tokens, spread evenly. Each neuron's values over those tokens form its profile. The profile is rescaled (`log1p(|v| / p50)`, with the block's median as `p50`) and standardised per neuron. The top two principal components of the profiles give each neuron a position, and the positions are spread out to fill the sheet. The same recording always gives the same layout. A block with fewer than two recorded content tokens keeps a placeholder arrangement, and the status line says `Too few tokens to arrange block N`. Blocks not recorded at the selected token are drawn as dim grey, never as zero.
+
+### Limits
+
+- The layout is **recomputed every session**. It is not stored in the recording.
+- Right after opening a big recording the neurons are still being arranged. During fast playback in that moment, colours can lag behind the selected token. They catch up once the arrangement finishes. Layers and Neurons work straight away.
+- Idle auto-rotation starts after three seconds without input, and never when your system asks for reduced motion.
 
 ### Zoom and pooling
 
@@ -13,7 +43,7 @@ When you zoom out, cells become too small to draw one by one. The viewer then gr
 
 ### Index order means nothing
 
-Within a block the grid is filled row by row, 128 neurons per row, so neuron `i` sits in column `i mod 128` and row `⌊i/128⌋`. Neurons can be reordered without changing the model, so a bright "region" in the grid is a coincidence of numbering. Real structure shows up across blocks, across tokens, and in a few outlier neurons. This is why the overview is the first view.
+Within a block the grid is filled row by row, 128 neurons per row, so neuron `i` sits in column `i mod 128` and row `⌊i/128⌋`. Neurons can be reordered without changing the model, so a bright "region" in the grid is a coincidence of numbering. Real structure shows up across blocks, across tokens, and in a few outlier neurons. This is why the Brain view groups neurons by behaviour instead of by index, and why Layers is the plainer starting point when WebGL2 is missing.
 
 ### Motion
 
@@ -37,7 +67,7 @@ The metric menu offers **|value|** (default) and **signed value**. Signed uses a
 
 ### Template tokens
 
-Chat-template and special tokens (such as `<start_of_turn>`) are the same in every recording and often have the largest values. In the overview they are dimmed to 35% and left out of the row scale. **Show template tokens at full strength** restores them. They stay selectable and the inspector shows their raw values. Which tokens count as template comes from each token's role in the recording, not from matching text.
+Chat-template and special tokens (such as `<start_of_turn>`) are the same in every recording and often have the largest values. In Layers they are dimmed to 35% and left out of the row scale. **Show template tokens at full strength** restores them. They stay selectable and the inspector shows their raw values. Which tokens count as template comes from each token's role in the recording, not from matching text.
 
 ## Cell states
 
@@ -62,8 +92,8 @@ A bright cell means a large recorded number. It is not evidence that the neuron 
 
 ## Technical detail
 
-- Overview cell = `token_rms` from `stats.json` for the block and position. A null RMS is drawn as non-finite. Each row uses symlog with `c` = the median and the top = the maximum of that row's RMS over content positions.
-- Units view: scale statistics come from `percentiles_content` (content positions only), or `percentiles_all` when that is null. Compare layers uses `shared_content_percentiles`.
+- Layers cell = `token_rms` from `stats.json` for the block and position. A null RMS is drawn as non-finite. Each row uses symlog with `c` = the median and the top = the maximum of that row's RMS over content positions.
+- Neurons view: scale statistics come from `percentiles_content` (content positions only), or `percentiles_all` when that is null. Compare layers uses `shared_content_percentiles`.
 - Transforms, with `x` the absolute value:
   - linear: `min(x / p99, 1)`;
   - symlog: `log1p(x / c) / log1p(top / c)`, clipped to [0, 1], where `c` = p50 and top = p99.9 (max if p99.9 ≤ 0);

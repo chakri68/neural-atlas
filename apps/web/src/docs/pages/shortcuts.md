@@ -9,7 +9,8 @@ These work in the atlas when you are not typing in a field.
 | + / − | Zoom in or out                                                                  |
 | F     | Fit the whole model in view                                                     |
 | Esc   | Clear the selection                                                             |
-| O     | Switch between overview and units view                                          |
+| 1 / 2 / 3 | Brain, Layers or Neurons view                                               |
+| O     | Switch between Layers and Neurons (from Brain, go to Layers)                    |
 
 Playback runs at 1, 2, 4 or 8 tokens per second. The default is 4. Replay steps through the stored recording, nothing is re-run.
 
