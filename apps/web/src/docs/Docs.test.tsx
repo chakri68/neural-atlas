@@ -34,10 +34,11 @@ describe("Docs", () => {
     vi.mocked(prefersReducedMotion).mockReturnValue(false);
   });
 
-  it("lists the seven pages in order", () => {
+  it("lists the eight pages in order", () => {
     expect(PAGES.map((p) => p.slug)).toEqual([
       "how-it-works",
       "reading-the-atlas",
+      "parts-and-mapping",
       "recordings",
       "local-lab",
       "shortcuts",
@@ -84,7 +85,7 @@ describe("Docs", () => {
     expect(nav.querySelectorAll("a").length).toBe(PAGES.length);
     expect(
       screen.getByRole("link", { name: /Previous/ }).getAttribute("href"),
-    ).toBe("#/docs/reading-the-atlas");
+    ).toBe("#/docs/parts-and-mapping");
     expect(
       screen.getByRole("link", { name: /Next/ }).getAttribute("href"),
     ).toBe("#/docs/local-lab");

@@ -1,5 +1,6 @@
 import howItWorks from "./pages/how-it-works.md?raw";
 import readingTheAtlas from "./pages/reading-the-atlas.md?raw";
+import partsAndMapping from "./pages/parts-and-mapping.md?raw";
 import recordings from "./pages/recordings.md?raw";
 import localLab from "./pages/local-lab.md?raw";
 import shortcuts from "./pages/shortcuts.md?raw";
@@ -20,6 +21,11 @@ export const PAGES: readonly DocPage[] = [
     slug: "reading-the-atlas",
     title: "Reading the atlas",
     source: readingTheAtlas,
+  },
+  {
+    slug: "parts-and-mapping",
+    title: "Parts and mapping",
+    source: partsAndMapping,
   },
   { slug: "recordings", title: "Recordings", source: recordings },
   { slug: "local-lab", title: "Local model lab", source: localLab },
