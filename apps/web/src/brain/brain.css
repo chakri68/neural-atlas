@@ -66,3 +66,117 @@
   font: inherit;
   cursor: pointer;
 }
+/* Parts (M9): part labels, label tooltip, member list, "Parts active now". */
+.brain-part-label {
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brain-part-tip {
+  position: absolute;
+  /* Below the dismissible notice at the top of the stage. */
+  top: 64px;
+  left: 16px;
+  z-index: 4;
+  max-width: 320px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: 12px/1.4 var(--font-mono);
+  pointer-events: none;
+}
+.brain-part-tip.low {
+  top: auto;
+  /* Above the legend row. */
+  bottom: 56px;
+}
+.brain-part-list {
+  position: absolute;
+  /* Below the dismissible notice at the top of the stage. */
+  top: 64px;
+  right: 16px;
+  z-index: 3;
+  width: 240px;
+  /* Ends above the "Parts active now" panel. */
+  max-height: calc(100% - 300px);
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  font: 12px/1.4 var(--font-mono);
+}
+.brain-part-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.brain-part-list-head .accent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brain-part-list ol,
+.brain-parts-active ol {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.brain-part-list li button,
+.brain-parts-active li button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.brain-part-list li button:hover,
+.brain-parts-active li button:hover,
+.brain-parts-active li button[aria-pressed="true"] {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--accent);
+}
+.brain-parts-active {
+  position: absolute;
+  right: 16px;
+  bottom: 56px;
+  z-index: 2;
+  width: 240px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  font: 12px/1.4 var(--font-mono);
+}
+.brain-parts-title {
+  color: var(--muted);
+}
+.brain-parts-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brain-parts-bar {
+  flex: none;
+  width: 48px;
+  height: 6px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.08);
+  overflow: hidden;
+}
+.brain-parts-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}

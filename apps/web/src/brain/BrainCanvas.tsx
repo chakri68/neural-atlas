@@ -25,7 +25,15 @@ import {
   type OrbitCamera,
 } from "./camera";
 import { BrainController, type LayoutProgress } from "./controller";
-import { LABEL_BOX, placeLabels } from "./labels";
+import {
+  LABEL_BOX,
+  PART_LABEL_BOX,
+  placeLabels,
+  type LabelBoxSize,
+} from "./labels";
+import type { NatlasMap } from "./mapFile";
+import { partLabel, partTooltipLines, topMembers } from "./parts";
+import { PartsActive } from "./PartsActive";
 import { nearest, projectAll } from "./pick";
 import { BrainRenderer } from "./renderer";
 import "./brain.css";
@@ -66,7 +74,16 @@ export interface BrainCanvasProps {
   onOpenLayer(layer: number): void;
   /** WebGL2 is missing or was lost: the caller switches to another view. */
   onUnavailable(): void;
+  /** The neuron map that applies to this recording; parts replace blocks as regions. */
+  map?: NatlasMap | null;
+  /** "Show block" with a map: groups become blocks and this block is highlighted. */
+  showBlock?: number | null;
+  /** Asks the owner to turn "Show block" off (a part was picked to highlight). */
+  onClearShowBlock?(): void;
 }
+
+/** Most confident members listed for a clicked part label. */
+const MEMBERS = 20;
 
 interface CameraAnim {
   from: OrbitCamera;
@@ -117,6 +134,9 @@ interface Engine {
   scheduleIdle(): void;
   /** Sets the label's block (null to clear) and updates the band highlight. */
   setLabelBand(layer: number | null): void;
+  /** Highlight shown when nothing is hovered: the "Show block" block or a picked part. */
+  baseBand: number | null;
+  setBaseBand(group: number | null): void;
 }
 
 const lerpAngle = (a: number, b: number, t: number): number => {
@@ -164,6 +184,14 @@ export function BrainCanvas(props: BrainCanvasProps) {
   const [epoch, setEpoch] = useState(0);
   const [progress, setProgress] = useState<LayoutProgress | null>(null);
   const [layers, setLayers] = useState<number[]>([]);
+  /** Part ids with a patch (labels), or null when no map applies. */
+  const [partIds, setPartIds] = useState<number[] | null>(null);
+  const partLabelRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [hoverPart, setHoverPart] = useState<number | null>(null);
+  /** The tooltip goes to the corner away from the hovered label: bottom for a label in the top half. */
+  const [tipLow, setTipLow] = useState(false);
+  const [openPart, setOpenPart] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     propsRef.current = props;
@@ -215,6 +243,8 @@ export function BrainCanvas(props: BrainCanvasProps) {
       moveCamera: () => {},
       scheduleIdle: () => {},
       setLabelBand: () => {},
+      baseBand: null,
+      setBaseBand: () => {},
       kind: propsRef.current.kind,
     };
     const reduced = () => prefersReducedMotion();
@@ -318,9 +348,9 @@ export function BrainCanvas(props: BrainCanvasProps) {
       const g = e.hovered >= 0 ? e.controller.groupOf(e.hovered) : -1;
       const pointBand = g >= 0 ? g : null;
       const band =
-        e.bandFrom === "label"
+        (e.bandFrom === "label"
           ? (e.labelBand ?? pointBand)
-          : (pointBand ?? e.labelBand);
+          : (pointBand ?? e.labelBand)) ?? e.baseBand;
       if (band === e.band) return;
       e.band = band;
       renderer.setBand(band);
@@ -330,6 +360,10 @@ export function BrainCanvas(props: BrainCanvasProps) {
       e.labelBand = layer;
       if (layer !== null) e.bandFrom = "label";
       else e.scheduleIdle();
+      syncBand();
+    };
+    e.setBaseBand = (group) => {
+      e.baseBand = group;
       syncBand();
     };
 
@@ -346,30 +380,50 @@ export function BrainCanvas(props: BrainCanvasProps) {
     // Labels only move when the camera, the size or the set of shown blocks changes;
     // skip the hull projection on frames where none of those did.
     let labelKey = "";
+    let partsKey = 0;
+    let lastParts: unknown = null;
     function updateLabels(m: Float32Array): void {
-      const L = e.controller.layers;
+      const parts = e.controller.partsLayout;
+      if (parts !== lastParts) {
+        lastParts = parts;
+        partsKey++;
+      }
+      const L = parts ? parts.anchors.length : e.controller.layers;
       let shown = "";
       for (let l = 0; l < L; l++)
-        shown += e.controller.layerRange(l) !== null ? "1" : "0";
-      const key = `${Array.prototype.join.call(m, ",")}|${e.width}x${e.height}|${shown}|${labelMounts.current}`;
+        shown += (
+          parts
+            ? parts.anchors[l] !== null
+            : e.controller.layerRange(l) !== null
+        )
+          ? "1"
+          : "0";
+      const key = `${Array.prototype.join.call(m, ",")}|${e.width}x${e.height}|${shown}|${partsKey}|${labelMounts.current}`;
       if (key === labelKey) return;
       labelKey = key;
-      const placed = placeLabels(
-        m,
-        L,
-        e.width,
-        e.height,
-        (l) => e.controller.layerRange(l) !== null,
-      );
+      const placed = parts
+        ? placeLabels(m, L, e.width, e.height, (i) => !!parts.anchors[i], {
+            samples: (i) => [parts.anchors[i]!],
+            box: PART_LABEL_BOX,
+          })
+        : placeLabels(
+            m,
+            L,
+            e.width,
+            e.height,
+            (l) => e.controller.layerRange(l) !== null,
+          );
+      const refs = parts ? partLabelRefs.current : labelRefs.current;
+      const box: LabelBoxSize = parts ? PART_LABEL_BOX : LABEL_BOX;
       for (let l = 0; l < L; l++) {
-        const el = labelRefs.current[l];
+        const el = refs[l];
         if (!el) continue;
         const p = placed[l];
         if (!p) {
           el.style.visibility = "hidden";
           continue;
         }
-        const g = LABEL_BOX.gap;
+        const g = box.gap;
         const [dx, dy] =
           p.side === "left"
             ? [`calc(-100% - ${g}px)`, "-50%"]
@@ -591,8 +645,11 @@ export function BrainCanvas(props: BrainCanvasProps) {
       };
     });
 
+    // The map goes first, so a matching one never starts the block layout.
+    e.controller.setMap(p0.map ?? null);
     e.controller.setKind(p0.kind);
     setLayers(Array.from({ length: e.controller.layers }, (_, l) => l));
+    syncParts(e);
     if (e.controller.tooMany) {
       setFailure("tooMany");
       if (p0.active) p0.onUnavailable();
@@ -640,11 +697,34 @@ export function BrainCanvas(props: BrainCanvasProps) {
       recolour: propsRef.current.active,
     });
     setLayers(Array.from({ length: e.controller.layers }, (_, l) => l));
+    syncParts(e);
     if (e.controller.tooMany) {
       setFailure("tooMany");
       if (propsRef.current.active) propsRef.current.onUnavailable();
     } else setFailure((f) => (f === "tooMany" ? null : f));
   }, [props.kind]);
+
+  // Map: parts replace blocks as regions while it applies.
+  const map = props.map ?? null;
+  useEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    e.controller.setMap(map);
+    syncParts(e);
+    wakeRef.current();
+  }, [map, epoch, started]);
+
+  // "Show block" (with a map) or a picked part: the highlight when nothing is hovered.
+  const showBlock = props.showBlock ?? null;
+  const partsOn = partIds !== null;
+  useEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    const blocks = partsOn && showBlock !== null;
+    e.controller.setGroupMode(blocks ? "blocks" : "parts");
+    e.setBaseBand(blocks ? showBlock : partsOn ? pinned : null);
+    wakeRef.current();
+  }, [showBlock, partsOn, pinned, epoch]);
 
   // Colours follow the token and colour settings.
   const { active, position, transform, palette, scaleMode, dimTemplates } =
@@ -725,6 +805,40 @@ export function BrainCanvas(props: BrainCanvasProps) {
     }
   }, [nonce]);
 
+  /** Mirrors the controller's parts into React state (labels, panel). */
+  function syncParts(e: Engine): void {
+    const pl = e.controller.partsLayout;
+    const ids = pl
+      ? pl.anchors.flatMap((a, id) => (a !== null ? [id] : []))
+      : null;
+    setPartIds((old) =>
+      old === null || ids === null
+        ? ids
+        : old.length === ids.length && old.every((v, i) => v === ids[i])
+          ? old
+          : ids,
+    );
+    if (!pl) {
+      setHoverPart(null);
+      setOpenPart(null);
+      setPinned(null);
+    }
+  }
+
+  const showTipFor = (el: HTMLElement, id: number) => {
+    const host = hostRef.current?.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    setTipLow(!!host && r.top + r.height / 2 - host.top < host.height / 2);
+    setHoverPart(id);
+  };
+
+  const pickPart = (id: number) => {
+    const next = pinned === id ? null : id;
+    if (next !== null && showBlock !== null)
+      propsRef.current.onClearShowBlock?.();
+    setPinned(next);
+  };
+
   const status: string[] = [];
   if (progress && progress.done < progress.total)
     status.push(`Arranging neurons… ${progress.done}/${progress.total} layers`);
@@ -753,7 +867,45 @@ export function BrainCanvas(props: BrainCanvasProps) {
       ) : (
         <>
           <div className="brain-labels">
-            {layers.map((l) => (
+            {(partIds !== null && map ? partIds : []).map((id) => {
+              const part = map!.parts[id]!;
+              const label = partLabel(part);
+              return (
+                <button
+                  key={`p${id}`}
+                  type="button"
+                  className="brain-label brain-part-label"
+                  style={{ visibility: "hidden" }}
+                  ref={(el) => {
+                    if (el && partLabelRefs.current[id] !== el)
+                      labelMounts.current++;
+                    partLabelRefs.current[id] = el;
+                  }}
+                  aria-label={`Part: ${label}`}
+                  aria-expanded={openPart === id}
+                  onClick={() => setOpenPart((o) => (o === id ? null : id))}
+                  onMouseEnter={(ev) => {
+                    showTipFor(ev.currentTarget, id);
+                    if (showBlock === null) engineRef.current?.setLabelBand(id);
+                  }}
+                  onMouseLeave={() => {
+                    setHoverPart(null);
+                    engineRef.current?.setLabelBand(null);
+                  }}
+                  onFocus={(ev) => {
+                    showTipFor(ev.currentTarget, id);
+                    if (showBlock === null) engineRef.current?.setLabelBand(id);
+                  }}
+                  onBlur={() => {
+                    setHoverPart(null);
+                    engineRef.current?.setLabelBand(null);
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+            {(partIds === null ? layers : []).map((l) => (
               <button
                 key={l}
                 type="button"
@@ -775,6 +927,60 @@ export function BrainCanvas(props: BrainCanvasProps) {
               </button>
             ))}
           </div>
+          {map && hoverPart !== null ? (
+            <PartTip
+              lines={partTooltipLines(map, hoverPart)}
+              title={partLabel(map.parts[hoverPart]!)}
+              low={tipLow}
+            />
+          ) : null}
+          {map && partIds !== null && openPart !== null ? (
+            <div className="brain-part-list">
+              <div className="brain-part-list-head">
+                <span className="accent">
+                  {partLabel(map.parts[openPart]!)}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Close list"
+                  onClick={() => setOpenPart(null)}
+                >
+                  ×
+                </button>
+              </div>
+              <div className="muted small">Most confident neurons</div>
+              <ol aria-label="Most confident neurons">
+                {topMembers(map, openPart, MEMBERS).map((m) => (
+                  <li key={`${m.layer}:${m.unit}`}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        propsRef.current.onOpenNeuron({
+                          layer: m.layer,
+                          unit: m.unit,
+                        })
+                      }
+                    >
+                      {`${blockName(m.layer)} · neuron ${m.unit}`}
+                      <span className="muted">{m.confidence.toFixed(2)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+          {map && partIds !== null && props.active ? (
+            <PartsActive
+              provider={props.provider}
+              map={map}
+              kind={props.kind}
+              position={props.position}
+              transform={props.transform}
+              pinned={pinned}
+              onPick={pickPart}
+            />
+          ) : null}
           {status.length > 0 ? (
             <div
               className="brain-status"
@@ -788,6 +994,29 @@ export function BrainCanvas(props: BrainCanvasProps) {
           ) : null}
         </>
       )}
+    </div>
+  );
+}
+
+/** A part label's tooltip, in a left corner of the stage away from its label. */
+function PartTip({
+  title,
+  lines,
+  low,
+}: {
+  title: string;
+  lines: string[];
+  /** At the bottom left (the label is in the top half), else the top left. */
+  low: boolean;
+}) {
+  return (
+    <div className={`brain-part-tip${low ? " low" : ""}`} role="tooltip">
+      <div className="accent">{title}</div>
+      {lines.map((l, i) => (
+        <div key={i} className={i === 0 ? "muted" : undefined}>
+          {l}
+        </div>
+      ))}
     </div>
   );
 }

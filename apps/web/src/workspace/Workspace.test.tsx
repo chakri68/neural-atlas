@@ -48,13 +48,23 @@ vi.mock("./webgl", () => ({
 
 // jsdom has no WebGL2: a real BrainCanvas would fall back and switch to the overview.
 vi.mock("../brain/BrainCanvas", () => ({
-  BrainCanvas: (p: { active: boolean }) => (
-    <div data-testid="brain" data-active={String(p.active)} />
+  BrainCanvas: (p: {
+    active: boolean;
+    map?: unknown;
+    showBlock?: number | null;
+  }) => (
+    <div
+      data-testid="brain"
+      data-active={String(p.active)}
+      data-map={p.map ? "yes" : "no"}
+      data-show-block={String(p.showBlock ?? null)}
+    />
   ),
 }));
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { testMapDoc } from "../brain/testMap";
 import { Workspace } from "./Workspace";
 import { fakeProvider, fakeSummary } from "./testing";
 
@@ -402,5 +412,61 @@ describe("Workspace", () => {
     expect(
       screen.queryByRole("complementary", { name: "Model navigator" }),
     ).toBeNull();
+  });
+});
+
+describe("a matching map", () => {
+  const doc = () =>
+    JSON.stringify(
+      testMapDoc({
+        widths: [48, 48],
+        k: 2,
+        partOf: (i) => (i < 50 ? 0 : 1),
+        probeCount: 444,
+      }),
+    );
+  const load = async () => {
+    const input = document.querySelector<HTMLInputElement>(
+      "input[data-map-input]",
+    )!;
+    const file = new File([doc()], "tiny.map.json", {
+      type: "application/json",
+    });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+    await screen.findByText("Map loaded: 3 parts.");
+  };
+
+  it("passes the map to Brain and swaps the caption", async () => {
+    webgl.ok = true;
+    mount();
+    expect(screen.getByTestId("brain").dataset.map).toBe("no");
+    await load();
+    expect(screen.getByTestId("brain").dataset.map).toBe("yes");
+    expect(
+      screen.getByText(
+        "Illustrative shape. Regions are groups of neurons that fired together on 444 probe prompts; names are guesses from those prompts. Brightness is the value at the selected token.",
+      ),
+    ).toBeTruthy();
+    webgl.ok = false;
+  });
+
+  it("offers Show block only when a map applies, and passes the choice to Brain", async () => {
+    webgl.ok = true;
+    mount();
+    expect(screen.queryByLabelText("Show block")).toBeNull();
+    await load();
+    const sel = screen.getByLabelText<HTMLSelectElement>("Show block");
+    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual([
+      "All blocks",
+      "Block 00",
+      "Block 01",
+    ]);
+    fireEvent.change(sel, { target: { value: "1" } });
+    expect(screen.getByTestId("brain").dataset.showBlock).toBe("1");
+    fireEvent.change(sel, { target: { value: "" } });
+    expect(screen.getByTestId("brain").dataset.showBlock).toBe("null");
+    webgl.ok = false;
   });
 });

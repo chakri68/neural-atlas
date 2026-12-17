@@ -9,7 +9,7 @@ import { LoadMap } from "./LoadMap";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { PRIVACY_NOTE } from "../app/privacy";
-import { kindLabel } from "./format";
+import { blockName, kindLabel } from "./format";
 import { HoverCard } from "./HoverCard";
 import { Inspector } from "./Inspector";
 import { useKeyboard } from "./keyboard";
@@ -137,6 +137,13 @@ export function Workspace({
   const legendLayer = s.selection?.layer ?? s.hover?.layer ?? 0;
   const activeLayer = s.selection?.layer ?? null;
 
+  // "Show block" (Brain, with a map): null for all blocks. A new map starts with all.
+  const [showBlock, setShowBlock] = useState<{
+    map: NatlasMap;
+    block: number;
+  } | null>(null);
+  const shownBlock = s.map && showBlock?.map === s.map ? showBlock.block : null;
+
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const exportBytes = () => {
     if (fromLab && !privacyAcknowledged) {
@@ -253,6 +260,31 @@ export function Workspace({
               {s.view === "brain" ? (
                 <LoadMap onMap={s.setMap} onStatus={s.setMapStatus} />
               ) : null}
+              {s.view === "brain" && s.map ? (
+                <label className="chip">
+                  Show block{" "}
+                  <select
+                    aria-label="Show block"
+                    value={shownBlock === null ? "" : String(shownBlock)}
+                    onChange={(e) =>
+                      setShowBlock(
+                        e.target.value === "" || !s.map
+                          ? null
+                          : { map: s.map, block: Number(e.target.value) },
+                      )
+                    }
+                  >
+                    <option value="">All blocks</option>
+                    {s.map.model.widths.map((w, l) =>
+                      w ? (
+                        <option key={l} value={String(l)}>
+                          {blockName(l)}
+                        </option>
+                      ) : null,
+                    )}
+                  </select>
+                </label>
+              ) : null}
               {s.view === "brain" && s.mapStatus ? (
                 <span
                   className="chip map-status"
@@ -301,7 +333,7 @@ export function Workspace({
               </button>
             </div>
           </div>
-          <ViewCaption view={s.view} />
+          <ViewCaption view={s.view} probeCount={s.map?.probe_set.count} />
           <div className="canvas-wrap">
             <div
               className="atlas-slot"
@@ -361,6 +393,9 @@ export function Workspace({
                   s.camCommand("focus", { layer, unit: 0 })
                 }
                 onUnavailable={() => s.setView("overview")}
+                map={s.map}
+                showBlock={shownBlock}
+                onClearShowBlock={() => setShowBlock(null)}
               />
             </div>
             {!s.noticeDismissed ? (
@@ -391,6 +426,7 @@ export function Workspace({
                 kind={kind}
                 position={s.position}
                 hover={s.hover}
+                map={s.map}
               />
             ) : null}
             <LegendChip
@@ -415,6 +451,7 @@ export function Workspace({
               transform={s.transform}
               shared={shared}
               onGoTo={s.setPosition}
+              map={s.map}
             />
           </aside>
         ) : null}

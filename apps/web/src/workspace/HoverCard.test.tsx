@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { HoverCard } from "./HoverCard";
 import { fakeProvider, fakeSummary } from "./testing";
+import { testMap } from "../brain/testMap";
 
 afterEach(cleanup);
 
@@ -37,5 +38,47 @@ describe("HoverCard", () => {
       />,
     );
     expect(await screen.findByText("+2.480")).toBeTruthy();
+  });
+});
+
+const partMap = () =>
+  testMap({
+    widths: [48, 48],
+    k: 2,
+    partOf: (i) => (i < 60 ? 0 : 1),
+    confidence: () => 0.82,
+    probeCount: 444,
+    parts: { 0: { name: "Dates", reviewed: true } },
+  });
+
+describe("HoverCard with a map", () => {
+  it("adds Part: <name> and Block NN for a neuron", () => {
+    render(
+      <HoverCard
+        provider={fakeProvider()}
+        summary={fakeSummary()}
+        kind="mlp.intermediate"
+        position={3}
+        hover={{ layer: 1, unit: 20 }}
+        map={partMap()}
+      />,
+    );
+    const tip = screen.getByRole("tooltip");
+    expect(screen.getByText("Part: auto: part 1")).toBeTruthy();
+    expect(screen.getByText("Block 01")).toBeTruthy();
+    expect(tip.textContent).toContain("Part: auto: part 1");
+  });
+
+  it("adds nothing without a map", () => {
+    render(
+      <HoverCard
+        provider={fakeProvider()}
+        summary={fakeSummary()}
+        kind="mlp.intermediate"
+        position={3}
+        hover={{ layer: 1, unit: 20 }}
+      />,
+    );
+    expect(screen.getByRole("tooltip").textContent).not.toContain("Part:");
   });
 });

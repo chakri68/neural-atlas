@@ -13,7 +13,9 @@ import {
   clearBrainLayoutCache,
   type ColourParams,
 } from "./controller";
+import { partsLayout } from "./partsLayout";
 import type { BrainRendererLike } from "./renderer";
+import { testMap } from "./testMap";
 
 const KIND = "mlp.intermediate";
 const OTHER = "mlp.other";
@@ -472,5 +474,110 @@ describe("BrainController point order", () => {
     colours[0]!.resolve(coloursAt(3, [48, 48]));
     await flush();
     expect(calls.filter((x) => x.op === "setColours")).toHaveLength(0);
+  });
+});
+
+describe("BrainController with a map", () => {
+  const mapA = () =>
+    testMap({
+      widths: [48, 48],
+      k: 3,
+      partOf: (i) => i % 3,
+      uv: (i) => [((i * 37) % 97) / 97 - 0.5, ((i * 53) % 89) / 89 - 0.5],
+    });
+  const mapB = () =>
+    testMap({
+      widths: [48, 48],
+      k: 4,
+      partOf: (i) => (i < 60 ? 0 : i < 80 ? 1 : i < 90 ? 2 : 3),
+      uv: (i) => [((i * 11) % 31) / 31 - 0.5, 0.1],
+    });
+  const positionsSet = (calls: { op: string; args: unknown[] }[]) =>
+    calls
+      .filter((x) => x.op === "setPositions")
+      .map((x) => x.args[0] as Float32Array);
+  const groupsSet = (calls: { op: string; args: unknown[] }[]) =>
+    calls
+      .filter((x) => x.op === "setGroups")
+      .map((x) => Array.from(x.args[0] as Uint16Array));
+  const blockIds = [...Array<number>(48).fill(0), ...Array<number>(48).fill(1)];
+
+  it("with a matching map, lays out by parts and makes zero getBrainLayout calls", async () => {
+    const { c, provider, calls } = setup();
+    const m = mapA();
+    c.setMap(m);
+    c.setKind(KIND);
+    await flush();
+    await flush();
+    expect(provider.getBrainLayout).not.toHaveBeenCalled();
+    expect(c.partsApplied).toBe(true);
+    const want = partsLayout(m, [48, 48]);
+    expect(Array.from(positionsSet(calls).at(-1)!)).toEqual(
+      Array.from(want.positions),
+    );
+    expect(groupsSet(calls).at(-1)).toEqual(Array.from(want.groups));
+    expect(c.groupOf(4)).toBe(1);
+    expect(c.layoutProgress()).toEqual({ done: 2, total: 2, tooFew: [] });
+  });
+
+  it("without a map, uses the block layout", async () => {
+    const { c, provider } = setup();
+    c.setMap(null);
+    c.setKind(KIND);
+    await flush();
+    expect(provider.getBrainLayout).toHaveBeenCalledTimes(1);
+    expect(c.partsApplied).toBe(false);
+    expect(c.groupOf(50)).toBe(1);
+  });
+
+  it("swapping maps updates the positions and groups; clearing returns to blocks", async () => {
+    const { c, provider, calls } = setup();
+    c.setKind(KIND);
+    await flush();
+    expect(provider.getBrainLayout).toHaveBeenCalledTimes(1);
+    const a = mapA();
+    c.setMap(a);
+    expect(Array.from(positionsSet(calls).at(-1)!)).toEqual(
+      Array.from(partsLayout(a, [48, 48]).positions),
+    );
+    const b = mapB();
+    c.setMap(b);
+    const pb = positionsSet(calls).at(-1)!;
+    expect(Array.from(pb)).toEqual(
+      Array.from(partsLayout(b, [48, 48]).positions),
+    );
+    expect(groupsSet(calls).at(-1)).toEqual(
+      Array.from(partsLayout(b, [48, 48]).groups),
+    );
+    c.setMap(null);
+    expect(c.partsApplied).toBe(false);
+    expect(groupsSet(calls).at(-1)).toEqual(blockIds);
+    await flush();
+    // The block layout resumes where it stopped.
+    expect(provider.getBrainLayout).toHaveBeenCalledTimes(2);
+  });
+
+  it("a map whose widths do not fit the kind never applies", async () => {
+    const { c, provider } = setup();
+    c.setMap(mapA());
+    c.setKind(OTHER);
+    await flush();
+    expect(c.partsApplied).toBe(false);
+    expect(provider.getBrainLayout).toHaveBeenCalledTimes(1);
+  });
+
+  it("block groups on demand: setGroups gets block ids, then part ids again", () => {
+    const { c, calls } = setup();
+    const m = mapA();
+    c.setMap(m);
+    c.setKind(KIND);
+    c.setGroupMode("blocks");
+    expect(groupsSet(calls).at(-1)).toEqual(blockIds);
+    expect(c.groupOf(4)).toBe(0);
+    c.setGroupMode("parts");
+    expect(groupsSet(calls).at(-1)).toEqual(
+      Array.from(partsLayout(m, [48, 48]).groups),
+    );
+    expect(c.groupOf(4)).toBe(1);
   });
 });

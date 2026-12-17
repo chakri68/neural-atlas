@@ -8,6 +8,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { fakeSummary } from "../workspace/testing";
+import type { NatlasMap } from "./mapFile";
+import { partsLayout } from "./partsLayout";
+import { testMap } from "./testMap";
 
 /** A fake renderer: throws "webgl2" unless `gl.ok`; counts constructions. */
 const gl = vi.hoisted(() => ({
@@ -82,14 +85,20 @@ const props = (
     summary: TraceSummary;
     provider: TraceProvider;
     onUnavailable: () => void;
+    map: NatlasMap | null;
+    showBlock: number | null;
+    onOpenNeuron: () => void;
+    transform: "symlog" | "linear";
   }> = {},
 ) => ({
+  map: over.map ?? null,
+  showBlock: over.showBlock ?? null,
   provider: over.provider ?? provider(),
   summary: over.summary ?? fakeSummary(),
   kind: "mlp.intermediate",
   active: over.active ?? true,
   position: over.position ?? 3,
-  transform: "symlog" as const,
+  transform: over.transform ?? ("symlog" as const),
   palette: "sequential" as const,
   scaleMode: "layer" as const,
   dimTemplates: false,
@@ -97,7 +106,7 @@ const props = (
   cameraCommand: null,
   onHover: vi.fn(),
   onSelect: vi.fn(),
-  onOpenNeuron: vi.fn(),
+  onOpenNeuron: over.onOpenNeuron ?? vi.fn(),
   onOpenLayer: vi.fn(),
   onUnavailable: over.onUnavailable ?? vi.fn(),
 });
@@ -318,6 +327,212 @@ describe("BrainCanvas", () => {
       expect(lastBand()).toBe(0);
       r.rerender(<BrainCanvas {...props({ ...base, active: false })} />);
       expect(lastBand()).toBeNull();
+    });
+  });
+
+  describe("with a map", () => {
+    const rect = { left: 0, top: 0, width: 800, height: 600, x: 0, y: 0 };
+    const sum = fakeSummary();
+    const partMap = () =>
+      testMap({
+        widths: [48, 48],
+        k: 6,
+        probeCount: 444,
+        // Parts 0–5 take 16 neurons each; Quiet (6) is empty.
+        partOf: (i) => Math.floor(i / 16),
+        confidence: (i) => ((i * 7) % 16) / 16,
+        parts: {
+          0: { name: "Dates", reviewed: true },
+          1: { auto_name: "French text" },
+        },
+      });
+    const lastOf = (op: string) =>
+      gl.calls.filter((c) => c.op === op).at(-1)?.args[0];
+    const blockIds = [
+      ...Array<number>(48).fill(0),
+      ...Array<number>(48).fill(1),
+    ];
+
+    let activity: {
+      req: { position: number };
+      resolve: (v: Float32Array) => void;
+    }[] = [];
+    const mapProvider = () => {
+      activity = [];
+      return {
+        getBrainLayout: vi.fn(pending),
+        getNeuronColours: vi.fn(pending),
+        getPartActivity: vi.fn(
+          (req: { position: number }) =>
+            new Promise<Float32Array>((resolve) =>
+              activity.push({ req, resolve }),
+            ),
+        ),
+      } as unknown as TraceProvider & {
+        getBrainLayout: ReturnType<typeof vi.fn>;
+        getPartActivity: ReturnType<typeof vi.fn>;
+      };
+    };
+
+    beforeEach(() => {
+      gl.ok = true;
+      vi.stubGlobal("requestAnimationFrame", () => 1);
+      vi.stubGlobal("cancelAnimationFrame", () => {});
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        ...rect,
+        right: 800,
+        bottom: 600,
+        toJSON: () => rect,
+      } as DOMRect);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("lays out by part, makes no layout requests, and labels parts (auto: when unreviewed)", () => {
+      const pr = mapProvider();
+      const m = partMap();
+      render(
+        <BrainCanvas {...props({ summary: sum, provider: pr, map: m })} />,
+      );
+      expect(pr.getBrainLayout).not.toHaveBeenCalled();
+      expect(Array.from(lastOf("setGroups") as Uint16Array)).toEqual(
+        Array.from(partsLayout(m, [48, 48]).groups),
+      );
+      expect(screen.getByLabelText("Part: Dates")).toBeTruthy();
+      expect(screen.getByLabelText("Part: auto: French text")).toBeTruthy();
+      // An empty part has no label; block labels are gone.
+      expect(screen.queryByLabelText("Part: auto: Quiet")).toBeNull();
+      expect(screen.queryByLabelText("Open Block 00 in Neurons")).toBeNull();
+    });
+
+    it("Show block: block ids as groups and that block highlighted; All blocks restores parts", () => {
+      const pr = mapProvider();
+      const m = partMap();
+      const r = render(
+        <BrainCanvas {...props({ summary: sum, provider: pr, map: m })} />,
+      );
+      r.rerender(
+        <BrainCanvas
+          {...props({ summary: sum, provider: pr, map: m, showBlock: 1 })}
+        />,
+      );
+      expect(Array.from(lastOf("setGroups") as Uint16Array)).toEqual(blockIds);
+      expect(lastOf("setBand")).toBe(1);
+      r.rerender(
+        <BrainCanvas
+          {...props({ summary: sum, provider: pr, map: m, showBlock: null })}
+        />,
+      );
+      expect(Array.from(lastOf("setGroups") as Uint16Array)).toEqual(
+        Array.from(partsLayout(m, [48, 48]).groups),
+      );
+      expect(lastOf("setBand")).toBeNull();
+    });
+
+    it("hovering a part label highlights it and shows its tooltip", () => {
+      render(
+        <BrainCanvas {...props({ provider: mapProvider(), map: partMap() })} />,
+      );
+      const label = screen.getByLabelText("Part: auto: French text");
+      fireEvent.mouseEnter(label);
+      expect(lastOf("setBand")).toBe(1);
+      const tip = screen.getByRole("tooltip");
+      expect(tip.textContent).toContain("16 neurons");
+      expect(tip.textContent).toContain("From 444 probe prompts");
+      fireEvent.mouseLeave(label);
+      expect(lastOf("setBand")).toBeNull();
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    });
+
+    it("clicking a part label lists its 20 most confident neurons; each opens in Neurons", () => {
+      const onOpenNeuron = vi.fn();
+      // Part 0 has 16 members: all are listed.
+      render(
+        <BrainCanvas
+          {...props({ provider: mapProvider(), map: partMap(), onOpenNeuron })}
+        />,
+      );
+      fireEvent.click(screen.getByLabelText("Part: Dates"));
+      const list = screen.getByRole("list", { name: "Most confident neurons" });
+      const items = list.querySelectorAll("button");
+      expect(items).toHaveLength(16);
+      // Confidence (i·7 mod 16)/16 peaks at 15/16 for i = 9.
+      expect(items[0]!.textContent).toContain("Block 00 · neuron 9");
+      fireEvent.click(items[0]!);
+      expect(onOpenNeuron).toHaveBeenCalledWith({ layer: 0, unit: 9 });
+    });
+
+    it("Parts active now ranks the top 5 at the current token and drops stale answers", async () => {
+      const pr = mapProvider();
+      const m = partMap();
+      const r = render(
+        <BrainCanvas
+          {...props({ summary: sum, provider: pr, map: m, position: 3 })}
+        />,
+      );
+      r.rerender(
+        <BrainCanvas
+          {...props({ summary: sum, provider: pr, map: m, position: 4 })}
+        />,
+      );
+      expect(activity.map((a) => a.req.position)).toEqual([3, 4]);
+      // The newer answer lands first, then the stale one: the stale one is ignored.
+      await act(async () => {
+        activity[1]!.resolve(
+          new Float32Array([0.1, 0.9, 0.2, 0.8, 0.3, 0.7, NaN]),
+        );
+      });
+      await act(async () => {
+        activity[0]!.resolve(
+          new Float32Array([0.9, 0.1, 0.8, 0.2, 0.7, 0.3, NaN]),
+        );
+      });
+      const panel = screen.getByRole("list", { name: "Parts active now" });
+      const names = Array.from(panel.querySelectorAll("button")).map((b) =>
+        b.getAttribute("data-part"),
+      );
+      expect(names).toEqual(["1", "3", "5", "4", "2"]);
+      fireEvent.click(panel.querySelector("button")!);
+      expect(lastOf("setBand")).toBe(1);
+    });
+
+    it("asks for part activity with the map's part per point and part count", () => {
+      const pr = mapProvider();
+      const m = partMap();
+      render(
+        <BrainCanvas
+          {...props({
+            summary: sum,
+            provider: pr,
+            map: m,
+            position: 5,
+            transform: "linear",
+          })}
+        />,
+      );
+      const req = pr.getPartActivity.mock.calls[0]![0] as {
+        kind: string;
+        position: number;
+        transform: string;
+        partOf: Uint8Array;
+        parts: number;
+      };
+      expect(req.kind).toBe("mlp.intermediate");
+      expect(req.position).toBe(5);
+      expect(req.transform).toBe("linear");
+      expect(req.parts).toBe(7);
+      expect(req.partOf).toHaveLength(96);
+    });
+
+    it("without a map, behaves as blocks (no part activity, block labels)", () => {
+      const pr = mapProvider();
+      render(<BrainCanvas {...props({ provider: pr })} />);
+      expect(pr.getPartActivity).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Open Block 00 in Neurons")).toBeTruthy();
+      expect(
+        screen.queryByRole("list", { name: "Parts active now" }),
+      ).toBeNull();
     });
   });
 });

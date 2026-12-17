@@ -105,3 +105,47 @@ describe("placeLabels", () => {
     expect(out[1]).toBeNull();
   });
 });
+
+describe("placeLabels for parts", () => {
+  it("places one label per part at its anchor's screen position, with the given box", () => {
+    const m = viewProj(defaultCamera(), W / H);
+    // Back first, front last: the reverse of block bands, so block anchors would not pass.
+    const anchors: ([number, number, number] | null)[] = [
+      [0.3, 0.8, 0.7],
+      null,
+      [0.3, 0.8, -0.9],
+    ];
+    const partBox = { w: 150, h: 24, gap: 6 };
+    const out = placeLabels(
+      m,
+      anchors.length,
+      W,
+      H,
+      (i) => anchors[i] !== null,
+      {
+        samples: (i) => [anchors[i]!],
+        box: partBox,
+      },
+    );
+    expect(out[1]).toBeNull();
+    const shown = out.filter((p): p is PlacedLabel => p !== null);
+    expect(shown).toHaveLength(2);
+    for (const p of shown) {
+      const b = labelBox(p, partBox);
+      expect(b.x0).toBeGreaterThanOrEqual(0);
+      expect(b.x0 + partBox.w).toBeLessThanOrEqual(W);
+    }
+    // Each label sits at its anchor's screen x (above/below) or y (beside).
+    for (const p of shown) {
+      const [x, y, z] = anchors[p.layer]!;
+      const cw = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
+      const sx =
+        ((m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) / cw + 1) * (W / 2);
+      const sy =
+        (1 - (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) / cw) * (H / 2);
+      if (p.side === "top" || p.side === "bottom")
+        expect(p.x).toBeCloseTo(sx, 3);
+      else expect(p.y).toBeCloseTo(sy, 3);
+    }
+  });
+});

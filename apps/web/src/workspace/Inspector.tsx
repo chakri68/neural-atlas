@@ -1,5 +1,7 @@
 import type { Cell } from "../atlas/AtlasCanvas";
 import { legendText, type Transform } from "../atlas/colour";
+import { inspectorPartLine } from "../brain/parts";
+import type { NatlasMap } from "../brain/mapFile";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { blockName, formatStored, layerPct } from "./format";
 import { HelpLink } from "./HelpLink";
@@ -16,6 +18,8 @@ export interface InspectorProps {
   transform: Transform;
   shared: boolean;
   onGoTo(position: number): void;
+  /** The map that applies, if any: adds the neuron's part. */
+  map?: NatlasMap | null;
 }
 
 function History({
@@ -136,6 +140,9 @@ export function Inspector(p: InspectorProps) {
     });
   }
 
+  const partLine =
+    p.map && unit ? inspectorPartLine(p.map, unit.layer, unit.unit) : null;
+
   const notRecorded = !recorded || (act !== null && "notRecorded" in act);
   const live = act && !("notRecorded" in act) ? act : null;
 
@@ -156,6 +163,7 @@ export function Inspector(p: InspectorProps) {
             <code className="muted">
               {`${p.kind}[${unit.unit}] · input to ${comp?.module_path ?? "unknown module"}`}
             </code>
+            {partLine ? <div data-testid="part-line">{partLine}</div> : null}
           </>
         ) : (
           <div className="muted">

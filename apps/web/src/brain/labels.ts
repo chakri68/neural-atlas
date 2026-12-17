@@ -11,6 +11,9 @@
  *
  * When labels would overlap, an even spread wins over greedy order: the
  * smallest stride k is chosen such that blocks 0, k, 2k, … all fit.
+ *
+ * With a map (M9) the same rules place one label per part: `samples` gives
+ * each part's anchor points instead of a band's rim, and `box` is wider.
  */
 
 import { NEAR } from "./camera";
@@ -18,6 +21,22 @@ import { hullSamples, labelAnchors } from "./geometry";
 
 /** Label box in CSS px, and the gap between the anchor and the box. */
 export const LABEL_BOX = { w: 76, h: 24, gap: 6 } as const;
+/** Part labels carry names, so their box is wider (the text is cut to fit). */
+export const PART_LABEL_BOX = { w: 168, h: 24, gap: 6 } as const;
+
+export interface LabelBoxSize {
+  w: number;
+  h: number;
+  gap: number;
+}
+
+type Vec3 = readonly [number, number, number];
+
+export interface PlaceOpts {
+  /** World points whose projected mean is label i's centre; default: block i's band rim. */
+  samples?(i: number): readonly Vec3[];
+  box?: LabelBoxSize;
+}
 
 export type LabelSide = "left" | "right" | "top" | "bottom";
 
@@ -31,8 +50,11 @@ export interface PlacedLabel {
 }
 
 /** The label's box (top-left corner) in CSS px. */
-export function labelBox(p: PlacedLabel): { x0: number; y0: number } {
-  const { w, h, gap } = LABEL_BOX;
+export function labelBox(
+  p: PlacedLabel,
+  box: LabelBoxSize = LABEL_BOX,
+): { x0: number; y0: number } {
+  const { w, h, gap } = box;
   switch (p.side) {
     case "left":
       return { x0: p.x - gap - w, y0: p.y - h / 2 };
@@ -66,15 +88,14 @@ function projectAllXY(
   return out;
 }
 
-/** A band's projected centre (mean of its rim samples), or null. */
+/** The projected centre (mean) of some world points, or null. */
 function centreOf(
   m: Float32Array,
-  layer: number,
-  layers: number,
+  pts: readonly Vec3[],
   w: number,
   h: number,
 ): { x: number; y: number } | null {
-  const s = projectAllXY(m, labelAnchors(layer, layers).flat(), w, h);
+  const s = projectAllXY(m, pts.flat(), w, h);
   let sx = 0;
   let sy = 0;
   let n = 0;
@@ -100,9 +121,10 @@ function outlineAnchor(
   hull: Float32Array,
   side: LabelSide,
   c: number,
+  box: LabelBoxSize,
 ): { x: number; y: number } | null {
   const vertical = side === "top" || side === "bottom";
-  const half = (vertical ? LABEL_BOX.w : LABEL_BOX.h) / 2 + SPAN_PAD;
+  const half = (vertical ? box.w : box.h) / 2 + SPAN_PAD;
   // Along: the coordinate the label is pushed out on; across: its span.
   const along = vertical ? 1 : 0;
   const across = vertical ? 0 : 1;
@@ -122,17 +144,20 @@ function outlineAnchor(
   return vertical ? { x: c, y: pushed } : { x: pushed, y: c };
 }
 
-function onCanvas(p: PlacedLabel, w: number, h: number): boolean {
-  const b = labelBox(p);
-  return (
-    b.x0 >= 0 && b.y0 >= 0 && b.x0 + LABEL_BOX.w <= w && b.y0 + LABEL_BOX.h <= h
-  );
+function onCanvas(
+  p: PlacedLabel,
+  w: number,
+  h: number,
+  box: LabelBoxSize,
+): boolean {
+  const b = labelBox(p, box);
+  return b.x0 >= 0 && b.y0 >= 0 && b.x0 + box.w <= w && b.y0 + box.h <= h;
 }
 
 /**
- * Places at most one label per layer. `m` is the camera's viewProj; `has`
- * says whether a layer has points. Returns one entry per layer, null when
- * that layer's label is hidden.
+ * Places at most one label per layer (or part, with `opts.samples`). `m` is
+ * the camera's viewProj; `has` says whether a layer has points. Returns one
+ * entry per layer, null when that layer's label is hidden.
  */
 export function placeLabels(
   m: Float32Array,
@@ -140,9 +165,12 @@ export function placeLabels(
   w: number,
   h: number,
   has: (layer: number) => boolean,
+  opts: PlaceOpts = {},
 ): (PlacedLabel | null)[] {
+  const box = opts.box ?? LABEL_BOX;
+  const samples = opts.samples ?? ((l: number) => labelAnchors(l, layers));
   const centres = Array.from({ length: layers }, (_, l) =>
-    has(l) ? centreOf(m, l, layers, w, h) : null,
+    has(l) ? centreOf(m, samples(l), w, h) : null,
   );
   // Bands spread across the screen: labels above and below; else beside.
   let x0 = Infinity;
@@ -166,7 +194,7 @@ export function placeLabels(
     const key = `${l}:${side}`;
     if (!anchors.has(key)) {
       const c = centres[l]!;
-      anchors.set(key, outlineAnchor(hull, side, across ? c.x : c.y));
+      anchors.set(key, outlineAnchor(hull, side, across ? c.x : c.y, box));
     }
     return anchors.get(key)!;
   };
@@ -185,13 +213,11 @@ export function placeLabels(
       const a = anchorFor(l, side);
       if (!a) continue;
       const p: PlacedLabel = { layer: l, x: a.x, y: a.y, side };
-      if (!onCanvas(p, w, h)) continue;
-      const b = labelBox(p);
+      if (!onCanvas(p, w, h, box)) continue;
+      const b = labelBox(p, box);
       if (
         placed.some(
-          (q) =>
-            Math.abs(q.x0 - b.x0) < LABEL_BOX.w &&
-            Math.abs(q.y0 - b.y0) < LABEL_BOX.h,
+          (q) => Math.abs(q.x0 - b.x0) < box.w && Math.abs(q.y0 - b.y0) < box.h,
         )
       )
         return null;

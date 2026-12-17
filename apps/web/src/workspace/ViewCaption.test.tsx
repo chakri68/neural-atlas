@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CAPTIONS, HINTS, ViewCaption } from "./ViewCaption";
+import { testMap } from "../brain/testMap";
 
 beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
@@ -31,5 +32,17 @@ describe("ViewCaption", () => {
     cleanup();
     render(<ViewCaption view="units" />);
     expect(screen.getByText(HINTS.units)).toBeTruthy();
+  });
+});
+
+describe("ViewCaption with a map", () => {
+  it("the Brain caption names the probe prompts, exactly", () => {
+    render(<ViewCaption view="brain" probeCount={444} />);
+    expect(
+      screen.getByText(
+        "Illustrative shape. Regions are groups of neurons that fired together on 444 probe prompts; names are guesses from those prompts. Brightness is the value at the selected token.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(CAPTIONS.brain)).toBeNull();
   });
 });
