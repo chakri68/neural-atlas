@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { defaultCamera, viewProj } from "./camera";
+import { nearest, projectAll } from "./pick";
+
+describe("projectAll", () => {
+  it("projects the origin to the canvas centre and NaN behind the camera", () => {
+    const cam = defaultCamera();
+    const m = viewProj(cam, 2);
+    const positions = new Float32Array([0, 0, 0, 0, 0, 0]);
+    // A point far behind the camera along its view direction
+    const back = 50;
+    positions[3] = back * Math.cos(cam.pitch) * Math.sin(cam.yaw);
+    positions[4] = back * Math.sin(cam.pitch);
+    positions[5] = back * Math.cos(cam.pitch) * Math.cos(cam.yaw);
+    const out = new Float32Array(4);
+    projectAll(positions, m, 400, 200, out);
+    expect(out[0]).toBeCloseTo(200);
+    expect(out[1]).toBeCloseTo(100);
+    expect(Number.isNaN(out[2])).toBe(true);
+    expect(Number.isNaN(out[3])).toBe(true);
+  });
+});
+
+describe("nearest", () => {
+  it("finds a planted point within 8 px and rejects beyond", () => {
+    const screen = new Float32Array([10, 10, 100, 100, 300, 50]);
+    expect(nearest(screen, 105, 104)).toBe(1);
+    expect(nearest(screen, 100, 109)).toBe(-1);
+    expect(nearest(screen, 200, 200)).toBe(-1);
+  });
+  it("works across bucket boundaries", () => {
+    const screen = new Float32Array([31, 31]);
+    expect(nearest(screen, 34, 34)).toBe(0);
+    expect(nearest(screen, 28, 28)).toBe(0);
+  });
+  it("ignores NaN entries", () => {
+    const screen = new Float32Array([NaN, NaN, 50, 50]);
+    expect(nearest(screen, 50, 50)).toBe(1);
+    expect(nearest(new Float32Array([NaN, NaN]), 0, 0)).toBe(-1);
+  });
+  it("picks the closest among candidates", () => {
+    const screen = new Float32Array([50, 50, 53, 50, 47, 50, 51, 50]);
+    expect(nearest(screen, 51.2, 50)).toBe(3);
+    expect(nearest(screen, 46, 50)).toBe(2);
+  });
+  it("honours maxPx", () => {
+    const screen = new Float32Array([50, 50]);
+    expect(nearest(screen, 60, 50, 12)).toBe(0);
+    expect(nearest(screen, 60, 50)).toBe(-1);
+  });
+});
+
+describe("projectAll + nearest", () => {
+  it("rebuilds the grid after each projection", () => {
+    const positions = new Float32Array([0, 0, 0, 0.5, 0, 0]);
+    const screen = new Float32Array(4);
+    const cam = defaultCamera();
+    projectAll(positions, viewProj(cam, 1), 300, 300, screen);
+    expect(nearest(screen, 150, 150)).toBe(0);
+    const sx = screen[2]!;
+    const sy = screen[3]!;
+    expect(nearest(screen, sx, sy)).toBe(1);
+    // Turn the camera: the old spot of point 1 no longer hits it.
+    projectAll(
+      positions,
+      viewProj({ ...cam, yaw: cam.yaw + 1 }, 1),
+      300,
+      300,
+      screen,
+    );
+    expect(nearest(screen, 150, 150)).toBe(0);
+    expect(Math.hypot(screen[2]! - sx, screen[3]! - sy)).toBeGreaterThan(8);
+    expect(nearest(screen, sx, sy)).toBe(-1);
+    expect(nearest(screen, screen[2]!, screen[3]!)).toBe(1);
+  });
+});
