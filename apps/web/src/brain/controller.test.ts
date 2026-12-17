@@ -1,0 +1,314 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  BrainLayout,
+  BrainLayoutRequest,
+  NeuronColours,
+  NeuronColoursRequest,
+  TraceProvider,
+  TraceSummary,
+} from "../trace/provider";
+import { fakeSummary } from "../workspace/testing";
+import {
+  BrainController,
+  clearBrainLayoutCache,
+  type ColourParams,
+} from "./controller";
+import type { BrainRendererLike } from "./renderer";
+
+const KIND = "mlp.intermediate";
+const OTHER = "mlp.other";
+
+/** Two kinds: mlp.intermediate (2 layers × 48) and mlp.other (2 layers × 8). */
+function summary(): TraceSummary {
+  const s = fakeSummary();
+  const base = s.stats.kinds[KIND]!;
+  return {
+    ...s,
+    model: {
+      components: [
+        ...s.model.components,
+        ...[0, 1].map((layer) => ({
+          ...s.model.components[0]!,
+          kind: OTHER,
+          layer,
+          width: 8,
+        })),
+      ],
+    },
+    stats: { ...s.stats, kinds: { ...s.stats.kinds, [OTHER]: base } },
+    coverage: { ...s.coverage, kinds: [KIND, OTHER] },
+  };
+}
+
+interface Deferred<T> {
+  resolve(v: T): void;
+  reject(e: unknown): void;
+}
+
+interface Call<Req, Res> extends Deferred<Res> {
+  req: Req;
+  signal?: AbortSignal;
+}
+
+function fakeProvider() {
+  const layouts: Call<BrainLayoutRequest, BrainLayout>[] = [];
+  const colours: Call<NeuronColoursRequest, NeuronColours>[] = [];
+  const provider = {
+    getBrainLayout: vi.fn(
+      (req: BrainLayoutRequest, signal?: AbortSignal) =>
+        new Promise<BrainLayout>((resolve, reject) =>
+          layouts.push({ req, signal, resolve, reject }),
+        ),
+    ),
+    getNeuronColours: vi.fn(
+      (req: NeuronColoursRequest, signal?: AbortSignal) =>
+        new Promise<NeuronColours>((resolve, reject) =>
+          colours.push({ req, signal, resolve, reject }),
+        ),
+    ),
+  } as unknown as TraceProvider;
+  return { provider, layouts, colours };
+}
+
+function fakeRenderer() {
+  const calls: { op: string; args: unknown[] }[] = [];
+  const r: BrainRendererLike = {
+    setPositions: (...args) => calls.push({ op: "setPositions", args }),
+    setColours: (...args) => calls.push({ op: "setColours", args }),
+    setGrey: (...args) => calls.push({ op: "setGrey", args }),
+    setHighlight: (...args) => calls.push({ op: "setHighlight", args }),
+    render: () => false,
+    resize: () => {},
+    destroy: () => calls.push({ op: "destroy", args: [] }),
+  };
+  return { r, calls };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+const layoutOf = (layer: number, width: number): BrainLayout => ({
+  layer,
+  width,
+  xy: new Float32Array(width * 2).fill(0.25),
+});
+
+/** Every byte of a layer's colours is the position, so the test can tell positions apart. */
+const coloursAt = (
+  position: number,
+  widths: number[],
+  recorded: boolean[] = widths.map(() => true),
+): NeuronColours => ({
+  position,
+  layers: widths.map((width, i) => ({
+    recorded: recorded[i]!,
+    width,
+    rgba: new Uint8ClampedArray(width * 4).fill(recorded[i] ? position : 0),
+  })),
+});
+
+const params = (position: number): ColourParams => ({
+  position,
+  transform: "symlog",
+  palette: "sequential",
+  scaleMode: "layer",
+  dimTemplates: false,
+});
+
+function setup() {
+  const p = fakeProvider();
+  const rr = fakeRenderer();
+  const c = new BrainController(p.provider, summary(), rr.r, {
+    now: () => 0,
+    reducedMotion: () => true,
+  });
+  return { ...p, ...rr, c };
+}
+
+beforeEach(() => clearBrainLayoutCache());
+
+describe("BrainController layout", () => {
+  it("requests layers one at a time, in order, and reports progress", async () => {
+    const { c, layouts, calls } = setup();
+    c.setKind(KIND);
+    // Placeholder positions go up at once.
+    expect(calls.filter((x) => x.op === "setPositions")).toHaveLength(1);
+    expect((calls[0]!.args[0] as Float32Array).length).toBe(96 * 3);
+    await flush();
+    expect(layouts.map((x) => x.req)).toEqual([{ kind: KIND, layer: 0 }]);
+    expect(c.layoutProgress()).toEqual({ done: 0, total: 2, tooFew: [] });
+    layouts[0]!.resolve(layoutOf(0, 48));
+    await flush();
+    expect(layouts.map((x) => x.req.layer)).toEqual([0, 1]);
+    expect(c.layoutProgress().done).toBe(1);
+    layouts[1]!.resolve({
+      layer: 1,
+      width: 48,
+      xy: null,
+      reason: "too-few-tokens",
+    });
+    await flush();
+    expect(c.layoutProgress()).toEqual({ done: 2, total: 2, tooFew: [1] });
+    expect(calls.filter((x) => x.op === "setPositions")).toHaveLength(2);
+  });
+
+  it("waits for the latest colour request before the next layer", async () => {
+    const { c, layouts, colours } = setup();
+    c.setKind(KIND);
+    await flush();
+    expect(layouts.map((x) => x.req.layer)).toEqual([0]);
+    c.setColourParams(params(7));
+    layouts[0]!.resolve(layoutOf(0, 48));
+    await flush();
+    expect(layouts).toHaveLength(1);
+    colours.at(-1)!.resolve(coloursAt(7, [48, 48]));
+    await flush();
+    expect(layouts.map((x) => x.req.layer)).toEqual([0, 1]);
+  });
+
+  it("setKind mid-layout aborts and restarts from block 0; going back reuses the cache", async () => {
+    const { c, layouts, provider } = setup();
+    c.setKind(KIND);
+    await flush();
+    layouts[0]!.resolve(layoutOf(0, 48));
+    await flush();
+    layouts[1]!.resolve(layoutOf(1, 48));
+    await flush();
+    expect(c.layoutProgress().done).toBe(2);
+
+    c.setKind(OTHER);
+    await flush();
+    expect(layouts[2]!.req).toEqual({ kind: OTHER, layer: 0 });
+    expect(c.points).toBe(16);
+    c.setKind(KIND);
+    expect(layouts[2]!.signal?.aborted).toBe(true);
+    layouts[2]!.reject(new DOMException("aborted", "AbortError"));
+    await flush();
+    expect(provider.getBrainLayout).toHaveBeenCalledTimes(3);
+    expect(c.layoutProgress()).toEqual({ done: 2, total: 2, tooFew: [] });
+    expect(c.points).toBe(96);
+
+    // Switching mid-layout and back resumes where it stopped.
+    c.setKind(OTHER);
+    await flush();
+    expect(layouts[3]!.req).toEqual({ kind: OTHER, layer: 0 });
+  });
+});
+
+describe("BrainController colours", () => {
+  const coloured = (calls: { op: string; args: unknown[] }[]) =>
+    calls
+      .filter((x) => x.op === "setColours")
+      .map((x) => (x.args[1] as Uint8ClampedArray)[0]);
+
+  it("drops a stale response that lands after the latest", async () => {
+    const { c, colours, calls } = setup();
+    c.setKind(KIND);
+    c.setColourParams(params(3));
+    c.setColourParams(params(5));
+    expect(colours.map((x) => x.req.position)).toEqual([3, 5]);
+    expect(colours[0]!.signal?.aborted).toBe(true);
+    colours[1]!.resolve(coloursAt(5, [48, 48]));
+    await flush();
+    colours[0]!.resolve(coloursAt(3, [48, 48]));
+    await flush();
+    expect(coloured(calls)).toEqual([5]);
+    expect(c.colouredPosition).toBe(5);
+  });
+
+  it("serves a revisit from the cache, prefetches position+1, evicts after 8", async () => {
+    const { c, colours, calls, provider } = setup();
+    c.setKind(KIND);
+    const answer = async () => {
+      await flush();
+      for (const x of colours.splice(0))
+        x.resolve(coloursAt(x.req.position, [48, 48]));
+      await flush();
+    };
+    c.setColourParams(params(1));
+    await answer();
+    // The prefetch of 2 went out after 1 landed, and was answered.
+    expect(
+      vi.mocked(provider.getNeuronColours).mock.calls.map((x) => x[0].position),
+    ).toEqual([1, 2]);
+    await answer();
+    const before = vi.mocked(provider.getNeuronColours).mock.calls.length;
+    c.setColourParams(params(2));
+    expect(coloured(calls).at(-1)).toBe(2);
+    // Hit on 2 prefetches 3.
+    await flush();
+    expect(
+      vi.mocked(provider.getNeuronColours).mock.calls.slice(before)[0]![0]
+        .position,
+    ).toBe(3);
+    await answer();
+
+    c.setColourParams(params(1));
+    const n = vi.mocked(provider.getNeuronColours).mock.calls.length;
+    expect(coloured(calls).at(-1)).toBe(1);
+    expect(vi.mocked(provider.getNeuronColours).mock.calls.length).toBe(n);
+
+    // Visit 8 far positions (each also prefetches): 1 falls out.
+    for (const p of [20, 40, 60, 80, 100, 120, 140, 160]) {
+      c.setColourParams(params(p));
+      await answer();
+      await answer();
+    }
+    const m = vi.mocked(provider.getNeuronColours).mock.calls.length;
+    c.setColourParams(params(1));
+    expect(vi.mocked(provider.getNeuronColours).mock.calls.length).toBe(m + 1);
+  });
+
+  it("greys unrecorded layers", async () => {
+    const { c, colours, calls } = setup();
+    c.setKind(KIND);
+    c.setColourParams(params(4));
+    colours[0]!.resolve(coloursAt(4, [48, 48], [true, false]));
+    await flush();
+    expect(calls.filter((x) => x.op === "setGrey").map((x) => x.args)).toEqual([
+      [48, 48],
+    ]);
+  });
+
+  it("re-requests on a new transform without re-laying out", async () => {
+    const { c, colours, provider } = setup();
+    c.setKind(KIND);
+    await flush();
+    c.setColourParams(params(4));
+    c.setColourParams({ ...params(4), transform: "linear" });
+    expect(colours.map((x) => x.req.transform)).toEqual(["symlog", "linear"]);
+    // Only the initial block-0 layout request; recolouring never re-lays out.
+    expect(provider.getBrainLayout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("BrainController point order", () => {
+  it("pointToCell and cellToPoint round-trip across a layer boundary", () => {
+    const { c } = setup();
+    c.setKind(KIND);
+    expect(c.pointToCell(47)).toEqual({ layer: 0, unit: 47 });
+    expect(c.pointToCell(48)).toEqual({ layer: 1, unit: 0 });
+    expect(c.pointToCell(95)).toEqual({ layer: 1, unit: 47 });
+    expect(c.pointToCell(96)).toBeNull();
+    expect(c.pointToCell(-1)).toBeNull();
+    for (const i of [0, 47, 48, 95]) {
+      const cell = c.pointToCell(i)!;
+      expect(c.cellToPoint(cell.layer, cell.unit)).toBe(i);
+    }
+    expect(c.cellToPoint(1, 48)).toBe(-1);
+    expect(c.cellToPoint(2, 0)).toBe(-1);
+  });
+
+  it("destroy aborts in-flight work", async () => {
+    const { c, layouts, colours, calls } = setup();
+    c.setKind(KIND);
+    await flush();
+    c.setColourParams(params(3));
+    await flush();
+    c.destroy();
+    expect(layouts[0]!.signal?.aborted).toBe(true);
+    expect(colours[0]!.signal?.aborted).toBe(true);
+    colours[0]!.resolve(coloursAt(3, [48, 48]));
+    await flush();
+    expect(calls.filter((x) => x.op === "setColours")).toHaveLength(0);
+  });
+});

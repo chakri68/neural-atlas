@@ -1,0 +1,444 @@
+/**
+ * Brain controller: feeds a BrainRendererLike from a TraceProvider.
+ *
+ * - Layout: one getBrainLayout per layer, block 0 first, cached per
+ *   (trace_id, kind) for the session. A kind change aborts the run; going
+ *   back resumes from the first layer that has not landed.
+ * - Colours: one getNeuronColours per (kind, position, colour settings),
+ *   with an 8-entry LRU cache and a prefetch of position+1. Only the latest
+ *   request is ever applied; superseded requests are aborted.
+ * - Point order: layer by layer, then neuron index (see geometry.ts).
+ */
+
+import { componentWidths } from "../atlas/layout";
+import type { Palette, Transform } from "../atlas/colour";
+import type {
+  NeuronColours,
+  TraceProvider,
+  TraceSummary,
+} from "../trace/provider";
+import { buildPositions } from "./geometry";
+import type { BrainRendererLike } from "./renderer";
+
+export const EASE_MS = 180;
+export const COLOUR_CACHE_SIZE = 8;
+
+export interface ColourParams {
+  position: number;
+  transform: Transform;
+  palette: Palette;
+  scaleMode: "layer" | "shared";
+  dimTemplates: boolean;
+}
+
+export interface BrainControllerOpts {
+  now(): number;
+  reducedMotion(): boolean;
+  /** Called when positions, colours or progress change (the view should redraw). */
+  onChange?(): void;
+}
+
+export interface LayoutProgress {
+  done: number;
+  total: number;
+  /** Layers kept on their placeholder because too few tokens were recorded. */
+  tooFew: number[];
+}
+
+type LayerStatus = "ok" | "too-few-tokens" | "not-recorded" | "failed";
+
+interface LayoutEntry {
+  xy: (Float32Array | null)[];
+  status: (LayerStatus | undefined)[];
+  /** now() when the first request went out, and when the last layer landed. */
+  startedAt: number | null;
+  doneAt: number | null;
+}
+
+/** Session cache of layouts per `${trace_id}\0${kind}` (spec: session only). */
+const layoutCache = new Map<string, LayoutEntry>();
+const LAYOUT_CACHE_MAX = 8;
+
+/** Test hook: forget every cached layout. */
+export function clearBrainLayoutCache(): void {
+  layoutCache.clear();
+}
+
+interface ColourEntry {
+  /** Full point-order RGBA (straight alpha); unrecorded ranges are left zero. */
+  rgba: Uint8ClampedArray;
+  /** [offset, count] runs to draw as unrecorded grey. */
+  grey: [number, number][];
+  position: number;
+}
+
+interface InFlight {
+  key: string;
+  ctrl: AbortController;
+  startedAt: number;
+  /** Settles (never rejects) once the response is handled. */
+  done: Promise<void>;
+}
+
+const isAbort = (e: unknown): boolean =>
+  (e as { name?: string } | null)?.name === "AbortError";
+
+export class BrainController {
+  private kind: string | null = null;
+  private widths: (number | null)[] = [];
+  private offsets: number[] = [];
+  private total = 0;
+  private pos: Float32Array = new Float32Array(0);
+  private layout: LayoutEntry | null = null;
+  private layoutCtrl: AbortController | null = null;
+
+  private params: ColourParams | null = null;
+  private latestKey: string | null = null;
+  private readonly colourCache = new Map<string, ColourEntry>();
+  private readonly inflight = new Map<string, InFlight>();
+  private shownKey: string | null = null;
+  private shownPosition: number | null = null;
+  private lastStepMs: number | null = null;
+  private destroyed = false;
+
+  constructor(
+    private readonly provider: TraceProvider,
+    private readonly summary: TraceSummary,
+    private readonly renderer: BrainRendererLike,
+    private readonly opts: BrainControllerOpts,
+  ) {}
+
+  // ---- layout -------------------------------------------------------------
+
+  setKind(kind: string): void {
+    if (this.destroyed || kind === this.kind) return;
+    this.layoutCtrl?.abort();
+    this.layoutCtrl = null;
+    this.kind = kind;
+    const { summary } = this;
+    this.widths = componentWidths(
+      summary.model.components,
+      kind,
+      summary.manifest.model.num_layers,
+    );
+    this.offsets = [];
+    let o = 0;
+    for (const w of this.widths) {
+      this.offsets.push(o);
+      o += w ?? 0;
+    }
+    this.total = o;
+
+    const key = `${summary.manifest.trace_id}\0${kind}`;
+    let entry = layoutCache.get(key);
+    if (entry) {
+      layoutCache.delete(key);
+    } else {
+      const n = this.widths.length;
+      entry = {
+        xy: Array.from({ length: n }, () => null),
+        status: Array.from({ length: n }, () => undefined),
+        startedAt: null,
+        doneAt: null,
+      };
+    }
+    layoutCache.set(key, entry);
+    while (layoutCache.size > LAYOUT_CACHE_MAX)
+      layoutCache.delete(layoutCache.keys().next().value!);
+    this.layout = entry;
+    this.pos = buildPositions(this.widths, entry.xy);
+    this.renderer.setPositions(this.pos);
+    // A new point count reset the colour texture; the colour key includes the kind anyway.
+    this.shownKey = null;
+    this.shownPosition = null;
+    this.changed();
+    if (this.layoutProgress().done < this.layoutProgress().total) {
+      const ctrl = new AbortController();
+      this.layoutCtrl = ctrl;
+      void this.runLayout(kind, entry, ctrl.signal);
+    }
+    if (this.params) this.setColourParams(this.params);
+  }
+
+  private async runLayout(
+    kind: string,
+    entry: LayoutEntry,
+    signal: AbortSignal,
+  ): Promise<void> {
+    entry.startedAt ??= this.opts.now();
+    for (let l = 0; l < this.widths.length; l++) {
+      const width = this.widths[l];
+      if (width == null || entry.status[l] !== undefined) continue;
+      // Colours come first: a layer's layout waits for the latest colour request.
+      await this.colourSettled();
+      if (signal.aborted) return;
+      let status: LayerStatus;
+      let xy: Float32Array | null = null;
+      try {
+        const r = await this.provider.getBrainLayout(
+          { kind, layer: l },
+          signal,
+        );
+        if (signal.aborted) return;
+        xy = r.xy && r.xy.length >= width * 2 ? r.xy : null;
+        status = r.reason ?? (xy ? "ok" : "failed");
+      } catch (e) {
+        if (signal.aborted || isAbort(e)) return;
+        status = "failed";
+      }
+      entry.xy[l] = xy;
+      entry.status[l] = status;
+      if (xy) this.landLayer(l, entry);
+      else this.changed();
+    }
+    entry.doneAt ??= this.opts.now();
+    this.changed();
+  }
+
+  /** Moves one layer's points from placeholder to layout, easing unless reduced motion. */
+  private landLayer(layer: number, entry: LayoutEntry): void {
+    const only = this.widths.map((w, l) => (l === layer ? w : 0));
+    const layouts = this.widths.map((_, l) =>
+      l === layer ? entry.xy[l]! : null,
+    );
+    const pts = buildPositions(only, layouts);
+    const prev = this.pos;
+    const next = prev.slice();
+    next.set(pts, this.offsets[layer]! * 3);
+    this.pos = next;
+    const ease = this.opts.reducedMotion() ? 0 : EASE_MS;
+    if (ease > 0) this.renderer.setPositions(next, prev, ease);
+    else this.renderer.setPositions(next);
+    this.changed();
+  }
+
+  layoutProgress(): LayoutProgress {
+    const entry = this.layout;
+    let done = 0;
+    let total = 0;
+    const tooFew: number[] = [];
+    this.widths.forEach((w, l) => {
+      if (w == null) return;
+      total++;
+      const s = entry?.status[l];
+      if (s !== undefined) done++;
+      if (s === "too-few-tokens") tooFew.push(l);
+    });
+    return { done, total, tooFew };
+  }
+
+  /** Milliseconds from the first layout request to the last layer, once done. */
+  layoutMs(): number | null {
+    const e = this.layout;
+    return e && e.startedAt !== null && e.doneAt !== null
+      ? e.doneAt - e.startedAt
+      : null;
+  }
+
+  // ---- colours ------------------------------------------------------------
+
+  private colourKey(p: ColourParams, position = p.position): string {
+    return [
+      this.kind,
+      position,
+      p.transform,
+      p.palette,
+      p.scaleMode,
+      p.dimTemplates ? 1 : 0,
+    ].join("|");
+  }
+
+  setColourParams(p: ColourParams): void {
+    if (this.destroyed) return;
+    this.params = p;
+    if (this.kind === null) return;
+    const key = this.colourKey(p);
+    const nextKey =
+      p.position + 1 < this.summary.tokens.length
+        ? this.colourKey(p, p.position + 1)
+        : null;
+    this.latestKey = key;
+    // Anything not wanted now (the latest or its prefetch) is superseded.
+    for (const [k, f] of this.inflight)
+      if (k !== key && k !== nextKey) {
+        f.ctrl.abort();
+        this.inflight.delete(k);
+      }
+    const hit = this.colourCache.get(key);
+    if (hit) {
+      this.touch(key, hit);
+      if (this.shownKey !== key) {
+        this.apply(key, hit);
+        this.lastStepMs = 0;
+      }
+      this.prefetch(p);
+      return;
+    }
+    if (!this.inflight.has(key)) this.fetch(key, p, p.position);
+  }
+
+  private prefetch(p: ColourParams): void {
+    const next = p.position + 1;
+    if (next >= this.summary.tokens.length) return;
+    const key = this.colourKey(p, next);
+    if (this.colourCache.has(key) || this.inflight.has(key)) return;
+    this.fetch(key, p, next);
+  }
+
+  private fetch(key: string, p: ColourParams, position: number): void {
+    const kind = this.kind!;
+    const ctrl = new AbortController();
+    const f: InFlight = {
+      key,
+      ctrl,
+      startedAt: this.opts.now(),
+      done: Promise.resolve(),
+    };
+    this.inflight.set(key, f);
+    f.done = this.provider
+      .getNeuronColours(
+        {
+          kind,
+          position,
+          transform: p.transform,
+          palette: p.palette,
+          scaleMode: p.scaleMode,
+          dimTemplates: p.dimTemplates,
+        },
+        ctrl.signal,
+      )
+      .then(
+        (res) => {
+          if (this.inflight.get(key) === f) this.inflight.delete(key);
+          if (this.destroyed || ctrl.signal.aborted || kind !== this.kind)
+            return;
+          const entry = this.pack(res);
+          this.touch(key, entry);
+          if (key === this.latestKey) {
+            this.apply(key, entry);
+            this.lastStepMs = this.opts.now() - f.startedAt;
+            if (this.params) this.prefetch(this.params);
+          }
+        },
+        (e: unknown) => {
+          if (this.inflight.get(key) === f) this.inflight.delete(key);
+          if (!isAbort(e) && !ctrl.signal.aborted && !this.destroyed)
+            console.warn("brain colours failed", e);
+        },
+      );
+  }
+
+  /** Resolves once no request for the latest colours is in flight. */
+  private async colourSettled(): Promise<void> {
+    for (;;) {
+      const f = this.latestKey ? this.inflight.get(this.latestKey) : undefined;
+      if (!f) return;
+      await f.done;
+    }
+  }
+
+  /** Lays the worker's per-layer colours out in point order. */
+  private pack(res: NeuronColours): ColourEntry {
+    const kind = this.kind!;
+    const statsLayers = (this.summary.stats.kinds[kind]?.layers ?? [])
+      .map((l) => l.layer)
+      .sort((a, b) => a - b);
+    const rgba = new Uint8ClampedArray(this.total * 4);
+    const recorded = this.widths.map(() => false);
+    res.layers.forEach((l, i) => {
+      const layer = statsLayers[i];
+      if (layer === undefined || !l.recorded) return;
+      const w = this.widths[layer];
+      if (w == null) return;
+      recorded[layer] = true;
+      const n = Math.min(w, l.width) * 4;
+      rgba.set(l.rgba.subarray(0, n), this.offsets[layer]! * 4);
+    });
+    const grey: [number, number][] = [];
+    this.widths.forEach((w, l) => {
+      if (w && !recorded[l]) grey.push([this.offsets[l]!, w]);
+    });
+    return { rgba, grey, position: res.position };
+  }
+
+  private apply(key: string, e: ColourEntry): void {
+    // One upload for the whole cloud, then grey over unrecorded layers.
+    const layersWithPoints = this.widths.filter((w) => w).length;
+    if (e.grey.length < layersWithPoints) this.renderer.setColours(0, e.rgba);
+    for (const [o, n] of e.grey) this.renderer.setGrey(o, n);
+    this.shownKey = key;
+    this.shownPosition = e.position;
+    this.changed();
+  }
+
+  private touch(key: string, e: ColourEntry): void {
+    this.colourCache.delete(key);
+    this.colourCache.set(key, e);
+    while (this.colourCache.size > COLOUR_CACHE_SIZE)
+      this.colourCache.delete(this.colourCache.keys().next().value!);
+  }
+
+  /** Position whose colours are on screen, or null. */
+  get colouredPosition(): number | null {
+    return this.shownPosition;
+  }
+
+  /** Milliseconds from the latest colour request to its upload (0 for a cache hit). */
+  get stepMs(): number | null {
+    return this.lastStepMs;
+  }
+
+  // ---- point order ----------------------------------------------------------
+
+  get points(): number {
+    return this.total;
+  }
+
+  get layers(): number {
+    return this.widths.length;
+  }
+
+  /** Target positions (3 floats per point). Do not mutate. */
+  get positions(): Float32Array {
+    return this.pos;
+  }
+
+  /** First point and point count of a layer, or null if it has none. */
+  layerRange(layer: number): { offset: number; width: number } | null {
+    const w = this.widths[layer];
+    return w ? { offset: this.offsets[layer]!, width: w } : null;
+  }
+
+  pointToCell(i: number): { layer: number; unit: number } | null {
+    if (!Number.isInteger(i) || i < 0 || i >= this.total) return null;
+    // Binary search the last layer whose offset ≤ i and that has points.
+    let lo = 0;
+    let hi = this.offsets.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.offsets[mid]! <= i) lo = mid;
+      else hi = mid - 1;
+    }
+    while (lo > 0 && !this.widths[lo]) lo--;
+    return { layer: lo, unit: i - this.offsets[lo]! };
+  }
+
+  cellToPoint(layer: number, unit: number): number {
+    const w = this.widths[layer];
+    if (!w || !Number.isInteger(unit) || unit < 0 || unit >= w) return -1;
+    return this.offsets[layer]! + unit;
+  }
+
+  private changed(): void {
+    if (!this.destroyed) this.opts.onChange?.();
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.layoutCtrl?.abort();
+    for (const f of this.inflight.values()) f.ctrl.abort();
+    this.inflight.clear();
+    this.colourCache.clear();
+  }
+}

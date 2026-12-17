@@ -1,0 +1,675 @@
+/**
+ * The brain view: a rotatable point cloud of every neuron of one tensor kind.
+ *
+ * Owns the canvas, the WebGL2 renderer, the orbit camera and the
+ * BrainController. Nothing is built until the view is first shown. The
+ * render loop runs only while the view is active and something moves (a
+ * camera or layout ease, idle auto-rotation, input); otherwise it idles and
+ * draws once per change.
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CameraCommand, Cell, HoverCell } from "../atlas/AtlasCanvas";
+import type { Palette, Transform } from "../atlas/colour";
+import { registerBrainDebug } from "../app/debug";
+import { prefersReducedMotion } from "../app/reducedMotion";
+import type { TraceProvider, TraceSummary } from "../trace/provider";
+import { blockName } from "../workspace/format";
+import {
+  defaultCamera,
+  fit,
+  focusOn,
+  NEAR,
+  orbit,
+  viewProj,
+  zoom,
+  type OrbitCamera,
+} from "./camera";
+import { BrainController, type LayoutProgress } from "./controller";
+import { BRAIN, slabZ } from "./geometry";
+import { nearest, projectAll } from "./pick";
+import { BrainRenderer } from "./renderer";
+import "./brain.css";
+
+export const WEBGL2_MESSAGE = "Brain view needs WebGL2.";
+
+const ROTATE_RAD_PER_S = 0.05;
+const ROTATE_IDLE_MS = 3000;
+const CAMERA_EASE_MS = 180;
+const ZOOM_STEP = 1.25;
+const ORBIT_RAD_PER_PX = 0.006;
+const DRAG_PX = 4;
+const PICK_PX = 8;
+/** A label box, roughly: labels closer than this on both axes would overlap, so the later one hides. */
+const LABEL_BOX = { w: 72, h: 18 } as const;
+
+export interface BrainCanvasProps {
+  provider: TraceProvider;
+  summary: TraceSummary;
+  kind: string;
+  /** False while hidden: nothing renders, and nothing is built until first shown. */
+  active: boolean;
+  position: number;
+  transform: Transform;
+  palette: Palette;
+  scaleMode: "layer" | "shared";
+  dimTemplates: boolean;
+  selection: Cell | null;
+  cameraCommand: CameraCommand | null;
+  onHover(cell: HoverCell | null): void;
+  onSelect(cell: Cell): void;
+  /** Open the Neurons view focused on a neuron (double-click a point). */
+  onOpenNeuron(cell: { layer: number; unit: number }): void;
+  /** Open the Neurons view at a layer (click a block label). */
+  onOpenLayer(layer: number): void;
+  /** WebGL2 is missing or was lost: the caller switches to another view. */
+  onUnavailable(): void;
+}
+
+interface CameraAnim {
+  from: OrbitCamera;
+  to: OrbitCamera;
+  start: number | null;
+}
+
+interface Engine {
+  renderer: BrainRenderer;
+  controller: BrainController;
+  cam: OrbitCamera;
+  camAnim: CameraAnim | null;
+  width: number;
+  height: number;
+  screen: Float32Array;
+  /** What `screen` was projected from; reproject when any differs. */
+  projected: {
+    cam: OrbitCamera | null;
+    positions: Float32Array | null;
+    w: number;
+    h: number;
+  };
+  hovered: number;
+  selected: number;
+  pointer: { x: number; y: number } | null;
+  pickPending: boolean;
+  drag: { id: number; x: number; y: number; moved: boolean } | null;
+  lastInput: number;
+  lastFrame: number | null;
+  rotating: boolean;
+  raf: number;
+  idleTimer: number;
+  frameTimes: number[];
+  destroyed: boolean;
+  /** Eases (or, under reduced motion, jumps) the camera to a target. */
+  moveCamera(to: OrbitCamera): void;
+}
+
+const lerpAngle = (a: number, b: number, t: number): number => {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+};
+
+const median = (xs: number[]): number | null => {
+  if (xs.length === 0) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[s.length >> 1]!;
+};
+
+/** Projects one world point to CSS px within a w×h canvas; null if behind the near plane. */
+function project(
+  m: Float32Array,
+  p: readonly [number, number, number],
+  w: number,
+  h: number,
+): { x: number; y: number } | null {
+  const [x, y, z] = p;
+  const cw = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
+  if (!(cw > NEAR)) return null;
+  return {
+    x: ((m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) / cw + 1) * (w / 2),
+    y: (1 - (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) / cw) * (h / 2),
+  };
+}
+
+export function BrainCanvas(props: BrainCanvasProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const labelRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const engineRef = useRef<Engine | null>(null);
+  const propsRef = useRef(props);
+  const wakeRef = useRef<() => void>(() => {});
+  const [started, setStarted] = useState(props.active);
+  const [failed, setFailed] = useState(false);
+  const [progress, setProgress] = useState<LayoutProgress | null>(null);
+  const [layers, setLayers] = useState<number[]>([]);
+
+  useLayoutEffect(() => {
+    propsRef.current = props;
+  });
+
+  if (props.active && !started) setStarted(true);
+
+  // Build once first shown; rebuild per recording.
+  useEffect(() => {
+    if (!started) return;
+    const canvas = canvasRef.current;
+    const host = hostRef.current;
+    if (!canvas || !host) return;
+    let renderer: BrainRenderer;
+    try {
+      renderer = new BrainRenderer(canvas);
+    } catch (e) {
+      if ((e as Error).message !== "webgl2") console.error(e);
+      setFailed(true);
+      propsRef.current.onUnavailable();
+      return;
+    }
+    const now = () => performance.now();
+    const e: Engine = {
+      renderer,
+      controller: null as unknown as BrainController,
+      cam: defaultCamera(),
+      camAnim: null,
+      width: 0,
+      height: 0,
+      screen: new Float32Array(0),
+      projected: { cam: null, positions: null, w: 0, h: 0 },
+      hovered: -1,
+      selected: -1,
+      pointer: null,
+      pickPending: false,
+      drag: null,
+      lastInput: now(),
+      lastFrame: null,
+      rotating: false,
+      raf: 0,
+      idleTimer: 0,
+      frameTimes: [],
+      destroyed: false,
+      moveCamera: () => {},
+    };
+    const reduced = () => prefersReducedMotion();
+    const p0 = propsRef.current;
+    e.controller = new BrainController(p0.provider, p0.summary, renderer, {
+      now,
+      reducedMotion: reduced,
+      onChange: () => {
+        const pr = e.controller.layoutProgress();
+        setProgress((old) =>
+          old &&
+          old.done === pr.done &&
+          old.total === pr.total &&
+          old.tooFew.length === pr.tooFew.length
+            ? old
+            : pr,
+        );
+        wake();
+      },
+    });
+    engineRef.current = e;
+
+    // ---- loop ----------------------------------------------------------------
+
+    const canRotate = (t: number): boolean =>
+      !reduced() &&
+      !document.hidden &&
+      e.drag === null &&
+      e.camAnim === null &&
+      t - e.lastInput >= ROTATE_IDLE_MS;
+
+    const scheduleIdle = () => {
+      window.clearTimeout(e.idleTimer);
+      if (reduced()) return;
+      const wait = Math.max(0, e.lastInput + ROTATE_IDLE_MS - now());
+      e.idleTimer = window.setTimeout(wake, wait + 16);
+    };
+
+    function wake(): void {
+      if (e.destroyed || !propsRef.current.active || e.raf) return;
+      e.raf = requestAnimationFrame(frame);
+    }
+    wakeRef.current = wake;
+
+    const input = () => {
+      e.lastInput = now();
+      e.rotating = false;
+      scheduleIdle();
+    };
+
+    function ensureProjection(): void {
+      const pos = e.controller.positions;
+      const pr = e.projected;
+      if (
+        pr.cam === e.cam &&
+        pr.positions === pos &&
+        pr.w === e.width &&
+        pr.h === e.height
+      )
+        return;
+      if (e.screen.length !== (pos.length / 3) * 2)
+        e.screen = new Float32Array((pos.length / 3) * 2);
+      projectAll(
+        pos,
+        viewProj(e.cam, e.width / Math.max(1, e.height)),
+        e.width,
+        e.height,
+        e.screen,
+      );
+      e.projected = { cam: e.cam, positions: pos, w: e.width, h: e.height };
+    }
+
+    const pickAt = (x: number, y: number): number => {
+      if (e.width === 0 || e.height === 0) return -1;
+      ensureProjection();
+      return nearest(e.screen, x, y, PICK_PX);
+    };
+
+    const hoverCell = (i: number): HoverCell | null => {
+      const cell = e.controller.pointToCell(i);
+      if (!cell) return null;
+      const { summary, kind, position } = propsRef.current;
+      const tokRecorded = summary.tokens[position]?.recorded === true;
+      const layerRecorded = !!summary.stats.kinds[kind]?.layers.some(
+        (l) => l.layer === cell.layer,
+      );
+      return tokRecorded && layerRecorded
+        ? cell
+        : { ...cell, notRecorded: true };
+    };
+
+    const setHovered = (i: number) => {
+      if (i === e.hovered) return;
+      e.hovered = i;
+      renderer.setHighlight(e.selected, e.hovered);
+      host.style.cursor = i >= 0 ? "pointer" : "";
+      propsRef.current.onHover(i >= 0 ? hoverCell(i) : null);
+    };
+
+    function updateLabels(m: Float32Array): void {
+      const L = e.controller.layers;
+      const placed: { x: number; y: number }[] = [];
+      for (let l = 0; l < L; l++) {
+        const el = labelRefs.current[l];
+        if (!el) continue;
+        const z = slabZ(l, L);
+        const s = Math.sqrt(Math.max(0, 1 - (z / BRAIN.rz) ** 2));
+        const p = project(m, [0, BRAIN.ry * s + 0.04, z], e.width, e.height);
+        const clash =
+          p !== null &&
+          placed.some(
+            (q) =>
+              Math.abs(q.y - p.y) < LABEL_BOX.h &&
+              Math.abs(q.x - p.x) < LABEL_BOX.w,
+          );
+        if (
+          !p ||
+          clash ||
+          p.x < 0 ||
+          p.x > e.width ||
+          p.y < 0 ||
+          p.y > e.height ||
+          !e.controller.layerRange(l)
+        ) {
+          el.style.visibility = "hidden";
+          continue;
+        }
+        placed.push(p);
+        el.style.visibility = "";
+        el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
+      }
+    }
+
+    function frame(t: number): void {
+      e.raf = 0;
+      if (e.destroyed || !propsRef.current.active) return;
+      const t0 = performance.now();
+      const dt = e.lastFrame === null ? 0 : Math.min(100, t - e.lastFrame);
+      e.lastFrame = t;
+
+      let animating = false;
+      if (e.camAnim) {
+        const a = e.camAnim;
+        a.start ??= t;
+        const f = Math.min(1, (t - a.start) / CAMERA_EASE_MS);
+        const k = 1 - (1 - f) ** 3;
+        e.cam = {
+          yaw: lerpAngle(a.from.yaw, a.to.yaw, k),
+          pitch: a.from.pitch + (a.to.pitch - a.from.pitch) * k,
+          distance: a.from.distance + (a.to.distance - a.from.distance) * k,
+        };
+        if (f >= 1) {
+          e.cam = a.to;
+          e.camAnim = null;
+        } else animating = true;
+      }
+      e.rotating = canRotate(t);
+      if (e.rotating && dt > 0) {
+        e.cam = orbit(e.cam, (ROTATE_RAD_PER_S * dt) / 1000, 0);
+        animating = true;
+      }
+
+      if (e.pickPending && e.pointer && e.drag === null) {
+        e.pickPending = false;
+        setHovered(pickAt(e.pointer.x, e.pointer.y));
+      }
+
+      const sel = propsRef.current.selection;
+      const selected =
+        sel && "unit" in sel
+          ? e.controller.cellToPoint(sel.layer, sel.unit)
+          : -1;
+      if (selected !== e.selected) {
+        e.selected = selected;
+        renderer.setHighlight(e.selected, e.hovered);
+      }
+
+      if (renderer.render(e.cam, t)) animating = true;
+      updateLabels(viewProj(e.cam, e.width / Math.max(1, e.height)));
+
+      e.frameTimes.push(performance.now() - t0);
+      if (e.frameTimes.length > 120) e.frameTimes.shift();
+      if (animating) wake();
+      else e.lastFrame = null;
+    }
+
+    const moveCamera = (to: OrbitCamera) => {
+      input();
+      if (reduced()) {
+        e.cam = to;
+        e.camAnim = null;
+      } else e.camAnim = { from: e.cam, to, start: null };
+      wake();
+    };
+    e.moveCamera = moveCamera;
+
+    // ---- input -----------------------------------------------------------------
+
+    const local = (ev: { clientX: number; clientY: number }) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      if (ev.button !== 0) return;
+      input();
+      e.camAnim = null;
+      const p = local(ev);
+      e.drag = { id: ev.pointerId, x: p.x, y: p.y, moved: false };
+      canvas.setPointerCapture?.(ev.pointerId);
+    };
+    const onPointerMove = (ev: PointerEvent) => {
+      const p = local(ev);
+      e.pointer = p;
+      input();
+      const d = e.drag;
+      if (d && d.id === ev.pointerId) {
+        const dx = p.x - d.x;
+        const dy = p.y - d.y;
+        if (!d.moved && Math.hypot(dx, dy) < DRAG_PX) return;
+        if (!d.moved) {
+          d.moved = true;
+          setHovered(-1);
+        }
+        e.cam = orbit(e.cam, -dx * ORBIT_RAD_PER_PX, dy * ORBIT_RAD_PER_PX);
+        d.x = p.x;
+        d.y = p.y;
+        wake();
+        return;
+      }
+      e.pickPending = true;
+      wake();
+    };
+    const onPointerUp = (ev: PointerEvent) => {
+      const d = e.drag;
+      if (!d || d.id !== ev.pointerId) return;
+      e.drag = null;
+      canvas.releasePointerCapture?.(ev.pointerId);
+      input();
+      if (!d.moved) {
+        const p = local(ev);
+        const cell = e.controller.pointToCell(pickAt(p.x, p.y));
+        if (cell) propsRef.current.onSelect(cell);
+      }
+      e.pickPending = true;
+      wake();
+    };
+    const onPointerLeave = () => {
+      e.pointer = null;
+      e.pickPending = false;
+      setHovered(-1);
+      wake();
+    };
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault();
+      input();
+      e.camAnim = null;
+      const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
+      e.cam = zoom(e.cam, Math.exp(Math.max(-1, Math.min(1, dy * 0.002))));
+      e.pickPending = e.pointer !== null;
+      wake();
+    };
+    const onDblClick = (ev: MouseEvent) => {
+      const p = local(ev);
+      const cell = e.controller.pointToCell(pickAt(p.x, p.y));
+      if (cell) propsRef.current.onOpenNeuron(cell);
+      else moveCamera(fit());
+    };
+    const onLost = (ev: Event) => {
+      ev.preventDefault();
+      setFailed(true);
+      propsRef.current.onUnavailable();
+    };
+    const onVisibility = () => {
+      if (!document.hidden) {
+        e.lastFrame = null;
+        wake();
+      }
+    };
+
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+    canvas.addEventListener("pointerleave", onPointerLeave);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    canvas.addEventListener("dblclick", onDblClick);
+    canvas.addEventListener("webglcontextlost", onLost);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const resize = () => {
+      const r = host.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
+      e.width = r.width;
+      e.height = r.height;
+      renderer.resize(r.width, r.height, window.devicePixelRatio || 1);
+      wake();
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(host);
+    resize();
+
+    const unregister = registerBrainDebug(() => {
+      const pr = e.controller.layoutProgress();
+      return {
+        points: e.controller.points,
+        laidOut: pr.done,
+        layers: pr.total,
+        hovered: e.hovered,
+        selected: e.selected,
+        colouredPosition: e.controller.colouredPosition,
+        rotating: e.rotating,
+        clientOf: (layer, unit) => {
+          const i = e.controller.cellToPoint(layer, unit);
+          if (i < 0 || e.width === 0) return null;
+          const pos = e.controller.positions;
+          const m = viewProj(e.cam, e.width / Math.max(1, e.height));
+          const q = project(
+            m,
+            [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!],
+            e.width,
+            e.height,
+          );
+          if (!q || q.x < 0 || q.y < 0 || q.x > e.width || q.y > e.height)
+            return null;
+          const r = canvas.getBoundingClientRect();
+          return { x: r.left + q.x, y: r.top + q.y };
+        },
+        layoutMs: e.controller.layoutMs(),
+        stepMs: e.controller.stepMs,
+        frameMs: median(e.frameTimes),
+      };
+    });
+
+    e.controller.setKind(p0.kind);
+    setLayers(Array.from({ length: e.controller.layers }, (_, l) => l));
+    e.controller.setColourParams({
+      position: p0.position,
+      transform: p0.transform,
+      palette: p0.palette,
+      scaleMode: p0.scaleMode,
+      dimTemplates: p0.dimTemplates,
+    });
+    scheduleIdle();
+    wake();
+
+    return () => {
+      e.destroyed = true;
+      cancelAnimationFrame(e.raf);
+      window.clearTimeout(e.idleTimer);
+      ro.disconnect();
+      unregister();
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerUp);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("dblclick", onDblClick);
+      canvas.removeEventListener("webglcontextlost", onLost);
+      document.removeEventListener("visibilitychange", onVisibility);
+      e.controller.destroy();
+      renderer.destroy();
+      if (engineRef.current === e) engineRef.current = null;
+      wakeRef.current = () => {};
+    };
+  }, [started, props.provider, props.summary]);
+
+  // Kind.
+  useEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    e.controller.setKind(props.kind);
+    setLayers(Array.from({ length: e.controller.layers }, (_, l) => l));
+  }, [props.kind]);
+
+  // Colours follow the token and colour settings.
+  const { position, transform, palette, scaleMode, dimTemplates } = props;
+  useEffect(() => {
+    engineRef.current?.controller.setColourParams({
+      position,
+      transform,
+      palette,
+      scaleMode,
+      dimTemplates,
+    });
+  }, [position, transform, palette, scaleMode, dimTemplates]);
+
+  // Selection ring.
+  const selKey = props.selection ? JSON.stringify(props.selection) : "";
+  useEffect(() => {
+    wakeRef.current();
+  }, [selKey]);
+
+  // Activation: resume drawing (and restart the idle clock) when shown.
+  useEffect(() => {
+    const e = engineRef.current;
+    if (!e) return;
+    if (props.active) {
+      e.lastInput = performance.now();
+      e.lastFrame = null;
+      e.pickPending = e.pointer !== null;
+      wakeRef.current();
+    } else {
+      cancelAnimationFrame(e.raf);
+      e.raf = 0;
+      e.rotating = false;
+      e.hovered = -1;
+      e.renderer.setHighlight(e.selected, -1);
+    }
+  }, [props.active]);
+
+  // Camera commands, only while shown.
+  const nonce = props.cameraCommand?.nonce;
+  useEffect(() => {
+    const cmd = propsRef.current.cameraCommand;
+    const e = engineRef.current;
+    if (!cmd || !e || !propsRef.current.active) return;
+    switch (cmd.type) {
+      case "fit":
+        e.moveCamera(fit());
+        break;
+      case "zoomIn":
+        e.moveCamera(zoom(e.camAnim?.to ?? e.cam, 1 / ZOOM_STEP));
+        break;
+      case "zoomOut":
+        e.moveCamera(zoom(e.camAnim?.to ?? e.cam, ZOOM_STEP));
+        break;
+      case "focus": {
+        const t = cmd.target;
+        if (!t || !("unit" in t)) return;
+        const i = e.controller.cellToPoint(t.layer, t.unit);
+        if (i < 0) return;
+        const p = e.controller.positions;
+        e.moveCamera(focusOn(e.cam, [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!]));
+        break;
+      }
+    }
+  }, [nonce]);
+
+  const status: string[] = [];
+  if (progress && progress.done < progress.total)
+    status.push(`Arranging neurons… ${progress.done}/${progress.total} layers`);
+  for (const l of progress?.tooFew ?? [])
+    status.push(`Too few tokens to arrange block ${l}`);
+
+  return (
+    <div ref={hostRef} className="brain-canvas">
+      <canvas ref={canvasRef} aria-label="Brain view" />
+      {failed ? (
+        <div className="brain-fallback" role="alert">
+          {WEBGL2_MESSAGE}
+        </div>
+      ) : (
+        <>
+          <div className="brain-labels">
+            {layers.map((l) => (
+              <button
+                key={l}
+                type="button"
+                className="brain-label"
+                style={{ visibility: "hidden" }}
+                ref={(el) => {
+                  labelRefs.current[l] = el;
+                }}
+                onClick={() => propsRef.current.onOpenLayer(l)}
+              >
+                {blockName(l)}
+              </button>
+            ))}
+          </div>
+          {status.length > 0 ? (
+            <div
+              className="brain-status"
+              role="status"
+              data-testid="brain-status"
+            >
+              {status.map((s) => (
+                <div key={s}>{s}</div>
+              ))}
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}

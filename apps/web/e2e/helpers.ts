@@ -102,7 +102,9 @@ export async function showLayers(page: Page): Promise<void> {
 /** Waits until the canvas has drawn: textures exist and the hook knows the layout. */
 export async function waitForCanvas(page: Page): Promise<void> {
   await showLayers(page);
-  await expect(page.locator("canvas")).toBeVisible();
+  await expect(
+    page.getByLabel("Activation atlas", { exact: true }),
+  ).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.__naDebug?.layout() != null))
     .toBe(true);

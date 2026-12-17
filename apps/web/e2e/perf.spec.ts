@@ -20,7 +20,9 @@ test("long-context: first tile, step latency, worker cache peak", async ({
   const t0 = Date.now();
   await openFromLanding(page, FILE);
   await showLayers(page);
-  await expect(page.locator("canvas")).toBeVisible({ timeout: 60_000 });
+  await expect(
+    page.getByLabel("Activation atlas", { exact: true }),
+  ).toBeVisible({ timeout: 60_000 });
   await expect
     .poll(() => page.evaluate(() => window.__naDebug!.textures()), {
       timeout: 60_000,

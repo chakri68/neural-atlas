@@ -1,0 +1,62 @@
+/* Brain view: canvas, block labels, status line and the WebGL2 fallback. */
+.brain-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.brain-canvas:active {
+  cursor: grabbing;
+}
+.brain-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.brain-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.brain-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.65);
+  color: var(--muted);
+  font: 11px/1.2 var(--font-mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.brain-label:hover,
+.brain-label:focus-visible {
+  color: var(--accent);
+  background: rgb(11 11 10 / 0.8);
+}
+.brain-status {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  z-index: 2;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+  font: 12px/1.4 var(--font-mono);
+  pointer-events: none;
+}
+.brain-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--warn);
+  background: var(--panel);
+}

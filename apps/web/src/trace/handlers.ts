@@ -244,6 +244,7 @@ export function createHandlers(lruBytes = LRU_BYTES): Record<string, Handler> {
         };
         return out;
       }
+      ctx.signal.throwIfAborted();
       const data = await layerData(a, kind, layer);
       ctx.signal.throwIfAborted();
       const content: number[] = [];
@@ -300,6 +301,7 @@ export function createHandlers(lruBytes = LRU_BYTES): Record<string, Handler> {
               l.percentiles_content ??
               l.percentiles_all)
             : (l.percentiles_content ?? l.percentiles_all);
+        ctx.signal.throwIfAborted();
         const data = hasLayer(a, kind, l.layer)
           ? await layerData(a, kind, l.layer)
           : undefined;

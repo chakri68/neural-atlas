@@ -43,6 +43,13 @@ vi.mock("../atlas/AtlasCanvas", () => ({
 
 vi.mock("./webgl", () => ({ hasWebGL2: () => webgl.ok }));
 
+// jsdom has no WebGL2: a real BrainCanvas would fall back and switch to the overview.
+vi.mock("../brain/BrainCanvas", () => ({
+  BrainCanvas: (p: { active: boolean }) => (
+    <div data-testid="brain" data-active={String(p.active)} />
+  ),
+}));
+
 import { Workspace } from "./Workspace";
 import { fakeProvider, fakeSummary } from "./testing";
 
@@ -68,9 +75,16 @@ describe("Workspace brain view", () => {
     expect(c.dataset.view).toBe("overview");
     expect(c.dataset.active).toBe("false");
     expect(document.querySelector("[data-brain-slot]")).not.toBeNull();
+    expect(screen.getByTestId("brain").dataset.active).toBe("true");
+    expect(screen.getByTestId("legend-note").textContent).toBe(
+      "Colours match the Neurons view.",
+    );
     fireEvent.keyDown(window, { key: "3" });
     expect(c.dataset.view).toBe("units");
     expect(c.dataset.active).toBe("true");
+    // Both stay mounted: the brain is hidden, not unmounted.
+    expect(screen.getByTestId("brain").dataset.active).toBe("false");
+    expect(screen.queryByTestId("legend-note")).toBeNull();
     fireEvent.keyDown(window, { key: "1" });
     expect(c.dataset.view).toBe("units");
     expect(c.dataset.active).toBe("false");

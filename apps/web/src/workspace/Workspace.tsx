@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { downloadBlob, isAbort } from "../app/session";
 import { AtlasCanvas } from "../atlas/AtlasCanvas";
+import { BrainCanvas } from "../brain/BrainCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { PRIVACY_NOTE } from "../app/privacy";
@@ -293,9 +294,36 @@ export function Workspace({
                 }}
               />
             </div>
-            {s.view === "brain" ? (
-              <div className="brain-slot" data-brain-slot />
-            ) : null}
+            <div
+              className="brain-slot"
+              data-brain-slot
+              style={{ display: s.view === "brain" ? undefined : "none" }}
+            >
+              <BrainCanvas
+                provider={provider}
+                summary={summary}
+                kind={kind}
+                active={s.view === "brain"}
+                position={s.position}
+                transform={s.transform}
+                palette={s.metric === "signed" ? "diverging" : "sequential"}
+                scaleMode={s.scaleMode}
+                // Colour parity with Neurons, whose tiles never dim template tokens.
+                dimTemplates={false}
+                selection={s.selection}
+                cameraCommand={s.camera}
+                onHover={s.setHover}
+                onSelect={s.select}
+                onOpenNeuron={(c) => {
+                  s.select(c);
+                  s.camCommand("focus", c);
+                }}
+                onOpenLayer={(layer) =>
+                  s.camCommand("focus", { layer, unit: 0 })
+                }
+                onUnavailable={() => s.setView("overview")}
+              />
+            </div>
             {!s.noticeDismissed ? (
               <div className="notice">
                 <span>
@@ -332,7 +360,7 @@ export function Workspace({
               layer={legendLayer}
               transform={s.transform}
               shared={shared}
-              view={s.atlasView}
+              view={s.view === "brain" ? "brain" : s.atlasView}
             />
           </div>
         </main>

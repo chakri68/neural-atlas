@@ -9,8 +9,11 @@ export interface LegendChipProps {
   layer: number;
   transform: Transform;
   shared: boolean;
-  view: "units" | "overview";
+  /** Brain colours are the Neurons colours, so it gets the same scale plus a note. */
+  view: "brain" | "units" | "overview";
 }
+
+export const BRAIN_LEGEND_NOTE = "Colours match the Neurons view.";
 
 export function LegendChip(p: LegendChipProps) {
   const text =
@@ -28,6 +31,11 @@ export function LegendChip(p: LegendChipProps) {
       <span className="chip" data-testid="legend-text">
         {text}
       </span>
+      {p.view === "brain" ? (
+        <span className="muted" data-testid="legend-note">
+          {BRAIN_LEGEND_NOTE}
+        </span>
+      ) : null}
       <HelpLink
         page="reading-the-atlas"
         anchor="colour-scales"
