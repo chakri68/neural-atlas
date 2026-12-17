@@ -49,14 +49,17 @@ test("panels and notice animate to the right end state", async ({ page }) => {
   await expect(left).toHaveAttribute("aria-pressed", "true");
   await expect(right).toHaveAttribute("aria-pressed", "true");
 
-  // Triple toggle: the 2nd and 3rd presses land while a transition runs, and the last wins.
+  // Triple toggle: state is checked after every press; press 2 lands mid-transition.
+  const leftPanel = page.locator("aside.sidebar.left");
   await settleAnimations(page);
   await left.click();
+  await expect(leftPanel).toHaveCount(0);
   expect((await animationCounts(page)).vt).toBeGreaterThan(0);
   await left.click();
+  await expect(leftPanel).toBeVisible();
   await left.click();
+  await expect(leftPanel).toHaveCount(0);
   await expect(left).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("aside.sidebar.left")).toHaveCount(0);
   await left.click();
   await expect(left).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("aside.sidebar.left")).toBeVisible();
@@ -112,6 +115,43 @@ test("rapid stepping ends on the latest token", async ({ page }) => {
   expect((await layout(page))!.backPositions.every((p) => p === null)).toBe(
     true,
   );
+  expect(seen.consoleErrors).toEqual([]);
+});
+
+test("a single step shows the previous token on the backing sprite mid-fade", async ({
+  page,
+}) => {
+  const seen = await openExample(page);
+  await page.keyboard.press("o");
+  await expect.poll(async () => (await layout(page))!.view).toBe("units");
+  await page.keyboard.press("f");
+  await page.getByRole("button", { name: /^Token 0:/ }).click();
+  await expect
+    .poll(async () => (await layout(page))!.shownPositions)
+    .toEqual([0, 0, 0]);
+  await expect.poll(async () => (await layout(page))!.ticking).toBe(false);
+
+  // Sample every frame from before the key press, so the 120 ms fade cannot be missed.
+  const sampler = page.evaluate(
+    () =>
+      new Promise<(number | null)[][]>((resolve) => {
+        const frames: (number | null)[][] = [];
+        const t0 = performance.now();
+        const tick = () => {
+          frames.push(window.__naDebug!.layout()!.backPositions);
+          if (performance.now() - t0 > 600) resolve(frames);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  await page.keyboard.press("ArrowRight");
+  const frames = await sampler;
+  expect(frames.some((f) => f.includes(0))).toBe(true);
+  expect(frames.flat().every((p) => p === null || p === 0)).toBe(true);
+  await expect
+    .poll(async () => (await layout(page))!.backPositions)
+    .toEqual([null, null, null]);
   expect(seen.consoleErrors).toEqual([]);
 });
 

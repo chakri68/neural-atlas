@@ -170,7 +170,12 @@ class Crossfade {
    * keep its current texture (`key`) on the backing sprite and start a fade; otherwise swap
    * instantly. A running fade is always cut short first, so fades never queue.
    */
-  change(now: number, key: string | null, reduced: boolean): void {
+  change(
+    now: number,
+    key: string | null,
+    reduced: boolean,
+    pos: number | null = null,
+  ): void {
     this.snap();
     const since = now - this.lastChange;
     this.lastChange = now;
@@ -184,6 +189,7 @@ class Crossfade {
     b.height = f.height;
     b.visible = true;
     this.backKey = key;
+    this.backPos = pos;
     this.start = now;
   }
 
@@ -771,8 +777,12 @@ export class AtlasEngine {
       if (!available || this.shownPos[l] !== position) {
         if (!available) fade.snap();
         else if (sprite.visible)
-          fade.change(now, this.shown[l] ?? null, reduced);
-        if (fade.active) fade.backPos = this.shownPos[l] ?? null;
+          fade.change(
+            now,
+            this.shown[l] ?? null,
+            reduced,
+            this.shownPos[l] ?? null,
+          );
         sprite.visible = false;
         this.shown[l] = null;
         this.shownPos[l] = null;
@@ -792,8 +802,12 @@ export class AtlasEngine {
           const key = this.unitKey(l, this.level);
           // Same token, new texture (LOD level, transform or palette): cross-fade it too.
           if (sprite.visible && this.shown[l] !== key)
-            fade.change(now, this.shown[l] ?? null, reduced);
-          if (fade.active) fade.backPos = this.shownPos[l] ?? null;
+            fade.change(
+              now,
+              this.shown[l] ?? null,
+              reduced,
+              this.shownPos[l] ?? null,
+            );
           const g = tileGeometry(L, l, this.level, tt.width, tt.height);
           sprite.texture = tt.texture;
           sprite.position.set(g.rect.x, g.rect.y);
