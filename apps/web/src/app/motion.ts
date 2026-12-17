@@ -1,13 +1,7 @@
 import { flushSync } from "react-dom";
+import { prefersReducedMotion } from "./reducedMotion";
 
-/** Evaluated on every call so a live OS setting change applies at once. */
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
+export { prefersReducedMotion };
 
 interface TransitionLike {
   ready: Promise<unknown>;
