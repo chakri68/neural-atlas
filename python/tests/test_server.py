@@ -899,3 +899,54 @@ def test_test_token_delay_is_clamped(monkeypatch, raw, seconds):
     else:
         monkeypatch.setenv("NEURAL_ATLAS_TEST_TOKEN_DELAY_MS", raw)
     assert _test_token_delay() == pytest.approx(seconds)
+
+
+_RACE_SCRIPT = """
+import sys, threading
+from pathlib import Path
+from fastapi.testclient import TestClient
+from neural_atlas.server.app import create_app
+from neural_atlas.server.models import ModelRegistry
+
+root, ui = Path(sys.argv[1]), Path(sys.argv[2])
+reg = ModelRegistry([root], hf_cache=root / "hub")
+tiny = reg.list()[0].id
+class Jobs:
+    def shutdown(self):
+        pass
+
+
+app = create_app(reg, Jobs(), ui, "t" * 40, 8765)
+base = "http://127.0.0.1:8765"
+hdr = {"X-Neural-Atlas-Token": "t" * 40, "Origin": base}
+with TestClient(app, base_url=base, headers=hdr) as c:
+    out = []
+    bar = threading.Barrier(2)
+    def caps():
+        bar.wait(); out.append(c.get("/api/v1/capabilities").status_code)
+    def est():
+        bar.wait()
+        out.append(c.post("/api/v1/runs/estimate",
+                          json={"model_id": tiny, "prompt": "hi", "max_new_tokens": 4}).status_code)
+    ts = [threading.Thread(target=f) for f in (caps, est)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    print(sorted(out))
+"""
+
+
+def test_capabilities_and_first_estimate_in_a_fresh_process_do_not_race(ui_dir, tmp_path):
+    """Regression: torch/transformers lazy imports raced between these two requests."""
+    import subprocess
+    import sys
+
+    save_tiny_model(tmp_path / "tiny")
+    for _ in range(3):
+        done = subprocess.run(
+            [sys.executable, "-c", _RACE_SCRIPT, str(tmp_path), str(ui_dir)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert done.returncode == 0, done.stderr
+        assert done.stdout.strip() == "[200, 200]", done.stderr

@@ -284,6 +284,12 @@ def _content_type(path: Path) -> str:
 
 def create_app(registry, jobs, ui_dir: Path, token: str, port: int) -> FastAPI:
     """Build the lab app. ``ui_dir`` must hold a built ``index.html``."""
+    # Import torch and transformers once, before any request thread: their lazy imports are not
+    # safe to trigger concurrently (a parallel /capabilities and first /runs/estimate raced and
+    # raised ImportError).
+    import torch  # noqa: F401
+    from transformers import AutoConfig, AutoTokenizer  # noqa: F401
+
     ui_root = Path(ui_dir).resolve()
     index_html = _inject_token((ui_root / "index.html").read_bytes(), token)  # FileNotFoundError
     tokenizers: dict[str, tuple[Any, Any]] = {}
