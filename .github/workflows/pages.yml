@@ -49,8 +49,8 @@ jobs:
           gh release download "$RECORDINGS_TAG" --pattern '*.natlas' --dir apps/web/public/examples
           (cd apps/web/public/examples && sha256sum --check --strict ../../../../examples/recordings-v1.sha256)
 
-      # Maps listed by an index entry (`map` + `map_sha256`) are release assets too. No entry
-      # lists one yet, and this step then does nothing. A listed map without a checksum, or whose
+      # Maps listed by an index entry (`map` + `map_sha256`) are release assets too, and
+      # each is downloaded once and checked. With no entry listing one, this step does nothing. A listed map without a checksum, or whose
       # checksum differs, fails the build. Each recording's `sha256` (the browser's cache key) must
       # match the downloaded file.
       - name: Fetch and verify example maps and checksums

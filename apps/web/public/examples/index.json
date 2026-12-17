@@ -24,7 +24,9 @@
     "size_bytes": 15211357,
     "sha256": "743f93a9bff6297264a9236cdc86d124582d646d732e790b7c3a69bb0ee2fdd1",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "arithmetic",
@@ -38,7 +40,9 @@
     "size_bytes": 10882586,
     "sha256": "e8dcb7df6ff1e225f0fa32c65074d2b7fc5a66d427a7d47b4bc1d1f2e32d63c3",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "code",
@@ -52,7 +56,9 @@
     "size_bytes": 30707262,
     "sha256": "b325167beae2ec98acb2aae888dc615509fe1748443e4ae9d659cd7dde001673",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "translate",
@@ -66,7 +72,9 @@
     "size_bytes": 29987488,
     "sha256": "b3ec4335773b74e175c92d1bc18a8e591cb07db8d35e7f25705ee5d35b54e14f",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "haiku",
@@ -80,7 +88,9 @@
     "size_bytes": 13769472,
     "sha256": "16be9384d4c4143f07cf22e71019936450cf180324ee2b0a5db766af966bec06",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "repeat",
@@ -94,7 +104,9 @@
     "size_bytes": 11965509,
     "sha256": "f453c3808e686b72abc1d8e4c9c9e37829c09364d694648ea8b0178cef199bb5",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "refusal",
@@ -108,7 +120,9 @@
     "size_bytes": 33227721,
     "sha256": "49220d8e3af7f4fd498e77a26337140c9933f5ade9b858a56db31c2607929efc",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "word-problem",
@@ -122,7 +136,9 @@
     "size_bytes": 35748066,
     "sha256": "8f5338332da40b19898dddfbd02b72c55c11c650ba99d2f6784727de2a33d127",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "chitchat",
@@ -136,7 +152,9 @@
     "size_bytes": 28546968,
     "sha256": "c895d83049e6769e95ade505d3875f1b0f98decf51bc246567da05733b3b09c1",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   },
   {
     "id": "long-context",
@@ -150,6 +168,8 @@
     "size_bytes": 73174658,
     "sha256": "e20e48c266a2039c42ce136e757b8ffc4eb6194b4a113a43f32f44e49dde3094",
     "provenance": "recorded",
-    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use."
+    "license_note": "Gemma 3 1B output, subject to the Gemma Terms of Use.",
+    "map": "gemma-3-1b-it.map.json",
+    "map_sha256": "a374cf40a22b5925fda9adf18272c3c8c02151745dfda73543e967ca7b640cc2"
   }
 ]
