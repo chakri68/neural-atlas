@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import zipfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,7 @@ from .probes import Probe
 
 TOP_N = 20
 TOP_K_VALUE = 3
+CHECKPOINT_EVERY = 10
 _VERSION = 1
 
 
@@ -79,36 +81,46 @@ def _write_atomic(path: Path, write: Callable) -> None:
     os.replace(tmp, path)
 
 
-def _save_done(run: Path, done: np.ndarray) -> None:
-    _write_atomic(run / "done.npy", lambda f: np.save(f, done))
+def _save_checkpoint(
+    run: Path, done: np.ndarray, top: TopPairs, token_strings: list[list[str]]
+) -> None:
+    """Atomically persist everything that is only valid together."""
+    toks = np.array([json.dumps(t) for t in token_strings])
+    _write_atomic(
+        run / "checkpoint.npz",
+        lambda f: np.savez(
+            f,
+            done=done,
+            top_probe=top.probe,
+            top_token=top.token,
+            top_value=top.value,
+            tokens=toks,
+        ),
+    )
 
 
-def _load_done(run: Path, n_probes: int) -> np.ndarray | None:
+def _load_checkpoint(run: Path, n_neurons: int, n_probes: int):
+    """Return (done, TopPairs, token_strings) or None if missing, torn or inconsistent."""
     try:
-        done = np.load(run / "done.npy", allow_pickle=False)
-    except (OSError, ValueError, EOFError):
+        with np.load(run / "checkpoint.npz", allow_pickle=False) as z:
+            done = z["done"].copy()
+            top = TopPairs(z["top_probe"].copy(), z["top_token"].copy(), z["top_value"].copy())
+            tokens = [json.loads(t) for t in z["tokens"]]
+    except (OSError, ValueError, EOFError, KeyError, zipfile.BadZipFile):
         return None
-    if done.dtype != np.bool_ or done.shape != (n_probes,):
+    shape = (n_neurons, TOP_N)
+    ok = (
+        done.dtype == np.bool_
+        and done.shape == (n_probes,)
+        and len(tokens) == n_probes
+        and top.probe.shape == shape
+        and top.token.shape == shape
+        and top.value.shape == shape
+    )
+    k = int(done.sum())
+    if not ok or not done[:k].all():  # probes finish in index order: done is a prefix
         return None
-    return done.copy()
-
-
-def _load_tokens(path: Path, n_probes: int) -> list[list[str]]:
-    """Read tokens.jsonl, dropping unparsable lines (a torn tail); rewrite it clean."""
-    out: list[list[str]] = [[] for _ in range(n_probes)]
-    good: list[str] = []
-    if path.exists():
-        for line in path.read_text(errors="replace").splitlines():
-            try:
-                j, pieces = json.loads(line)
-                if not (isinstance(j, int) and 0 <= j < n_probes and isinstance(pieces, list)):
-                    raise ValueError
-            except (ValueError, TypeError):
-                continue
-            out[j] = pieces
-            good.append(line)
-    _write_atomic(path, lambda f: f.write(("\n".join(good) + "\n" if good else "").encode()))
-    return out
+    return done, top, tokens
 
 
 def _move_aside(run: Path) -> None:
@@ -198,11 +210,11 @@ def collect_profiles(
 
     ``model_key`` identifies model id, revision and dtype. Existing state in ``run_dir`` is
     reused only if its key, probes and widths all match; otherwise it is moved to
-    ``<run_dir>.stale-<n>`` and the run starts fresh. Durability: ``done.npy`` and ``meta.json``
-    are replaced atomically, a torn ``tokens.jsonl`` tail is dropped (that probe is redone), and
-    a probe is flagged done only after its memmaps are flushed. Re-merging a probe's top pairs
-    is idempotent, so redoing a probe after any torn write converges to the uninterrupted result.
-    An unreadable ``done.npy`` resets the whole run in place (everything is recomputed).
+    ``<run_dir>.stale-<n>`` and the run starts fresh. Durability: the top arrays live in memory and, with ``done`` and the token strings, are saved as
+    one atomic ``checkpoint.npz`` (temp file, fsync, rename) every ``CHECKPOINT_EVERY`` probes and
+    at the end or on stop. A values column is trusted only if the checkpoint marks its probe done.
+    On resume every probe after the checkpoint is redone in index order, so merges (and tie
+    order) match an uninterrupted run. An unreadable or inconsistent checkpoint restarts in place.
     """
     from ..adapters.gated_mlp import GatedMLPAdapter
 
@@ -220,48 +232,46 @@ def collect_profiles(
         if not same:
             _move_aside(run)
     run.mkdir(parents=True, exist_ok=True)
-    done = _load_done(run, n_probes) if meta_path.exists() else None
-    fresh = done is None
-    if fresh:
+    loaded = _load_checkpoint(run, n_neurons, n_probes) if meta_path.exists() else None
+    if loaded is None:
         done = np.zeros(n_probes, dtype=bool)
-
-    values = _open(run / "values.npy", np.float32, (n_neurons, n_probes), fresh)
-    top = TopPairs(
-        _open(run / "top_probe.npy", np.int32, (n_neurons, TOP_N), fresh),
-        _open(run / "top_token.npy", np.int32, (n_neurons, TOP_N), fresh),
-        _open(run / "top_value.npy", np.float32, (n_neurons, TOP_N), fresh),
-    )
-    tokens_path = run / "tokens.jsonl"
-    if fresh:
-        top.probe[:] = -1
-        top.token[:] = -1
-        top.value[:] = 0.0
-        tokens_path.write_text("")
-        _save_done(run, done)
+        top = TopPairs(
+            np.full((n_neurons, TOP_N), -1, np.int32),
+            np.full((n_neurons, TOP_N), -1, np.int32),
+            np.zeros((n_neurons, TOP_N), np.float32),
+        )
+        token_strings: list[list[str]] = [[] for _ in range(n_probes)]
+    else:
+        done, top, token_strings = loaded
+    values = _open(run / "values.npy", np.float32, (n_neurons, n_probes), loaded is None)
+    if loaded is None:
+        _save_checkpoint(run, done, top, token_strings)
         _write_atomic(meta_path, lambda f: f.write(json.dumps(meta).encode()))
-    token_strings = _load_tokens(tokens_path, n_probes)
-    for j in range(n_probes):  # a done flag without its tokens means a torn run: redo it
-        if done[j] and not token_strings[j]:
-            done[j] = False
 
     if on_progress is not None:
         on_progress(int(done.sum()), n_probes)
-    with tokens_path.open("a") as tokens_file:
-        for j, probe in enumerate(probes):
-            if done[j]:
-                continue
-            if should_stop is not None and should_stop():
-                break
-            prof, tv, tt, pieces = _probe_profile(model, tokenizer, points, probe.prompt)
-            values[:, j] = prof
-            _merge(top, j, tv, tt)
-            tokens_file.write(json.dumps([j, pieces]) + "\n")
-            tokens_file.flush()
-            token_strings[j] = pieces
-            for arr in (values, top.probe, top.token, top.value):
-                arr.flush()
-            done[j] = True
-            _save_done(run, done)
-            if on_progress is not None:
-                on_progress(int(done.sum()), n_probes)
+
+    def checkpoint() -> None:
+        values.flush()  # a column is trusted only once a checkpoint says its probe is done
+        _save_checkpoint(run, done, top, token_strings)
+
+    since = 0
+    for j, probe in enumerate(probes):
+        if done[j]:
+            continue
+        if should_stop is not None and should_stop():
+            break
+        prof, tv, tt, pieces = _probe_profile(model, tokenizer, points, probe.prompt)
+        values[:, j] = prof
+        _merge(top, j, tv, tt)
+        token_strings[j] = pieces
+        done[j] = True
+        since += 1
+        if since >= CHECKPOINT_EVERY:
+            checkpoint()
+            since = 0
+        if on_progress is not None:
+            on_progress(int(done.sum()), n_probes)
+    if since:
+        checkpoint()
     return Profiles(values, widths, done, top, token_strings)

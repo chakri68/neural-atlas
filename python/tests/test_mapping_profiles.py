@@ -189,9 +189,9 @@ def test_done_persisted_across_processes(loaded, tmp_path):
         return n["n"] > 1
 
     collect_profiles(model, tok, PROBES, run, should_stop=stop, model_key=KEY)
-    assert np.load(run / "done.npy").tolist() == [True, False, False, False, False]
+    assert np.load(run / "checkpoint.npz")["done"].tolist() == [True, False, False, False, False]
     collect_profiles(model, tok, PROBES[:2] + PROBES[2:], run, model_key=KEY)
-    assert np.load(run / "done.npy").all()
+    assert np.load(run / "checkpoint.npz")["done"].all()
 
 
 def test_changed_probe_set_restarts(loaded, tmp_path):
@@ -273,22 +273,22 @@ def _same(a, b):
     assert a.done.all()
 
 
-def test_corrupt_done_file_resumes(loaded, tmp_path):
+def test_corrupt_checkpoint_resumes(loaded, tmp_path):
     model, tok = loaded
     full = collect_profiles(model, tok, PROBES, tmp_path / "full", model_key=KEY)
     run = tmp_path / "run"
     _partial(model, tok, run)
-    (run / "done.npy").write_bytes(b"\x93NUMPY garbage")
+    (run / "checkpoint.npz").write_bytes(b"PK garbage")
     _same(collect_profiles(model, tok, PROBES, run, model_key=KEY), full)
 
 
-def test_truncated_token_line_resumes(loaded, tmp_path):
+def test_truncated_checkpoint_resumes(loaded, tmp_path):
     model, tok = loaded
     full = collect_profiles(model, tok, PROBES, tmp_path / "full", model_key=KEY)
     run = tmp_path / "run"
     _partial(model, tok, run, n=3)
-    raw = (run / "tokens.jsonl").read_bytes()
-    (run / "tokens.jsonl").write_bytes(raw[: len(raw) - 15])  # tear the last line
+    raw = (run / "checkpoint.npz").read_bytes()
+    (run / "checkpoint.npz").write_bytes(raw[: len(raw) // 2])  # tear the checkpoint
     _same(collect_profiles(model, tok, PROBES, run, model_key=KEY), full)
 
 
@@ -298,4 +298,28 @@ def test_corrupt_meta_resumes_fresh(loaded, tmp_path):
     run = tmp_path / "run"
     _partial(model, tok, run)
     (run / "meta.json").write_text("{not json")
+    _same(collect_profiles(model, tok, PROBES, run, model_key=KEY), full)
+
+
+@pytest.mark.parametrize("crash_at", [1, 3, 4])
+def test_kill_between_array_writes_and_checkpoints(loaded, tmp_path, monkeypatch, crash_at):
+    from neural_atlas.mapping import profiles as pm
+
+    model, tok = loaded
+    full = collect_profiles(model, tok, PROBES, tmp_path / "full", model_key=KEY)
+    monkeypatch.setattr(pm, "CHECKPOINT_EVERY", 2)
+    real = pm._merge
+
+    def torn_merge(tp, j, tv, tt):
+        if j == crash_at:
+            real(tp, j, tv, tt)
+            tp.value[:] = 123.0  # half-applied: value written, probe/token not
+            raise KeyboardInterrupt("killed")
+        real(tp, j, tv, tt)
+
+    monkeypatch.setattr(pm, "_merge", torn_merge)
+    run = tmp_path / "run"
+    with pytest.raises(KeyboardInterrupt):
+        collect_profiles(model, tok, PROBES, run, model_key=KEY)
+    monkeypatch.setattr(pm, "_merge", real)
     _same(collect_profiles(model, tok, PROBES, run, model_key=KEY), full)
