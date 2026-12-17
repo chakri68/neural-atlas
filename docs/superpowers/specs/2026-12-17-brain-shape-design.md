@@ -80,7 +80,7 @@ No brainstem. Points are neurons, and there are no neurons to put there.
   - RGB is unchanged, so colour parity holds.
   - Grey (unrecorded) points keep their M7 look.
 - **Depth fade.** Points on the far side of the shell are dimmed by depth, down to 0.35× at the far side. Hemisphere and band edges then read in 3D.
-  - The legend note becomes: "Colours match the Neurons view; far-side dots are dimmed."
+  - The legend note becomes: "Colours match the Neurons view; quiet and far-side dots are fainter."
 - **Band highlight.**
   - The hovered block's points get 1.0× alpha and +25% size, and all other blocks fall to 0.6× alpha.
   - This applies when hovering a neuron or focusing or hovering a block label.
