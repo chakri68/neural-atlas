@@ -44,6 +44,7 @@ import {
   type UnitCell,
   type UnitsLayout,
 } from "./layout";
+import { prefersReducedMotion } from "../app/motion";
 import { chooseLevel, idealLevel } from "./lod";
 import {
   destroyCountedTexture,
@@ -140,10 +141,6 @@ interface SavedCamera {
   cx: number;
   cy: number;
 }
-
-const reducedMotion = (): boolean =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export class AtlasEngine {
   private readonly viewport: Viewport;
@@ -527,7 +524,7 @@ export class AtlasEngine {
     const scale = Math.min(Math.max(cam.scale, min), max);
     const vp = this.viewport;
     vp.plugins.remove("animate");
-    if (!animate || reducedMotion()) {
+    if (!animate || prefersReducedMotion()) {
       vp.setZoom(scale, false);
       vp.moveCenter(cam.cx, cam.cy);
     } else {
