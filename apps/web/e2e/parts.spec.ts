@@ -85,9 +85,12 @@ test("the Part select pins a part and All parts clears it", async ({
 }) => {
   await openWithMap(page);
   const select = page.getByLabel("Part", { exact: true });
+  const id = Number(
+    await select.locator("option").nth(1).getAttribute("value"),
+  );
   await select.selectOption({ index: 1 });
-  await expect(select).not.toHaveValue("");
-  await expect.poll(async () => (await brain(page))!.band).not.toBeNull();
+  await expect(select).toHaveValue(String(id));
+  await expect.poll(async () => (await brain(page))!.band).toBe(id);
   await select.selectOption("");
   await expect(select).toHaveValue("");
 });
@@ -113,34 +116,47 @@ test("hovering a neuron shows its part and block", async ({ page }) => {
   await expect
     .poll(async () => (await brain(page))!.hovered)
     .toBeGreaterThan(-1);
-  await expect(page.getByText(/^Part: auto: /).first()).toBeVisible();
-  await expect(page.getByText(/^Block \d+/).first()).toBeVisible();
+  const card = page.locator(".hover-card");
+  await expect(card.getByText(/^Part: auto: /)).toBeVisible();
+  await expect(card.getByText(/^Block \d+/).first()).toBeVisible();
 });
 
 test("Parts active now follows the selected token", async ({ page }) => {
   await openWithMap(page);
-  const list = page.getByRole("list", { name: "Parts active now" });
-  const items = list.getByRole("listitem");
+  const items = page
+    .getByRole("list", { name: "Parts active now" })
+    .getByRole("listitem");
   await expect(items.first()).toBeVisible();
   const tok = page.getByText(/^Token \d+ \//);
-  const names = async () =>
-    items
-      .locator(".brain-parts-bar span")
-      .evaluateAll((els) => els.map((e) => (e as HTMLElement).style.width));
-  const first = await names();
-  expect(first.length).toBeGreaterThan(0);
-  const before = await tok.textContent();
+  /** Part names in rank order, with each bar's width. */
+  const panel = () =>
+    items.evaluateAll((els) =>
+      els.map(
+        (e) =>
+          `${e.querySelector(".brain-parts-name")?.textContent}|${(e.querySelector(".brain-parts-bar span") as HTMLElement | null)?.style.width}`,
+      ),
+    );
+  const tokenNo = async () =>
+    Number(/^Token (\d+) \//.exec((await tok.textContent()) ?? "")?.[1]);
+  let prev = await panel();
+  expect(prev.length).toBeGreaterThan(0);
   let changed = false;
-  for (let i = 0; i < 6 && !changed; i++) {
+  for (let i = 0; i < 12 && !changed; i++) {
+    const at = await tokenNo();
     await page.keyboard.press("ArrowRight");
-    await expect(tok).not.toHaveText(before ?? "");
+    await expect.poll(tokenNo).not.toBe(at);
+    const n = await tokenNo();
     await expect
       .poll(async () => (await brain(page))!.colouredPosition)
-      .not.toBeNull();
-    await page.waitForTimeout(300);
-    changed = JSON.stringify(await names()) !== JSON.stringify(first);
+      .toBe(n);
+    try {
+      await expect.poll(panel, { timeout: 1500 }).not.toEqual(prev);
+      changed = true;
+    } catch {
+      prev = await panel();
+    }
   }
-  expect(changed, "bars move with the token").toBe(true);
+  expect(changed, "the panel changes as the token changes").toBe(true);
 });
 
 test("a map for another model falls back to blocks with a status", async ({
@@ -154,6 +170,9 @@ test("a map for another model falls back to blocks with a status", async ({
   });
   await expect(page.getByText(MISMATCH)).toBeVisible();
   await expect(page.getByText(CAPTION)).toHaveCount(0);
+  await expect(
+    page.getByText(/^Illustrative shape\. Each dot is a neuron/),
+  ).toBeVisible();
   await expect(page.getByLabel("Part", { exact: true })).toHaveCount(0);
   expect(seen.consoleErrors).toEqual([]);
 });
