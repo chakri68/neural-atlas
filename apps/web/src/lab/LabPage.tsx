@@ -18,6 +18,7 @@ import {
   type RunRequest,
   type RunState,
 } from "./api";
+import { MapPanel } from "./MapPanel";
 import { streamEvents, type LabEvent } from "./sse";
 import "./lab.css";
 
@@ -294,7 +295,7 @@ export function LabPage({ reconnectBaseMs }: Props) {
     } catch (e) {
       setFailure(
         e instanceof LabError && e.error === "busy" && storedRun() === null
-          ? "A capture is already running in another tab."
+          ? "Another job is already running in another tab."
           : message(e),
       );
       setStatus("failed");
@@ -348,8 +349,9 @@ export function LabPage({ reconnectBaseMs }: Props) {
     getRun(id).then(
       (run) => {
         if (!live) return;
-        runId.current = id;
         const r = run.request;
+        if (run.kind !== "capture" || r === null) return storeRun(null);
+        runId.current = id;
         setModelId(r.model_id);
         setPrompt(r.prompt);
         setProfile(r.profile);
@@ -765,6 +767,8 @@ export function LabPage({ reconnectBaseMs }: Props) {
                 </>
               ) : null}
             </section>
+
+            <MapPanel model={model} reconnectBaseMs={reconnectBaseMs} />
 
             <p className="lab-privacy">{PRIVACY_NOTE}</p>
           </aside>

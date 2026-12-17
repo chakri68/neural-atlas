@@ -14,3 +14,4 @@ export const validateEvents: Validator;
 export const validateTensorIndex: Validator;
 export const validateStats: Validator;
 export const validateChecksums: Validator;
+export const validateNatlasMap: Validator;

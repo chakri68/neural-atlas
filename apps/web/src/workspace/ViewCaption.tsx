@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { mapCaption } from "../brain/parts";
 import type { View } from "./store";
 import { VIEW_LABELS } from "./ViewSwitcher";
 
@@ -25,7 +26,14 @@ function seen(v: View): boolean {
   }
 }
 
-export function ViewCaption({ view }: { view: View }) {
+export function ViewCaption({
+  view,
+  probeCount,
+}: {
+  view: View;
+  /** When a map applies: its probe prompt count, for the Brain caption. */
+  probeCount?: number;
+}) {
   const [, bump] = useState(0);
   const showHint = !seen(view);
   const dismiss = () => {
@@ -38,7 +46,11 @@ export function ViewCaption({ view }: { view: View }) {
   };
   return (
     <div className="view-caption">
-      <p className="caption">{CAPTIONS[view]}</p>
+      <p className="caption">
+        {view === "brain" && probeCount !== undefined
+          ? mapCaption(probeCount)
+          : CAPTIONS[view]}
+      </p>
       {showHint ? (
         <p className="hint" role="status">
           <span>{HINTS[view]}</span>

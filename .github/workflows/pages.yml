@@ -49,6 +49,39 @@ jobs:
           gh release download "$RECORDINGS_TAG" --pattern '*.natlas' --dir apps/web/public/examples
           (cd apps/web/public/examples && sha256sum --check --strict ../../../../examples/recordings-v1.sha256)
 
+      # Maps listed by an index entry (`map` + `map_sha256`) are release assets too, and
+      # each is downloaded once and checked. With no entry listing one, this step does nothing. A listed map without a checksum, or whose
+      # checksum differs, fails the build. Each recording's `sha256` (the browser's cache key) must
+      # match the downloaded file.
+      - name: Fetch and verify example maps and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execFileSync } = require("child_process");
+            const { createHash } = require("crypto");
+            const dir = "apps/web/public/examples";
+            const entries = JSON.parse(fs.readFileSync(dir + "/index.json", "utf8"));
+            const sha = (f) => createHash("sha256").update(fs.readFileSync(dir + "/" + f)).digest("hex");
+            const bad = [];
+            for (const e of entries) {
+              if (e.sha256 && fs.existsSync(dir + "/" + e.file) && sha(e.file) !== e.sha256)
+                bad.push(e.file + ": sha256 in index.json does not match the file");
+            }
+            for (const e of entries.filter((x) => x.map)) {
+              if (!/^[A-Za-z0-9][\w.-]*\.map\.json$/.test(e.map) || !/^[0-9a-f]{64}$/.test(e.map_sha256 || "")) {
+                bad.push(e.id + ": map needs a plain .map.json name and a map_sha256");
+                continue;
+              }
+              if (!fs.existsSync(dir + "/" + e.map))
+                execFileSync("gh", ["release", "download", process.env.RECORDINGS_TAG, "--pattern", e.map, "--dir", dir], { stdio: "inherit" });
+              if (sha(e.map) !== e.map_sha256) bad.push(e.map + ": checksum mismatch");
+            }
+            if (bad.length) { console.error(bad.join("\n")); process.exit(1); }
+            console.log("maps and checksums verified");
+          '
+
       - run: pnpm --filter web build
 
       - name: Check every gallery card has its file

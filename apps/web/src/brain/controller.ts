@@ -8,6 +8,9 @@
  *   with an 8-entry LRU cache and a prefetch of position+1. Only the latest
  *   request is ever applied; superseded requests are aborted.
  * - Point order: layer by layer, then neuron index (see geometry.ts).
+ * - Map (M9): when a neuron map applies to the kind (same widths), points
+ *   are laid out by part (partsLayout) from the map's uv, groups are parts,
+ *   and no layout is requested. Without one, blocks as above.
  */
 
 import { componentWidths } from "../atlas/layout";
@@ -18,6 +21,8 @@ import type {
   TraceSummary,
 } from "../trace/provider";
 import { buildPositions } from "./geometry";
+import type { NatlasMap } from "./mapFile";
+import { partsLayout, type PartsLayout } from "./partsLayout";
 import type { BrainRendererLike } from "./renderer";
 
 export const EASE_MS = 180;
@@ -108,6 +113,15 @@ export class BrainController {
   private lastStepMs: number | null = null;
   private destroyed = false;
   private refused = false;
+  private map: NatlasMap | null = null;
+  /** The parts layout for the current kind, when the map applies to it. */
+  private parts: PartsLayout | null = null;
+  private partsCache: {
+    map: NatlasMap;
+    key: string;
+    layout: PartsLayout;
+  } | null = null;
+  private groupMode: "parts" | "blocks" = "parts";
 
   constructor(
     private readonly provider: TraceProvider,
@@ -146,6 +160,7 @@ export class BrainController {
       this.offsets = [];
       this.total = 0;
       this.layout = null;
+      this.parts = null;
       this.shownKey = null;
       this.shownPosition = null;
       for (const f of this.inflight.values()) f.ctrl.abort();
@@ -171,21 +186,109 @@ export class BrainController {
     while (layoutCache.size > LAYOUT_CACHE_MAX)
       layoutCache.delete(layoutCache.keys().next().value!);
     this.layout = entry;
-    this.pos = buildPositions(this.widths, entry.xy);
+    this.parts = this.partsFor(this.map);
+    this.pos = this.parts?.positions ?? buildPositions(this.widths, entry.xy);
     this.renderer.setPositions(this.pos);
-    this.renderer.setGroups(this.blockGroups());
+    this.renderer.setGroups(this.currentGroups());
     // A new point count reset the colour texture; the colour key includes the kind anyway.
     this.shownKey = null;
     this.shownPosition = null;
     this.shownGrey = [];
     this.changed();
-    if (this.layoutProgress().done < this.layoutProgress().total) {
-      const ctrl = new AbortController();
-      this.layoutCtrl = ctrl;
-      void this.runLayout(kind, entry, ctrl.signal);
-    }
+    this.startLayout();
     if (this.params && opts.recolour !== false)
       this.setColourParams(this.params);
+  }
+
+  /** Requests the block layout's missing layers, unless parts are shown. */
+  private startLayout(): void {
+    const entry = this.layout;
+    if (this.parts || !entry || this.kind === null || this.layoutCtrl) return;
+    const pending = this.widths.some(
+      (w, l) => w != null && entry.status[l] === undefined,
+    );
+    if (!pending) return;
+    const ctrl = new AbortController();
+    this.layoutCtrl = ctrl;
+    void this.runLayout(this.kind, entry, ctrl.signal).finally(() => {
+      if (this.layoutCtrl === ctrl) this.layoutCtrl = null;
+    });
+  }
+
+  /** The parts layout of `map` for the current kind, or null if it does not apply. */
+  private partsFor(map: NatlasMap | null): PartsLayout | null {
+    if (!map || this.refused || this.kind === null) return null;
+    const have = map.model.widths;
+    if (
+      have.length !== this.widths.length ||
+      this.widths.some((w, l) => w !== have[l])
+    )
+      return null;
+    const key = this.widths.join(",");
+    const c = this.partsCache;
+    if (c && c.map === map && c.key === key) return c.layout;
+    const layout = partsLayout(map, this.widths);
+    this.partsCache = { map, key, layout };
+    return layout;
+  }
+
+  /**
+   * Sets the neuron map (null for none). It applies only when its widths are
+   * the current kind's; then points move to their parts and the block layout
+   * stops. Clearing it brings the block layout back, resuming any layers
+   * still missing.
+   */
+  setMap(map: NatlasMap | null): void {
+    if (this.destroyed || map === this.map) return;
+    this.map = map;
+    if (this.kind === null || this.refused || !this.layout) return;
+    const parts = this.partsFor(map);
+    if (parts === this.parts) return;
+    this.parts = parts;
+    if (parts) {
+      this.layoutCtrl?.abort();
+      this.layoutCtrl = null;
+    }
+    const prev = this.pos;
+    const next =
+      parts?.positions ?? buildPositions(this.widths, this.layout.xy);
+    this.pos = next;
+    const ease = this.opts.reducedMotion() ? 0 : EASE_MS;
+    if (ease > 0 && prev.length === next.length)
+      this.renderer.setPositions(next, prev, ease);
+    else this.renderer.setPositions(next);
+    this.renderer.setGroups(this.currentGroups());
+    this.changed();
+    this.startLayout();
+  }
+
+  /** Whether groups are parts (the default with a map) or blocks ("Show block"). */
+  setGroupMode(mode: "parts" | "blocks"): void {
+    if (this.destroyed || mode === this.groupMode) return;
+    this.groupMode = mode;
+    if (this.parts) this.renderer.setGroups(this.currentGroups());
+  }
+
+  private currentGroups(): Uint16Array {
+    return this.parts && this.groupMode === "parts"
+      ? this.parts.groups
+      : this.blockGroups();
+  }
+
+  /** True when the map applies and points sit by part. */
+  get partsApplied(): boolean {
+    return this.parts !== null;
+  }
+
+  /** The applied parts layout (anchors, patches, part per point), or null. */
+  get partsLayout(): PartsLayout | null {
+    return this.parts;
+  }
+
+  /** The part of a point when a map applies, else −1. */
+  partOf(i: number): number {
+    const g = this.parts?.groups;
+    return g && Number.isInteger(i) && i >= 0 && i < g.length ? g[i]! : -1;
   }
 
   private async runLayout(
@@ -250,6 +353,10 @@ export class BrainController {
   }
 
   layoutProgress(): LayoutProgress {
+    if (this.parts) {
+      const total = this.widths.filter((w) => w != null).length;
+      return { done: total, total, tooFew: [] };
+    }
     const entry = this.layout;
     let done = 0;
     let total = 0;
@@ -475,9 +582,11 @@ export class BrainController {
 
   /**
    * The group a point belongs to, as set on the renderer by `setGroups`: its
-   * block in M8. −1 when the index is out of range.
+   * part when a map applies (unless block groups were asked for), else its
+   * block. −1 when the index is out of range.
    */
   groupOf(i: number): number {
+    if (this.parts && this.groupMode === "parts") return this.partOf(i);
     return this.pointToCell(i)?.layer ?? -1;
   }
 

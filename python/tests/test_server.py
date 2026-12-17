@@ -79,6 +79,8 @@ class FakeJobs:
         self.started: list[tuple[str, CaptureRequest]] = []
         self.cancelled: list[str] = []
         self.start_error: Exception | None = None
+        self.started_maps: list[str] = []
+        self.map_estimate_result: dict | Exception = {"seconds": 12.5, "bytes": 99}
         self.waits: list[list[Event]] = []  # scripted wait_events results, then the log
         self.shut = False
 
@@ -96,6 +98,19 @@ class FakeJobs:
         job = Job(id="f" * 32, model_id=model_id, request=req)
         self.jobs[job.id] = job
         return job
+
+    def start_map(self, model_id):
+        if self.start_error is not None:
+            raise self.start_error
+        self.started_maps.append(model_id)
+        job = Job(id="e" * 32, model_id=model_id, kind="map")
+        self.jobs[job.id] = job
+        return job
+
+    def map_estimate(self, model_id):
+        if isinstance(self.map_estimate_result, Exception):
+            raise self.map_estimate_result
+        return self.map_estimate_result
 
     def get(self, id):
         try:
@@ -192,6 +207,11 @@ GUARDED = [
     ("GET", f"/api/v1/runs/{JOB_ID}/events", None),
     ("POST", f"/api/v1/runs/{JOB_ID}/cancel", None),
     ("GET", f"/api/v1/runs/{JOB_ID}/snapshot", None),
+    ("POST", "/api/v1/map/estimate", {"model_id": ENTRY.id}),
+    ("POST", "/api/v1/maps", {"model_id": ENTRY.id}),
+    ("GET", "/api/v1/maps", None),
+    ("GET", "/api/v1/maps/tiny.map.json", None),
+    ("PUT", "/api/v1/maps/tiny.map.json/names", {"names": {}, "approve_all": True}),
 ]
 
 
@@ -1046,3 +1066,163 @@ def test_estimate_other_errors_are_internal(tiny_registry, ui_dir, tmp_path, mon
         resp = c.post("/api/v1/runs/estimate", json=body)
     assert_error(resp, 500, "internal")
     assert "unexpected bug" not in resp.text and "unexpected bug" in caplog.text
+
+
+# -- maps -----------------------------------------------------------------------------------------
+
+
+def write_sample_map(out_dir: Path, name="tiny.map.json", model_id="tiny", revision=None):
+    import dataclasses
+
+    from neural_atlas.mapping.mapfile import write_map
+
+    from .test_mapping_mapfile import sample
+
+    data = sample()
+    data = dataclasses.replace(data, model={**data.model, "id": model_id, "revision": revision})
+    write_map(out_dir / name, data)
+    return data
+
+
+def test_map_estimate(client, fakes):
+    _, jobs = fakes
+    resp = client.post("/api/v1/map/estimate", json={"model_id": ENTRY.id})
+    assert resp.status_code == 200 and resp.json() == {"seconds": 12.5, "bytes": 99}
+    jobs.map_estimate_result = UnknownModel("x")
+    assert_error(client.post("/api/v1/map/estimate", json={"model_id": "x"}), 404, "unknown_model")
+    from neural_atlas.server.models import ModelNotUsable
+
+    jobs.map_estimate_result = ModelNotUsable("no")
+    assert_error(
+        client.post("/api/v1/map/estimate", json={"model_id": "x"}), 400, "unsupported_model"
+    )
+    jobs.map_estimate_result = ValueError("bad config")
+    assert_error(client.post("/api/v1/map/estimate", json={"model_id": "x"}), 400, "bad_request")
+    assert_error(
+        client.post("/api/v1/map/estimate", json={"model_id": "x", "x": 1}), 422, "bad_request"
+    )
+
+
+def test_start_map(client, fakes):
+    _, jobs = fakes
+    resp = client.post("/api/v1/maps", json={"model_id": ENTRY.id})
+    assert resp.status_code == 201
+    assert resp.json() == {"id": "e" * 32, "state": "queued"}
+    assert jobs.started_maps == [ENTRY.id]
+    summary = client.get(f"/api/v1/runs/{'e' * 32}").json()
+    assert summary["kind"] == "map" and summary["request"] is None
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "code"),
+    [(Busy(), 409, "busy"), (UnknownModel("local:nope"), 404, "unknown_model")],
+)
+def test_start_map_errors(client, fakes, error, status, code):
+    fakes[1].start_error = error
+    assert_error(client.post("/api/v1/maps", json={"model_id": ENTRY.id}), status, code)
+
+
+def test_list_and_get_maps(client, fakes):
+    _, jobs = fakes
+    write_sample_map(jobs.out_dir)
+    (jobs.out_dir / "broken.map.json").write_text("{not json")
+    (jobs.out_dir / "x.natlas").write_bytes(b"x")
+    listing = client.get("/api/v1/maps").json()
+    assert listing[0].pop("mtime_ns") == (jobs.out_dir / "tiny.map.json").stat().st_mtime_ns
+    assert listing == [
+        {
+            "file": "tiny.map.json",
+            "model_id": "tiny",
+            "revision": None,
+            "parts": 3,
+            "reviewed": False,
+        }
+    ]
+    got = client.get("/api/v1/maps/tiny.map.json")
+    assert got.status_code == 200 and got.headers["content-type"].startswith("application/json")
+    assert got.json()["format"] == "natlas-map"
+    assert_error(client.get("/api/v1/maps/broken.map.json"), 422, "bad_map")
+    assert_error(client.get("/api/v1/maps/missing.map.json"), 404, "not_found")
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["..%2f..%2fetc%2fpasswd", "..%2ftiny.map.json", "%2e%2e%2ftiny.map.json", "tiny.json",
+     ".hidden.map.json", "a%5cb.map.json", "tiny.map.json%00", "TINY.map.json", "x.map.json.tmp"],
+)  # fmt: skip
+def test_map_file_names_are_confined(client, fakes, tmp_path, name):
+    _, jobs = fakes
+    write_sample_map(jobs.out_dir)
+    (tmp_path / "tiny.map.json").write_bytes(jobs.out_dir.joinpath("tiny.map.json").read_bytes())
+    for resp in (
+        client.get(f"/api/v1/maps/{name}"),
+        client.put(f"/api/v1/maps/{name}/names", json={"names": {}, "approve_all": True}),
+    ):
+        assert resp.status_code in (404, 405, 422), resp.text
+        assert "Traceback" not in resp.text and str(tmp_path) not in resp.text
+
+
+def test_map_symlink_out_of_the_folder_is_refused(client, fakes, tmp_path):
+    _, jobs = fakes
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    write_sample_map(outside, "real.map.json")
+    (jobs.out_dir / "link.map.json").symlink_to(outside / "real.map.json")
+    assert_error(client.get("/api/v1/maps/link.map.json"), 404, "not_found")
+    assert client.get("/api/v1/maps").json() == []
+
+
+def test_put_names_sets_names_and_keeps_auto_names(client, fakes):
+    _, jobs = fakes
+    write_sample_map(jobs.out_dir)
+    resp = client.put(
+        "/api/v1/maps/tiny.map.json/names",
+        json={"names": {"0": "  Arithmetic  "}, "approve_all": False},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["file"] == "tiny.map.json" and body["reviewed"] is False
+    p0, p1 = body["parts"][0], body["parts"][1]
+    assert (
+        p0["name"] == "Arithmetic"
+        and p0["reviewed"]
+        and p0["auto_name"] == "numbers and arithmetic"
+    )
+    assert p1["name"] is None and not p1["reviewed"]
+    on_disk = client.get("/api/v1/maps/tiny.map.json").json()["parts"]
+    assert (
+        on_disk[0]["name"] == "Arithmetic" and on_disk[0]["auto_name"] == "numbers and arithmetic"
+    )
+
+    resp = client.put("/api/v1/maps/tiny.map.json/names", json={"names": {}, "approve_all": True})
+    body = resp.json()
+    assert body["reviewed"] is True
+    assert [p["name"] for p in body["parts"]] == ["Arithmetic", "tokens: 'a'", "Quiet"]
+    assert client.get("/api/v1/maps").json()[0]["reviewed"] is True
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"names": {"9": "x"}, "approve_all": False},  # no such part
+        {"names": {"-1": "x"}, "approve_all": False},
+        {"names": {"a": "x"}, "approve_all": False},
+        {"names": {"\u00b2": "x"}, "approve_all": False},
+        {"names": {"0": ""}, "approve_all": False},
+        {"names": {"0": "   "}, "approve_all": False},
+        {"names": {"0": "x" * 201}, "approve_all": False},
+        {"names": {"0": 5}, "approve_all": False},
+        {"names": {"0": "x"}},
+        {"names": {"0": "x"}, "approve_all": "yes"},
+        {"names": [], "approve_all": False},
+        {"names": {"0": "x"}, "approve_all": False, "file": "../x"},
+        {"names": {str(i): "x" for i in range(300)}, "approve_all": False},
+    ],
+)
+def test_put_names_validates(client, fakes, body):
+    _, jobs = fakes
+    write_sample_map(jobs.out_dir)
+    before = (jobs.out_dir / "tiny.map.json").read_bytes()
+    resp = client.put("/api/v1/maps/tiny.map.json/names", json=body)
+    assert_error(resp, 422, "bad_request")
+    assert (jobs.out_dir / "tiny.map.json").read_bytes() == before  # all or nothing

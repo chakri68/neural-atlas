@@ -348,3 +348,10 @@
     opacity: 0;
   }
 }
+
+.gallery-card .saved {
+  margin-top: 6px;
+}
+.saved-files {
+  margin: 12px 0 0;
+}

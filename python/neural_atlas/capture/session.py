@@ -76,13 +76,18 @@ def _prompt_ids(tokenizer: Any, req: CaptureRequest) -> tuple[list[int], list[st
     return ids, roles, templated
 
 
-def estimate(model_config: Any, tokenizer: Any, req: CaptureRequest) -> Estimate:
-    """Upper-bound archive tensor size from the config and tokenizer alone (no weights)."""
+def config_layer_widths(model_config: Any) -> list[int]:
+    """MLP width of every layer, from the config alone. Raises ``ValueError`` if it is odd."""
     cfg = _text_config(model_config)
     n_layers = getattr(cfg, "num_hidden_layers", None)
     if not isinstance(n_layers, int) or isinstance(n_layers, bool) or n_layers < 1:
         raise ValueError(f"num_hidden_layers must be a positive int, got {n_layers!r}")
-    widths = _layer_widths(getattr(cfg, "intermediate_size", None), n_layers)
+    return _layer_widths(getattr(cfg, "intermediate_size", None), n_layers)
+
+
+def estimate(model_config: Any, tokenizer: Any, req: CaptureRequest) -> Estimate:
+    """Upper-bound archive tensor size from the config and tokenizer alone (no weights)."""
+    widths = config_layer_widths(model_config)
     ids, _, _ = _prompt_ids(tokenizer, req)
     # The last emitted token is never fed back, so recorded positions = prompt + new - 1.
     max_positions = len(ids) + req.max_new_tokens - 1

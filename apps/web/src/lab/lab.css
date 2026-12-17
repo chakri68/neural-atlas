@@ -347,3 +347,59 @@
     opacity: 0;
   }
 }
+
+/* Map this model: preflight, progress and the review screen. */
+.lab-map {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-map p {
+  margin: 0;
+}
+.lab-maps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lab-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.lab-part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+}
+.lab-part-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lab-prompts {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.lab-badge {
+  align-self: flex-start;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.lab-badge.ok {
+  border-color: var(--accent);
+  color: var(--accent);
+}

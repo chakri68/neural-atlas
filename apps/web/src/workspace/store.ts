@@ -3,6 +3,12 @@ import { withViewTransition } from "../app/motion";
 import type { CameraCommand, Cell, HoverCell } from "../atlas/AtlasCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceSummary } from "../trace/provider";
+import {
+  MAP_MISMATCH_STATUS,
+  mapKind,
+  matchMap,
+  type NatlasMap,
+} from "../brain/mapFile";
 import { hasFastWebGL2 } from "./webgl";
 
 export const NOTICE_KEY = "na.notice.v1";
@@ -30,6 +36,10 @@ export interface WorkspaceState {
   leftOpen: boolean;
   rightOpen: boolean;
   camera: CameraCommand | null;
+  /** The map that applies to this recording, or null (blocks are shown). */
+  map: NatlasMap | null;
+  /** What to tell the user about the last map: loaded, refused, or unreadable. */
+  mapStatus: string | null;
 
   setPosition(p: number): void;
   step(delta: 1 | -1): void;
@@ -49,6 +59,9 @@ export interface WorkspaceState {
   dismissNotice(): void;
   toggleLeft(): void;
   toggleRight(): void;
+  /** Applies a map if it matches this recording; otherwise keeps no map and says why. */
+  setMap(map: NatlasMap | null): void;
+  setMapStatus(status: string | null): void;
   camCommand(type: CameraCommand["type"], target?: Cell): void;
 }
 
@@ -105,6 +118,8 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
       leftOpen: true,
       rightOpen: true,
       camera: null,
+      map: null,
+      mapStatus: null,
 
       setPosition: (p) => set({ position: clamp(p) }),
       step: (d) => {
@@ -163,6 +178,16 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
         withViewTransition(() => set({ leftOpen: !get().leftOpen })),
       toggleRight: () =>
         withViewTransition(() => set({ rightOpen: !get().rightOpen })),
+      setMap: (map) => {
+        if (!map) {
+          set({ map: null, mapStatus: null });
+          return;
+        }
+        if (matchMap(map, summary, mapKind(summary)).ok)
+          set({ map, mapStatus: `Map loaded: ${map.parts.length} parts.` });
+        else set({ map: null, mapStatus: MAP_MISMATCH_STATUS });
+      },
+      setMapStatus: (mapStatus) => set({ mapStatus }),
       camCommand: (type, target) => {
         const post = () => postCamera(type, target);
         if (type === "focus" && get().view === "brain") {

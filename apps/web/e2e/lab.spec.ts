@@ -132,3 +132,48 @@ test("a cancelled capture saves nothing", async ({ page }) => {
   expect(recordings().length).toBe(before);
   expect(temps()).toEqual([]);
 });
+
+const maps = (): string[] =>
+  readdirSync(labOut()).filter((f) => f.endsWith(".map.json"));
+
+test("a cancelled map saves nothing, then a map is made, reviewed and saved", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto(`${LAB_URL}#/lab`);
+  await page.getByRole("radio", { name: /tiny/ }).check();
+
+  // Cancel while profiling: no map file, and no temp file next to it.
+  await page
+    .getByRole("button", { name: "Map this model", exact: true })
+    .click();
+  await expect(page.getByText(/Rough estimate: about/)).toBeVisible();
+  await page.getByRole("button", { name: "Start mapping" }).click();
+  await expect(page.getByText(/^probes \d+\/30$/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel mapping" }).click();
+  await expect(
+    page.getByText(/No map is saved; finished probes are kept/),
+  ).toBeVisible();
+  expect(maps()).toEqual([]);
+  expect(readdirSync(labOut()).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+
+  // A full run, resuming the profiles the cancelled run kept.
+  await page
+    .getByRole("button", { name: "Map this model", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Start mapping" }).click();
+  const first = page.getByLabel("Name for part 0");
+  await expect(first).toBeVisible({ timeout: 90_000 });
+  expect(maps()).toEqual(["tiny.map.json"]);
+  await expect(page.getByText(/^auto: /).first()).toBeVisible();
+
+  await first.fill("Arithmetic");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("reviewed", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Approve all" }).click();
+  await expect(page.getByText("Every part is reviewed.")).toBeVisible();
+  await expect(page.getByText(/^auto: /)).toHaveCount(0);
+  const doc = JSON.parse(readFileSync(join(labOut(), "tiny.map.json"), "utf8"));
+  expect(doc.parts[0]).toMatchObject({ name: "Arithmetic", reviewed: true });
+  expect(doc.parts.every((p: { reviewed: boolean }) => p.reviewed)).toBe(true);
+});

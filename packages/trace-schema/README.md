@@ -12,6 +12,13 @@ source of truth shared by the Python writer/validator and the future TypeScript 
 | `tensor-index.schema.json` | `tensors/index.json` |
 | `stats.schema.json` | `stats.json` |
 | `checksums.schema.json` | `checksums.json` |
+| `natlas-map.schema.json` | a `<model-slug>.map.json` parts map (not an archive entry) |
+
+`natlas-map` is the standalone parts map written by `neural-atlas map` (format `natlas-map`,
+version 1). Its per-neuron arrays are base64 in point order (layer, then index): `part` uint8,
+`uv` little-endian int16 pairs / 32767, `confidence` uint8 / 255. The schema caps the point
+count at 8,388,608 through the string lengths; readers must still check the decoded lengths,
+part ids and uv range against the header.
 
 Every object schema sets `additionalProperties: false`. Format version: `schema_version` 1.x.
 

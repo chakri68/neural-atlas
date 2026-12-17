@@ -154,3 +154,51 @@ describe("camera commands in Brain", () => {
     expect(st.getState().view).toBe("brain");
   });
 });
+
+describe("map", () => {
+  const MISMATCH = "This map was made for a different model; showing blocks.";
+  const mapDoc = () =>
+    ({
+      format: "natlas-map",
+      version: 1,
+      model: {
+        id: "tiny",
+        revision: null,
+        kind: "mlp",
+        widths: [48, 48],
+      },
+      parts: [{ id: 0 }, { id: 1 }],
+      settings: { k: 1 },
+    }) as never;
+
+  it("starts with no map and no status", () => {
+    const s = createWorkspaceStore(fakeSummary()).getState();
+    expect(s.map).toBeNull();
+    expect(s.mapStatus).toBeNull();
+  });
+
+  it("keeps a map for the same model", () => {
+    const store = createWorkspaceStore(fakeSummary());
+    const m = mapDoc();
+    store.getState().setMap(m);
+    expect(store.getState().map).toBe(m);
+    expect(store.getState().mapStatus).toBe("Map loaded: 2 parts.");
+  });
+
+  it("refuses a map for another model with the exact status", () => {
+    const store = createWorkspaceStore(fakeSummary());
+    const m = mapDoc() as { model: { id: string } };
+    m.model.id = "other";
+    store.getState().setMap(m as never);
+    expect(store.getState().map).toBeNull();
+    expect(store.getState().mapStatus).toBe(MISMATCH);
+  });
+
+  it("setMap(null) clears the map and the status", () => {
+    const store = createWorkspaceStore(fakeSummary());
+    store.getState().setMap(mapDoc());
+    store.getState().setMap(null);
+    expect(store.getState().map).toBeNull();
+    expect(store.getState().mapStatus).toBeNull();
+  });
+});

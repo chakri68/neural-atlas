@@ -8,6 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Inspector } from "./Inspector";
 import { fakeProvider, fakeSummary } from "./testing";
+import { testMap } from "../brain/testMap";
 
 afterEach(cleanup);
 const summary = fakeSummary();
@@ -102,5 +103,31 @@ describe("Inspector", () => {
     await screen.findByTestId("value");
     expect(container.querySelector("script")).toBeNull();
     expect(container.textContent).toContain("<script>alert(1)</script>");
+  });
+});
+
+const partMap = () =>
+  testMap({
+    widths: [48, 48],
+    k: 2,
+    partOf: (i) => (i < 60 ? 0 : 1),
+    confidence: () => 0.82,
+    probeCount: 444,
+    parts: { 0: { name: "Dates", reviewed: true } },
+  });
+
+describe("Inspector with a map", () => {
+  it("shows Part: <name> (confidence 0.82) for the selected neuron", () => {
+    render(
+      <Inspector
+        {...props({ selection: { layer: 0, unit: 7 }, map: partMap() })}
+      />,
+    );
+    expect(screen.getByText("Part: Dates (confidence 0.82)")).toBeTruthy();
+  });
+
+  it("shows no part line without a map", () => {
+    render(<Inspector {...props()} />);
+    expect(screen.queryByText(/^Part: /)).toBeNull();
   });
 });

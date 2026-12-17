@@ -36,3 +36,11 @@ Work that has been agreed but is not yet planned into a milestone. When an item 
 - Grey (unrecorded) detection is an exact colour match in the shader; fine for current palettes.
 - A focused label hidden by the label stride may not blur, leaving its band lit until the next event.
 - No timing bound on `buildPositions` (~70 ms for Gemma, measured once).
+
+## Mapping follow-ups (M9)
+
+- Clean up `.stale-N` profile folders left in `.natlas-map-runs`.
+- Add an e2e test for a lab-made map auto-loading in the viewer.
+- Regions are not crisp where the near and far shell overlap, and only 3-4 part labels fit.
+- Grouping stability is loose (Gemma ARI 0.25); try more probes or different features.
+- k-means is not cancellable within one k.

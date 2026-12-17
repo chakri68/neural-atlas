@@ -56,7 +56,13 @@ if (made.status !== 0) {
 }
 
 // Test-only: slows each generated token so streaming and Cancel are observable on a tiny model.
-const serveEnv = { ...env, NEURAL_ATLAS_TEST_TOKEN_DELAY_MS: "60" };
+// The same delay applies per probe of a map job. The map job uses a 30-prompt probe set so the
+// tiny model maps in seconds (the shipped set has 444 prompts).
+const serveEnv = {
+  ...env,
+  NEURAL_ATLAS_TEST_TOKEN_DELAY_MS: "60",
+  NEURAL_ATLAS_MAP_PROBES: join(python, "tests/fixtures/mapping-30.json"),
+};
 // detached: own process group, so the whole uv/python tree can be killed together.
 const child = spawn(
   "uv",

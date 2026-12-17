@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
-import { downloadBlob, isAbort } from "../app/session";
+import { downloadBlob, isAbort, type MapSource } from "../app/session";
 import { AtlasCanvas } from "../atlas/AtlasCanvas";
 import { BrainCanvas } from "../brain/BrainCanvas";
+import { fetchExampleMap, fetchLabMap } from "../brain/mapLoad";
+import type { NatlasMap } from "../brain/mapFile";
+import { partLabel } from "../brain/parts";
+import { LoadMap } from "./LoadMap";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { PRIVACY_NOTE } from "../app/privacy";
-import { kindLabel } from "./format";
+import { blockName, kindLabel } from "./format";
 import { HoverCard } from "./HoverCard";
 import { Inspector } from "./Inspector";
 import { useKeyboard } from "./keyboard";
@@ -29,6 +33,8 @@ export interface WorkspaceProps {
   note?: string;
   /** Captured by the local lab: remind about privacy before the first Export. */
   fromLab?: boolean;
+  /** Where this example's map is served; the viewer fetches and matches it. */
+  mapSource?: MapSource;
   onOpen?: () => void;
   /** Called on verification or rendering failures (Task 7 shows the error screen). */
   onError?: (err: unknown) => void;
@@ -54,6 +60,7 @@ export function Workspace({
   source,
   note,
   fromLab,
+  mapSource,
   onOpen,
   onError,
 }: WorkspaceProps) {
@@ -99,6 +106,23 @@ export function Workspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider]);
 
+  // An example lists its map; a lab recording asks the lab. A miss is silent (blocks are shown).
+  useEffect(() => {
+    if (!mapSource && !fromLab) return;
+    const ctl = new AbortController();
+    const apply = (r: NatlasMap | Error | null) => {
+      if (ctl.signal.aborted || r === null) return;
+      if (r instanceof Error)
+        store.getState().setMapStatus(`Could not read this map: ${r.message}`);
+      else store.getState().setMap(r);
+    };
+    const run = mapSource
+      ? fetchExampleMap(mapSource, ctl.signal)
+      : fetchLabMap(summary, ctl.signal);
+    run.then(apply, () => undefined);
+    return () => ctl.abort();
+  }, [store, summary, mapSource, fromLab]);
+
   useEffect(() => {
     if (!s.playing) return;
     const id = window.setInterval(
@@ -113,6 +137,20 @@ export function Workspace({
   const shared = s.scaleMode === "shared";
   const legendLayer = s.selection?.layer ?? s.hover?.layer ?? 0;
   const activeLayer = s.selection?.layer ?? null;
+
+  // Brain, with a map: "Show block" or a pinned part (one at most). A new map starts with neither.
+  const [focus, setFocus] = useState<{
+    map: NatlasMap;
+    block: number | null;
+    part: number | null;
+  } | null>(null);
+  const live = s.map && focus?.map === s.map ? focus : null;
+  const shownBlock = live?.block ?? null;
+  const pinnedPart = live?.part ?? null;
+  const setShowBlock = (block: number | null) =>
+    setFocus(s.map ? { map: s.map, block, part: null } : null);
+  const setPinnedPart = (part: number | null) =>
+    setFocus(s.map ? { map: s.map, block: null, part } : null);
 
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const exportBytes = () => {
@@ -227,6 +265,64 @@ export function Workspace({
               >
                 Compare layers
               </button>
+              {s.view === "brain" ? (
+                <LoadMap onMap={s.setMap} onStatus={s.setMapStatus} />
+              ) : null}
+              {s.view === "brain" && s.map ? (
+                <label className="chip">
+                  Show block{" "}
+                  <select
+                    aria-label="Show block"
+                    value={shownBlock === null ? "" : String(shownBlock)}
+                    onChange={(e) =>
+                      setShowBlock(
+                        e.target.value === "" ? null : Number(e.target.value),
+                      )
+                    }
+                  >
+                    <option value="">All blocks</option>
+                    {s.map.model.widths.map((w, l) =>
+                      w ? (
+                        <option key={l} value={String(l)}>
+                          {blockName(l)}
+                        </option>
+                      ) : null,
+                    )}
+                  </select>
+                </label>
+              ) : null}
+              {s.view === "brain" && s.map ? (
+                <label className="chip part-select">
+                  Part{" "}
+                  <select
+                    aria-label="Part"
+                    value={pinnedPart === null ? "" : String(pinnedPart)}
+                    onChange={(e) =>
+                      setPinnedPart(
+                        e.target.value === "" ? null : Number(e.target.value),
+                      )
+                    }
+                  >
+                    <option value="">All parts</option>
+                    {s.map.parts.map((p) =>
+                      p.size > 0 ? (
+                        <option key={p.id} value={String(p.id)}>
+                          {partLabel(p)}
+                        </option>
+                      ) : null,
+                    )}
+                  </select>
+                </label>
+              ) : null}
+              {s.view === "brain" && s.mapStatus ? (
+                <span
+                  className="chip map-status"
+                  role="status"
+                  aria-label="Map status"
+                >
+                  {s.mapStatus}
+                </span>
+              ) : null}
               {s.view === "overview" ? (
                 <button
                   type="button"
@@ -266,7 +362,7 @@ export function Workspace({
               </button>
             </div>
           </div>
-          <ViewCaption view={s.view} />
+          <ViewCaption view={s.view} probeCount={s.map?.probe_set.count} />
           <div className="canvas-wrap">
             <div
               className="atlas-slot"
@@ -326,6 +422,10 @@ export function Workspace({
                   s.camCommand("focus", { layer, unit: 0 })
                 }
                 onUnavailable={() => s.setView("overview")}
+                map={s.map}
+                showBlock={shownBlock}
+                pinnedPart={pinnedPart}
+                onPinPart={setPinnedPart}
               />
             </div>
             {!s.noticeDismissed ? (
@@ -356,6 +456,7 @@ export function Workspace({
                 kind={kind}
                 position={s.position}
                 hover={s.hover}
+                map={s.map}
               />
             ) : null}
             <LegendChip
@@ -380,6 +481,7 @@ export function Workspace({
               transform={s.transform}
               shared={shared}
               onGoTo={s.setPosition}
+              map={s.map}
             />
           </aside>
         ) : null}

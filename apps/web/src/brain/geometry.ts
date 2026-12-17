@@ -38,6 +38,8 @@ export const HEMI_GAP = 0.05;
 export const SHELL = 0.06;
 /** Share of a band's slot left empty on each side facing a neighbour. */
 export const GROOVE = 0.15;
+/** Groove waviness: band shift along its axis, as a share of the band's slot. */
+export const WAVE = 0.08;
 const CEREBELLUM_SHARE = 0.12;
 
 /** How far round the cross-section `a` wraps, from the top (0) toward the bottom (π). */
@@ -46,8 +48,6 @@ const WRAP = Math.PI * 0.9;
 const BETA_MAX = Math.PI * 0.47;
 /** Blend of z-even (1) and angle-even (0) band spacing; z-even keeps end grooves wide. */
 const Z_EVEN = 0.5;
-/** Groove waviness: band shift along its axis, as a share of the band's slot. */
-const WAVE = 0.08;
 /** Cerebrum base: flattened below y = −FLAT·ry (local), with a soft corner. */
 const FLAT = 0.4;
 /** Extra depth of the base plane in the middle third, so the underside sags there. */
@@ -250,6 +250,12 @@ export interface Patch {
   a1: number;
   t0: number;
   t1: number;
+  /**
+   * Amplitude of the groove's wave along t. Default: WAVE of the patch's t
+   * length (block bands, all the same length). Patches of different lengths
+   * that share a groove need one amplitude, or their edges would cross.
+   */
+  wave?: number;
 }
 
 /**
@@ -273,13 +279,40 @@ export function patchPointIn(
     v /= r;
   }
   const [sa, sb] = concentricSquare(u, v);
+  return patchSquarePointIn(rect, sa, sb, depth01, out);
+}
+
+/**
+ * `patchPointIn` for square coordinates (sa, sb) in [−1, 1]², already past
+ * the inverse concentric map: sa runs across the patch's a range, sb along
+ * its t range (with the groove's wave).
+ */
+export function patchSquarePointIn(
+  rect: Patch,
+  sa: number,
+  sb: number,
+  depth01: number,
+  out?: Vec3,
+): Vec3 {
   const a = rect.a0 + ((sa + 1) / 2) * (rect.a1 - rect.a0);
   const len = rect.t1 - rect.t0;
+  const amp = rect.wave ?? WAVE * len;
   const t =
     rect.t0 +
     ((sb + 1) / 2) * len +
-    WAVE * len * Math.sin(3 * Math.abs(a) * WRAP + 0.7);
+    amp * Math.sin(3 * Math.abs(a) * WRAP + 0.7);
   return partPoint(rect.part, a, t, depth01, out);
+}
+
+/** A point on a part's surface from square coordinates (a around, t along); see `partPoint`. */
+export function surfacePoint(
+  part: Part,
+  a: number,
+  t: number,
+  depth01 = 0,
+  out?: Vec3,
+): Vec3 {
+  return partPoint(part, a, t, depth01, out);
 }
 
 /** `bandPoint` for a band already looked up, so callers can hoist `bandOf`. */
@@ -381,6 +414,11 @@ function hash(layer: number, index: number): number {
   h = Math.imul(h, 0x846ca68b);
   h ^= h >>> 16;
   return h >>> 0;
+}
+
+/** Shell depth in [0, 1) of neuron `index` of block `layer`: a fixed per-point hash. */
+export function pointDepth(layer: number, index: number): number {
+  return hash(layer, index) / 4294967296;
 }
 
 /**

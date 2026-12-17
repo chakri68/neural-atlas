@@ -48,11 +48,25 @@ vi.mock("./webgl", () => ({
 
 // jsdom has no WebGL2: a real BrainCanvas would fall back and switch to the overview.
 vi.mock("../brain/BrainCanvas", () => ({
-  BrainCanvas: (p: { active: boolean }) => (
-    <div data-testid="brain" data-active={String(p.active)} />
+  BrainCanvas: (p: {
+    active: boolean;
+    map?: unknown;
+    showBlock?: number | null;
+    pinnedPart?: number | null;
+  }) => (
+    <div
+      data-testid="brain"
+      data-active={String(p.active)}
+      data-map={p.map ? "yes" : "no"}
+      data-show-block={String(p.showBlock ?? null)}
+      data-pinned-part={String(p.pinnedPart ?? null)}
+    />
   ),
 }));
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { testMapDoc } from "../brain/testMap";
 import { Workspace } from "./Workspace";
 import { fakeProvider, fakeSummary } from "./testing";
 
@@ -92,6 +106,95 @@ describe("Workspace brain view", () => {
     expect(c.dataset.view).toBe("units");
     expect(c.dataset.active).toBe("false");
     webgl.ok = false;
+  });
+});
+
+describe("Load map…", () => {
+  const mapText = readFileSync(
+    resolve(
+      process.cwd(),
+      "../../packages/trace-schema/test/fixtures/tiny.map.json",
+    ),
+    "utf8",
+  );
+  const pick = async (content: string, name = "x.map.json") => {
+    const input = document.querySelector<HTMLInputElement>(
+      "input[data-map-input]",
+    )!;
+    const file = new File([content], name, { type: "application/json" });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+  };
+
+  it("is in the Brain toolbar only", () => {
+    webgl.ok = true;
+    mount();
+    expect(screen.getByRole("button", { name: "Load map…" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "3" });
+    expect(screen.queryByRole("button", { name: "Load map…" })).toBeNull();
+    webgl.ok = false;
+  });
+
+  it("shows the exact fallback status for a map made for another model", async () => {
+    webgl.ok = true;
+    mount();
+    await pick(mapText);
+    expect(
+      (await screen.findByRole("status", { name: "Map status" })).textContent,
+    ).toBe("This map was made for a different model; showing blocks.");
+    webgl.ok = false;
+  });
+
+  it("says why a damaged map was refused", async () => {
+    webgl.ok = true;
+    mount();
+    await pick("{nope");
+    const st = await screen.findByRole("status", { name: "Map status" });
+    expect(st.textContent).toMatch(/^Could not read this map: /);
+    webgl.ok = false;
+  });
+});
+
+describe("automatic maps", () => {
+  const mapText = readFileSync(
+    resolve(
+      process.cwd(),
+      "../../packages/trace-schema/test/fixtures/tiny.map.json",
+    ),
+    "utf8",
+  );
+
+  it("an example's map is fetched and, being for another model, shows the fallback", async () => {
+    webgl.ok = true;
+    const f = vi.fn(async (u: string) => {
+      const r = new Response(mapText);
+      Object.defineProperty(r, "url", { value: new URL(u, location.href) });
+      return r;
+    });
+    vi.stubGlobal("fetch", f);
+    render(
+      <Workspace
+        provider={fakeProvider()}
+        summary={summary}
+        source={source}
+        mapSource={{ url: "./examples/m.map.json", sha256: null }}
+      />,
+    );
+    expect(
+      (await screen.findByRole("status", { name: "Map status" })).textContent,
+    ).toBe("This map was made for a different model; showing blocks.");
+    expect(f).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    webgl.ok = false;
+  });
+
+  it("fetches nothing for a plain recording", () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    mount();
+    expect(f).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 
@@ -311,5 +414,91 @@ describe("Workspace", () => {
     expect(
       screen.queryByRole("complementary", { name: "Model navigator" }),
     ).toBeNull();
+  });
+});
+
+describe("a matching map", () => {
+  const doc = () =>
+    JSON.stringify(
+      testMapDoc({
+        widths: [48, 48],
+        k: 2,
+        partOf: (i) => (i < 50 ? 0 : 1),
+        probeCount: 444,
+        parts: { 0: { name: "Dates", reviewed: true } },
+      }),
+    );
+  const load = async () => {
+    const input = document.querySelector<HTMLInputElement>(
+      "input[data-map-input]",
+    )!;
+    const file = new File([doc()], "tiny.map.json", {
+      type: "application/json",
+    });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+    await screen.findByText("Map loaded: 3 parts.");
+  };
+
+  it("passes the map to Brain and swaps the caption", async () => {
+    webgl.ok = true;
+    mount();
+    expect(screen.getByTestId("brain").dataset.map).toBe("no");
+    await load();
+    expect(screen.getByTestId("brain").dataset.map).toBe("yes");
+    expect(
+      screen.getByText(
+        "Illustrative shape. Regions are groups of neurons that fired together on 444 probe prompts; names are guesses from those prompts. Brightness is the value at the selected token.",
+      ),
+    ).toBeTruthy();
+    webgl.ok = false;
+  });
+
+  it("offers Show block only when a map applies, and passes the choice to Brain", async () => {
+    webgl.ok = true;
+    mount();
+    expect(screen.queryByLabelText("Show block")).toBeNull();
+    await load();
+    const sel = screen.getByLabelText<HTMLSelectElement>("Show block");
+    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual([
+      "All blocks",
+      "Block 00",
+      "Block 01",
+    ]);
+    fireEvent.change(sel, { target: { value: "1" } });
+    expect(screen.getByTestId("brain").dataset.showBlock).toBe("1");
+    fireEvent.change(sel, { target: { value: "" } });
+    expect(screen.getByTestId("brain").dataset.showBlock).toBe("null");
+    webgl.ok = false;
+  });
+
+  it("a Part select lists the non-empty parts and pins one; it and Show block exclude each other", async () => {
+    webgl.ok = true;
+    mount();
+    expect(screen.queryByLabelText("Part")).toBeNull();
+    await load();
+    const part = screen.getByLabelText<HTMLSelectElement>("Part");
+    // Quiet (part 2) is empty here, so it is not listed.
+    expect(Array.from(part.options).map((o) => o.textContent)).toEqual([
+      "All parts",
+      "Dates",
+      "auto: part 1",
+    ]);
+    const brain = () => screen.getByTestId("brain").dataset;
+    fireEvent.change(part, { target: { value: "1" } });
+    expect(brain().pinnedPart).toBe("1");
+    fireEvent.change(screen.getByLabelText("Show block"), {
+      target: { value: "0" },
+    });
+    expect(brain().showBlock).toBe("0");
+    expect(brain().pinnedPart).toBe("null");
+    expect(part.value).toBe("");
+    fireEvent.change(part, { target: { value: "0" } });
+    expect(brain().pinnedPart).toBe("0");
+    expect(brain().showBlock).toBe("null");
+    fireEvent.change(part, { target: { value: "" } });
+    expect(brain().pinnedPart).toBe("null");
+    webgl.ok = false;
   });
 });

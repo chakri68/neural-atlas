@@ -62,6 +62,7 @@ function View() {
           onOpen={pickFile}
           note={session.note}
           fromLab={session.fromLab}
+          mapSource={session.mapSource}
           onError={(e) => failSession(e, undefined, session.provider)}
         />
       );

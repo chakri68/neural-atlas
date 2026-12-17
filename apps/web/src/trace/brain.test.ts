@@ -181,3 +181,73 @@ describe("summary digest", () => {
     );
   });
 });
+
+describe("getPartActivity", () => {
+  const req = (
+    position: number,
+    partOf: Uint8Array,
+    parts: number,
+    extra = {},
+  ) => ({
+    kind: KIND,
+    position,
+    transform: "linear" as const,
+    partOf,
+    parts,
+    ...extra,
+  });
+
+  it("is the mean transformed value per part, NaN for a part with no members", async () => {
+    const { p, summary } = await opened();
+    const width = summary.manifest.model.intermediate_size;
+    const position = 4;
+    // Part 0: even neurons of layer 0; part 1: everything else; part 2: nobody.
+    const partOf = new Uint8Array(3 * width);
+    for (let i = 0; i < partOf.length; i++)
+      partOf[i] = i < width && i % 2 === 0 ? 0 : 1;
+    const sums = [0, 0];
+    const counts = [0, 0];
+    const layers = summary.stats.kinds[KIND]!.layers;
+    for (let layer = 0; layer < 3; layer++) {
+      const pct = layers.find((l) => l.layer === layer)!;
+      const scale = (pct.percentiles_content ?? pct.percentiles_all)[6]!;
+      for (let unit = 0; unit < width; unit++) {
+        const a = await p.getActivation({ kind: KIND, layer, unit, position });
+        if (!("value" in a)) throw new Error("not recorded");
+        const part = partOf[layer * width + unit]!;
+        sums[part]! += Math.min(Math.abs(a.value) / scale, 1);
+        counts[part]!++;
+      }
+    }
+    const r = await p.getPartActivity(req(position, partOf, 3));
+    expect(r).toBeInstanceOf(Float32Array);
+    expect(r).toHaveLength(3);
+    expect(r[0]).toBeCloseTo(sums[0]! / counts[0]!, 4);
+    expect(r[1]).toBeCloseTo(sums[1]! / counts[1]!, 4);
+    expect(Number.isNaN(r[2]!)).toBe(true);
+  });
+
+  it("is NaN for a part whose members were not recorded at that position", async () => {
+    const { p, summary } = await opened();
+    const last = summary.tokens.length - 1;
+    expect(summary.tokens[last]!.recorded).toBe(false);
+    const partOf = new Uint8Array(3 * 48);
+    const r = await p.getPartActivity(req(last, partOf, 1));
+    expect(Number.isNaN(r[0]!)).toBe(true);
+  });
+
+  it("rejects a partOf that does not cover every neuron", async () => {
+    const { p } = await opened();
+    await expect(
+      p.getPartActivity(req(4, new Uint8Array(10), 2)),
+    ).rejects.toThrow();
+  });
+
+  it("is abortable", async () => {
+    const { p } = await opened();
+    const ac = new AbortController();
+    const r = p.getPartActivity(req(4, new Uint8Array(3 * 48), 1), ac.signal);
+    ac.abort();
+    await expect(r).rejects.toMatchObject({ name: "AbortError" });
+  });
+});

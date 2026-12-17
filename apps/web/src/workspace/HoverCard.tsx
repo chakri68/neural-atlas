@@ -1,4 +1,6 @@
 import type { HoverCell } from "../atlas/AtlasCanvas";
+import { hoverPartLines } from "../brain/parts";
+import type { NatlasMap } from "../brain/mapFile";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { blockName, formatValue } from "./format";
 import { tokenText } from "./tokenText";
@@ -10,6 +12,8 @@ export interface HoverCardProps {
   kind: string;
   position: number;
   hover: HoverCell;
+  /** The map that applies, if any: adds the neuron's part and block. */
+  map?: NatlasMap | null;
 }
 
 export function HoverCard({
@@ -18,6 +22,7 @@ export function HoverCard({
   kind,
   position,
   hover,
+  map,
 }: HoverCardProps) {
   const unit = "unit" in hover ? hover.unit : null;
   const act = useActivation(
@@ -55,10 +60,17 @@ export function HoverCard({
         : `RMS ${formatValue(rms).slice(1)}`;
   }
   const muted = body === "Not recorded";
+  const partLines =
+    map && unit !== null && hover.pooled === undefined
+      ? hoverPartLines(map, hover.layer, unit)
+      : [];
   return (
     <div className="hover-card" role="tooltip">
       <span className="accent">{title}</span>
       <span className={muted ? "muted" : undefined}>{body}</span>
+      {partLines.map((l) => (
+        <span key={l}>{l}</span>
+      ))}
     </div>
   );
 }

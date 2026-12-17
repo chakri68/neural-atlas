@@ -1,0 +1,3134 @@
+[
+ {
+  "id": "arithmetic-01",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is 47 plus 38?"
+ },
+ {
+  "id": "arithmetic-02",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Compute 12 times 15 and show your steps."
+ },
+ {
+  "id": "arithmetic-03",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "If a train travels 60 miles per hour for 2.5 hours, how far does it go?"
+ },
+ {
+  "id": "arithmetic-04",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Subtract 189 from 500."
+ },
+ {
+  "id": "arithmetic-05",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is a quarter of 360?"
+ },
+ {
+  "id": "arithmetic-06",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Divide 144 by 12, then add 7 to the result."
+ },
+ {
+  "id": "arithmetic-07",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "I bought three notebooks at $4.25 each. What is the total cost?"
+ },
+ {
+  "id": "arithmetic-08",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Is 91 a prime number?"
+ },
+ {
+  "id": "arithmetic-09",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Solve for x: 3x + 7 = 28."
+ },
+ {
+  "id": "arithmetic-10",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is 15% of 240?"
+ },
+ {
+  "id": "arithmetic-11",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Round 3.14159 to two decimal places."
+ },
+ {
+  "id": "arithmetic-12",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Add the fractions 1/3 and 2/5."
+ },
+ {
+  "id": "arithmetic-13",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is 2 to the power of 10?"
+ },
+ {
+  "id": "arithmetic-14",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Work out the square root of 169."
+ },
+ {
+  "id": "arithmetic-15",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "A rectangle is 8 cm by 13 cm. What is its area?"
+ },
+ {
+  "id": "arithmetic-16",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Multiply 23 by 17 without a calculator and explain how."
+ },
+ {
+  "id": "arithmetic-17",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is the sum of all whole numbers from 1 to 100?"
+ },
+ {
+  "id": "arithmetic-18",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "If I split a 96 dollar bill among 4 friends, how much does each pay?"
+ },
+ {
+  "id": "arithmetic-19",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Convert 0.375 to a fraction in lowest terms."
+ },
+ {
+  "id": "arithmetic-20",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is the average of 12, 18, 25 and 41?"
+ },
+ {
+  "id": "arithmetic-21",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Tell me what 1,000 minus 357 equals."
+ },
+ {
+  "id": "arithmetic-22",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is the remainder when 85 is divided by 9?"
+ },
+ {
+  "id": "arithmetic-23",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "A shirt costs 40 dollars and is 25 percent off. What is the sale price?"
+ },
+ {
+  "id": "arithmetic-24",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Simplify the expression 4(x + 3) - 2x."
+ },
+ {
+  "id": "arithmetic-25",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "How many minutes are in 3.5 hours?"
+ },
+ {
+  "id": "arithmetic-26",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is the greatest common divisor of 48 and 180?"
+ },
+ {
+  "id": "arithmetic-27",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Estimate 498 times 21 in your head."
+ },
+ {
+  "id": "arithmetic-28",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Which is larger, 7/8 or 5/6?"
+ },
+ {
+  "id": "arithmetic-29",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "My recipe needs 2/3 cup of sugar and I want to triple it. How much sugar is that?"
+ },
+ {
+  "id": "arithmetic-30",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is negative 6 times negative 9?"
+ },
+ {
+  "id": "arithmetic-31",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "The perimeter of a square is 52 meters. How long is each side?"
+ },
+ {
+  "id": "arithmetic-32",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Calculate 9 factorial divided by 7 factorial."
+ },
+ {
+  "id": "arithmetic-33",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "A tank holds 250 liters and leaks 3 liters an hour. How long until it is empty?"
+ },
+ {
+  "id": "arithmetic-34",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is 0.2 plus 0.35?"
+ },
+ {
+  "id": "arithmetic-35",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Find the median of 3, 9, 4, 12, 7."
+ },
+ {
+  "id": "arithmetic-36",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "If two pencils cost 90 cents, how much do eleven cost?"
+ },
+ {
+  "id": "arithmetic-37",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Express 7 over 20 as a percentage."
+ },
+ {
+  "id": "arithmetic-38",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "What is 6 cubed minus 5 squared?"
+ },
+ {
+  "id": "arithmetic-39",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Add 1,296 and 874 and check your answer."
+ },
+ {
+  "id": "arithmetic-40",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Twelve eggs are in a carton and I have 7 cartons. How many eggs is that?"
+ },
+ {
+  "id": "arithmetic-41",
+  "tags": [
+   "arithmetic"
+  ],
+  "prompt": "Compute the area of a circle with radius 5, using 3.14 for pi."
+ },
+ {
+  "id": "arithmetic-42",
+  "tags": [
+   "arithmetic",
+   "science"
+  ],
+  "prompt": "If a car uses 6 liters of fuel per 100 km, how much does a 350 km trip burn?"
+ },
+ {
+  "id": "code-01",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a Python function that returns the n-th Fibonacci number."
+ },
+ {
+  "id": "code-02",
+  "tags": [
+   "code"
+  ],
+  "prompt": "How do I reverse a string in JavaScript?"
+ },
+ {
+  "id": "code-03",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Explain what this does: for i in range(10): print(i * i)"
+ },
+ {
+  "id": "code-04",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a SQL query that selects the ten most recent orders from an orders table."
+ },
+ {
+  "id": "code-05",
+  "tags": [
+   "code"
+  ],
+  "prompt": "What is the difference between a list and a tuple in Python?"
+ },
+ {
+  "id": "code-06",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Fix the bug: def add(a, b): return a - b"
+ },
+ {
+  "id": "code-07",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Show me a bash one-liner that counts lines in every .txt file in a folder."
+ },
+ {
+  "id": "code-08",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a Rust function that checks whether a number is even."
+ },
+ {
+  "id": "code-09",
+  "tags": [
+   "code"
+  ],
+  "prompt": "How do I read a CSV file with pandas?"
+ },
+ {
+  "id": "code-10",
+  "tags": [
+   "code"
+  ],
+  "prompt": "What does the git command \"git rebase -i HEAD~3\" do?"
+ },
+ {
+  "id": "code-11",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Give me a regular expression that matches a US phone number."
+ },
+ {
+  "id": "code-12",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Implement binary search in C."
+ },
+ {
+  "id": "code-13",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Why does my React component re-render every time the parent updates?"
+ },
+ {
+  "id": "code-14",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a Python class for a stack with push, pop and peek."
+ },
+ {
+  "id": "code-15",
+  "tags": [
+   "code"
+  ],
+  "prompt": "What is a closure in JavaScript? Include a short example."
+ },
+ {
+  "id": "code-16",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Convert this loop into a list comprehension: result = []; for x in xs: result.append(x * 2)"
+ },
+ {
+  "id": "code-17",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Explain Big O notation using a sorting example."
+ },
+ {
+  "id": "code-18",
+  "tags": [
+   "code"
+  ],
+  "prompt": "How do I make an HTTP GET request in Go?"
+ },
+ {
+  "id": "code-19",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a CSS rule that centers a div horizontally and vertically."
+ },
+ {
+  "id": "code-20",
+  "tags": [
+   "code"
+  ],
+  "prompt": "What is the purpose of the \"async\" keyword in TypeScript?"
+ },
+ {
+  "id": "code-21",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a unit test in pytest for a function called slugify."
+ },
+ {
+  "id": "code-22",
+  "tags": [
+   "code"
+  ],
+  "prompt": "I get \"IndexError: list index out of range\". What usually causes it?"
+ },
+ {
+  "id": "code-23",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a Dockerfile for a small Flask app."
+ },
+ {
+  "id": "code-24",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Explain the difference between == and === in JavaScript."
+ },
+ {
+  "id": "code-25",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Show how to merge two dictionaries in Python."
+ },
+ {
+  "id": "code-26",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a Java method that checks if a string is a palindrome."
+ },
+ {
+  "id": "code-27",
+  "tags": [
+   "code"
+  ],
+  "prompt": "What does the HTML tag <canvas> do?"
+ },
+ {
+  "id": "code-28",
+  "tags": [
+   "code"
+  ],
+  "prompt": "How can I remove duplicates from an array in JavaScript?"
+ },
+ {
+  "id": "code-29",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a recursive function to compute the factorial of n in Haskell."
+ },
+ {
+  "id": "code-30",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Explain what a mutex is and when to use one."
+ },
+ {
+  "id": "code-31",
+  "tags": [
+   "code"
+  ],
+  "prompt": "def greet(name):\n    return f\"Hello, {name}!\"\n\nWhat does greet(\"Ada\") return?"
+ },
+ {
+  "id": "code-32",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Give me a jq command that extracts the \"id\" field from every object in an array."
+ },
+ {
+  "id": "code-33",
+  "tags": [
+   "code"
+  ],
+  "prompt": "What is dependency injection, in one paragraph?"
+ },
+ {
+  "id": "code-34",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Refactor this nested if statement into early returns."
+ },
+ {
+  "id": "code-35",
+  "tags": [
+   "code"
+  ],
+  "prompt": "How do I undo my last commit but keep the changes?"
+ },
+ {
+  "id": "code-36",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a function in Python that flattens a nested list."
+ },
+ {
+  "id": "code-37",
+  "tags": [
+   "code"
+  ],
+  "prompt": "What is the time complexity of inserting into a hash map?"
+ },
+ {
+  "id": "code-38",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Write a small shell script that backs up a directory to a tarball with today's date."
+ },
+ {
+  "id": "code-39",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Explain how a linked list differs from an array."
+ },
+ {
+  "id": "code-40",
+  "tags": [
+   "code"
+  ],
+  "prompt": "Show me how to define an enum in Rust with a match expression."
+ },
+ {
+  "id": "code-41",
+  "tags": [
+   "code",
+   "lists-formatting"
+  ],
+  "prompt": "Return a JSON object with the keys name, age and city for a fictional person."
+ },
+ {
+  "id": "code-42",
+  "tags": [
+   "code",
+   "science"
+  ],
+  "prompt": "Write a Python snippet that simulates a ball dropping under gravity for 5 seconds."
+ },
+ {
+  "id": "geography-01",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the capital of Australia?"
+ },
+ {
+  "id": "geography-02",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Which river flows through Cairo?"
+ },
+ {
+  "id": "geography-03",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Name the five largest countries by land area."
+ },
+ {
+  "id": "geography-04",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Where is Mount Kilimanjaro, and how tall is it?"
+ },
+ {
+  "id": "geography-05",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What countries border Switzerland?"
+ },
+ {
+  "id": "geography-06",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Describe the climate of the Sahara desert."
+ },
+ {
+  "id": "geography-07",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Which ocean lies between Africa and Australia?"
+ },
+ {
+  "id": "geography-08",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the longest river in South America?"
+ },
+ {
+  "id": "geography-09",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Tell me about the geography of Iceland."
+ },
+ {
+  "id": "geography-10",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Is Istanbul in Europe or Asia?"
+ },
+ {
+  "id": "geography-11",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the smallest country in the world?"
+ },
+ {
+  "id": "geography-12",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Which US state has the most coastline?"
+ },
+ {
+  "id": "geography-13",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Where are the Himalayas located?"
+ },
+ {
+  "id": "geography-14",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the capital of Canada, and which province is it in?"
+ },
+ {
+  "id": "geography-15",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "List the countries that make up Scandinavia."
+ },
+ {
+  "id": "geography-16",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "How many time zones does Russia span?"
+ },
+ {
+  "id": "geography-17",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Which lake is the deepest in the world?"
+ },
+ {
+  "id": "geography-18",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Name three cities on the Danube."
+ },
+ {
+  "id": "geography-19",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What separates Spain from Morocco?"
+ },
+ {
+  "id": "geography-20",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Where is the Great Barrier Reef?"
+ },
+ {
+  "id": "geography-21",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Explain why the Netherlands is so low-lying."
+ },
+ {
+  "id": "geography-22",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the highest mountain in North America?"
+ },
+ {
+  "id": "geography-23",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Which country has the most islands?"
+ },
+ {
+  "id": "geography-24",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Describe where the Amazon rainforest is found."
+ },
+ {
+  "id": "geography-25",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the largest desert in Asia?"
+ },
+ {
+  "id": "geography-26",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Which African country has Addis Ababa as its capital?"
+ },
+ {
+  "id": "geography-27",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Point out the main islands of Japan."
+ },
+ {
+  "id": "geography-28",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Where does the Mississippi River empty into the sea?"
+ },
+ {
+  "id": "geography-29",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the population of Tokyo, roughly?"
+ },
+ {
+  "id": "geography-30",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Which continent is Greenland part of, geographically?"
+ },
+ {
+  "id": "geography-31",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "How far is the equator from the North Pole?"
+ },
+ {
+  "id": "geography-32",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Tell me about the Andes mountain range."
+ },
+ {
+  "id": "geography-33",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the capital of Brazil? Many people guess Rio."
+ },
+ {
+  "id": "geography-34",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Where is Patagonia?"
+ },
+ {
+  "id": "geography-35",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Which sea is the saltiest?"
+ },
+ {
+  "id": "geography-36",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "Name the countries that touch the Mediterranean on its southern shore."
+ },
+ {
+  "id": "geography-37",
+  "tags": [
+   "geography"
+  ],
+  "prompt": "What is the capital of New Zealand?"
+ },
+ {
+  "id": "geography-38",
+  "tags": [
+   "geography",
+   "dates-time"
+  ],
+  "prompt": "Which time zone is Sydney in, and how far ahead of London is it?"
+ },
+ {
+  "id": "geography-39",
+  "tags": [
+   "geography",
+   "names-people"
+  ],
+  "prompt": "Which explorer first sailed around the southern tip of Africa?"
+ },
+ {
+  "id": "french-01",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Quelle est la capitale de la France ?"
+ },
+ {
+  "id": "french-02",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Comment dit-on \"good morning\" en français ?"
+ },
+ {
+  "id": "french-03",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Je voudrais un croissant et un café, s'il vous plaît."
+ },
+ {
+  "id": "french-04",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Peux-tu m'expliquer la différence entre \"tu\" et \"vous\" ?"
+ },
+ {
+  "id": "french-05",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Il fait très froid à Paris en janvier."
+ },
+ {
+  "id": "french-06",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Où est la gare la plus proche ?"
+ },
+ {
+  "id": "french-07",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Mon frère habite à Lyon depuis dix ans."
+ },
+ {
+  "id": "french-08",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Quel temps fait-il aujourd'hui à Marseille ?"
+ },
+ {
+  "id": "french-09",
+  "tags": [
+   "french"
+  ],
+  "prompt": "J'ai oublié mon parapluie dans le train."
+ },
+ {
+  "id": "french-10",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Écris-moi un court poème sur l'automne."
+ },
+ {
+  "id": "french-11",
+  "tags": [
+   "french"
+  ],
+  "prompt": "La bibliothèque ferme à dix-huit heures."
+ },
+ {
+  "id": "french-12",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Nous allons au cinéma ce soir, veux-tu venir avec nous ?"
+ },
+ {
+  "id": "french-13",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Qu'est-ce que tu as mangé au déjeuner ?"
+ },
+ {
+  "id": "french-14",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Le chat dort sur le canapé depuis ce matin."
+ },
+ {
+  "id": "french-15",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Explique-moi comment fonctionne un moteur à explosion."
+ },
+ {
+  "id": "french-16",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Elle apprend l'anglais parce qu'elle veut voyager en Écosse."
+ },
+ {
+  "id": "french-17",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Combien coûte un billet pour Bordeaux ?"
+ },
+ {
+  "id": "french-18",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Les enfants jouent dans le jardin pendant que la soupe cuit."
+ },
+ {
+  "id": "french-19",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Traduis en anglais : « La vie est belle. »"
+ },
+ {
+  "id": "french-20",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Je suis désolé, je n'ai pas compris votre question."
+ },
+ {
+  "id": "french-21",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Quels sont les ingrédients d'une ratatouille ?"
+ },
+ {
+  "id": "french-22",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Mes grands-parents vivent à la campagne près de Tours."
+ },
+ {
+  "id": "french-23",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Pourriez-vous m'indiquer le chemin vers la cathédrale ?"
+ },
+ {
+  "id": "french-24",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Aujourd'hui, c'est mon anniversaire et je suis très content."
+ },
+ {
+  "id": "french-25",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Il faut que je finisse ce rapport avant lundi."
+ },
+ {
+  "id": "french-26",
+  "tags": [
+   "french"
+  ],
+  "prompt": "La Révolution française a commencé en 1789."
+ },
+ {
+  "id": "french-27",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Donne-moi trois conseils pour bien dormir."
+ },
+ {
+  "id": "french-28",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Ce livre est plus intéressant que le film."
+ },
+ {
+  "id": "french-29",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Il pleut des cordes, reste à la maison !"
+ },
+ {
+  "id": "french-30",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Je cherche un appartement de deux chambres près du métro."
+ },
+ {
+  "id": "french-31",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Conjugue le verbe « aller » au présent."
+ },
+ {
+  "id": "french-32",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Le fromage et le pain sont sur la table."
+ },
+ {
+  "id": "french-33",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Nous avons visité le musée du Louvre en famille."
+ },
+ {
+  "id": "french-34",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Pourquoi le ciel est-il bleu ?"
+ },
+ {
+  "id": "french-35",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Mon ordinateur ne s'allume plus, que dois-je faire ?"
+ },
+ {
+  "id": "french-36",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Elle chante dans une chorale tous les mercredis soir."
+ },
+ {
+  "id": "french-37",
+  "tags": [
+   "french"
+  ],
+  "prompt": "Le train de Genève part à neuf heures quinze."
+ },
+ {
+  "id": "french-38",
+  "tags": [
+   "french",
+   "dialogue"
+  ],
+  "prompt": "— Bonjour madame, vous désirez ? — Une baguette, s'il vous plaît."
+ },
+ {
+  "id": "french-39",
+  "tags": [
+   "french",
+   "emotion"
+  ],
+  "prompt": "J'ai tellement peur de l'examen de demain que je n'arrive pas à manger."
+ },
+ {
+  "id": "french-40",
+  "tags": [
+   "french",
+   "dates-time"
+  ],
+  "prompt": "Rendez-vous le quatorze juillet à midi devant la mairie."
+ },
+ {
+  "id": "french-41",
+  "tags": [
+   "french",
+   "science"
+  ],
+  "prompt": "Les plantes transforment la lumière du soleil en énergie grâce à la photosynthèse."
+ },
+ {
+  "id": "spanish-01",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "¿Cuál es la capital de España?"
+ },
+ {
+  "id": "spanish-02",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "¿Cómo se dice \"thank you very much\" en español?"
+ },
+ {
+  "id": "spanish-03",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Quisiera una mesa para cuatro personas, por favor."
+ },
+ {
+  "id": "spanish-04",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Mi hermana vive en Buenos Aires desde hace cinco años."
+ },
+ {
+  "id": "spanish-05",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Hoy hace mucho calor en Sevilla."
+ },
+ {
+  "id": "spanish-06",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "¿Dónde está la estación de autobuses?"
+ },
+ {
+  "id": "spanish-07",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Escríbeme un poema corto sobre el mar."
+ },
+ {
+  "id": "spanish-08",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Los niños juegan al fútbol en el parque después de la escuela."
+ },
+ {
+  "id": "spanish-09",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Necesito comprar pan, leche y tomates en el mercado."
+ },
+ {
+  "id": "spanish-10",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "¿Puedes explicarme la diferencia entre \"ser\" y \"estar\"?"
+ },
+ {
+  "id": "spanish-11",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "El museo del Prado abre a las diez de la mañana."
+ },
+ {
+  "id": "spanish-12",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Mañana vamos a la playa si no llueve."
+ },
+ {
+  "id": "spanish-13",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Perdón, no entendí lo que dijo. ¿Puede repetirlo?"
+ },
+ {
+  "id": "spanish-14",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "La abuela prepara una paella deliciosa todos los domingos."
+ },
+ {
+  "id": "spanish-15",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Estoy aprendiendo a tocar la guitarra con un video de internet."
+ },
+ {
+  "id": "spanish-16",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "¿Cuánto cuesta un billete de tren a Valencia?"
+ },
+ {
+  "id": "spanish-17",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Conjuga el verbo \"hablar\" en pretérito."
+ },
+ {
+  "id": "spanish-18",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Mi perro se escapó ayer y todavía no lo encontramos."
+ },
+ {
+  "id": "spanish-19",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Traduce al inglés: \"El tiempo es oro.\""
+ },
+ {
+  "id": "spanish-20",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Las montañas de los Andes son muy altas y frías."
+ },
+ {
+  "id": "spanish-21",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Dame tres consejos para estudiar mejor."
+ },
+ {
+  "id": "spanish-22",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "La reunión empieza a las tres y termina a las cinco."
+ },
+ {
+  "id": "spanish-23",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Quiero reservar una habitación doble con vista al mar."
+ },
+ {
+  "id": "spanish-24",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "¿Qué ingredientes lleva la tortilla de patatas?"
+ },
+ {
+  "id": "spanish-25",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Ellos construyeron una casa pequeña cerca del río."
+ },
+ {
+  "id": "spanish-26",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "El libro que me prestaste es más largo de lo que pensaba."
+ },
+ {
+  "id": "spanish-27",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Me duele la cabeza desde esta mañana, creo que necesito descansar."
+ },
+ {
+  "id": "spanish-28",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "En México celebran el Día de Muertos a principios de noviembre."
+ },
+ {
+  "id": "spanish-29",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Mi computadora está muy lenta, ¿qué puedo hacer?"
+ },
+ {
+  "id": "spanish-30",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "La profesora nos pidió que escribiéramos un ensayo sobre la historia."
+ },
+ {
+  "id": "spanish-31",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "¿Por qué las estrellas brillan de noche?"
+ },
+ {
+  "id": "spanish-32",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Cada verano visitamos a mis primos en Lima."
+ },
+ {
+  "id": "spanish-33",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "El médico dijo que debo caminar treinta minutos al día."
+ },
+ {
+  "id": "spanish-34",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Anoche soñé que volaba sobre una ciudad enorme."
+ },
+ {
+  "id": "spanish-35",
+  "tags": [
+   "spanish"
+  ],
+  "prompt": "Esta canción me hace recordar a mi infancia."
+ },
+ {
+  "id": "spanish-36",
+  "tags": [
+   "spanish",
+   "emotion"
+  ],
+  "prompt": "Estoy tan feliz que no puedo dejar de sonreír."
+ },
+ {
+  "id": "spanish-37",
+  "tags": [
+   "spanish",
+   "dialogue"
+  ],
+  "prompt": "—Buenos días, ¿qué desea? —Un café con leche, por favor."
+ },
+ {
+  "id": "spanish-38",
+  "tags": [
+   "spanish",
+   "dates-time"
+  ],
+  "prompt": "La fiesta es el veinticinco de diciembre a las ocho de la noche."
+ },
+ {
+  "id": "spanish-39",
+  "tags": [
+   "spanish",
+   "geography"
+  ],
+  "prompt": "El río Amazonas atraviesa Brasil, Perú y Colombia."
+ },
+ {
+  "id": "emotion-01",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I just got the job I wanted and I can't stop smiling."
+ },
+ {
+  "id": "emotion-02",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I feel so lonely since I moved to this new city."
+ },
+ {
+  "id": "emotion-03",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Why do I get anxious before every presentation?"
+ },
+ {
+  "id": "emotion-04",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "My best friend forgot my birthday and it really hurt."
+ },
+ {
+  "id": "emotion-05",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I'm furious that the airline lost my luggage again."
+ },
+ {
+  "id": "emotion-06",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Everything feels heavy lately and I don't know why."
+ },
+ {
+  "id": "emotion-07",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "She burst into tears of joy when she saw her family at the airport."
+ },
+ {
+  "id": "emotion-08",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "How can I stop feeling guilty about saying no?"
+ },
+ {
+  "id": "emotion-09",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I am terrified of what the test results will say."
+ },
+ {
+  "id": "emotion-10",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Describe the feeling of nostalgia in a few sentences."
+ },
+ {
+  "id": "emotion-11",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "He was so embarrassed that his face turned bright red."
+ },
+ {
+  "id": "emotion-12",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I'm really proud of my little sister for finishing the marathon."
+ },
+ {
+  "id": "emotion-13",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Tell me something that will cheer me up, I had an awful day."
+ },
+ {
+  "id": "emotion-14",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "The silence after the argument felt unbearable."
+ },
+ {
+  "id": "emotion-15",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I am grateful for everyone who helped me through this year."
+ },
+ {
+  "id": "emotion-16",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Why do I feel jealous when my friends succeed?"
+ },
+ {
+  "id": "emotion-17",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I miss my grandmother so much it aches."
+ },
+ {
+  "id": "emotion-18",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "It's frustrating when nobody listens to a word I say."
+ },
+ {
+  "id": "emotion-19",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I'm so excited for the trip that I can barely sleep!"
+ },
+ {
+  "id": "emotion-20",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "How do you cope with grief after losing a pet?"
+ },
+ {
+  "id": "emotion-21",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "The little boy was delighted by the sparkling fireworks."
+ },
+ {
+  "id": "emotion-22",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I feel numb, like nothing matters anymore."
+ },
+ {
+  "id": "emotion-23",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "She trembled with dread as the footsteps came closer."
+ },
+ {
+  "id": "emotion-24",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Is it normal to feel disappointed after getting what I wanted?"
+ },
+ {
+  "id": "emotion-25",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "He felt a calm contentment watching the rain from the porch."
+ },
+ {
+  "id": "emotion-26",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I'm overwhelmed by how much I have to do this week."
+ },
+ {
+  "id": "emotion-27",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "What's a gentle way to tell someone I'm hurt?"
+ },
+ {
+  "id": "emotion-28",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I can't believe how rude he was to me, I'm still shaking with anger."
+ },
+ {
+  "id": "emotion-29",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Writing about my fears helps me feel lighter."
+ },
+ {
+  "id": "emotion-30",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I felt a rush of relief when the plane finally landed."
+ },
+ {
+  "id": "emotion-31",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Describe what heartbreak feels like without using the word sad."
+ },
+ {
+  "id": "emotion-32",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "My heart swells whenever my kids laugh together."
+ },
+ {
+  "id": "emotion-33",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I'm worried that I'm not good enough for this role."
+ },
+ {
+  "id": "emotion-34",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "The thought of leaving home fills me with both hope and sorrow."
+ },
+ {
+  "id": "emotion-35",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "Thank you so much, that made me incredibly happy."
+ },
+ {
+  "id": "emotion-36",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "She sighed wearily, too tired even to be upset."
+ },
+ {
+  "id": "emotion-37",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "I'm ashamed of how I behaved at the party."
+ },
+ {
+  "id": "emotion-38",
+  "tags": [
+   "emotion"
+  ],
+  "prompt": "He hugged his dog tightly and wept."
+ },
+ {
+  "id": "emotion-39",
+  "tags": [
+   "emotion",
+   "dialogue"
+  ],
+  "prompt": "\"I'm really sorry I yelled,\" he said quietly. \"I was scared.\""
+ },
+ {
+  "id": "emotion-40",
+  "tags": [
+   "emotion",
+   "dialogue"
+  ],
+  "prompt": "\"You never listen to me!\" she shouted, slamming the door."
+ },
+ {
+  "id": "emotion-41",
+  "tags": [
+   "emotion",
+   "names-people"
+  ],
+  "prompt": "Maria told me she was heartbroken when Daniel moved away."
+ },
+ {
+  "id": "dates-time-01",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "What day of the week was July 4, 1976?"
+ },
+ {
+  "id": "dates-time-02",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "How many days are there between March 3 and April 20?"
+ },
+ {
+  "id": "dates-time-03",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "If it is 3 pm in New York, what time is it in Tokyo?"
+ },
+ {
+  "id": "dates-time-04",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "My meeting is next Tuesday at 10:30 in the morning."
+ },
+ {
+  "id": "dates-time-05",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "When did World War II end?"
+ },
+ {
+  "id": "dates-time-06",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Is 2100 a leap year?"
+ },
+ {
+  "id": "dates-time-07",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "The deadline is December 31st at midnight."
+ },
+ {
+  "id": "dates-time-08",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "How many weeks are left until the end of the year?"
+ },
+ {
+  "id": "dates-time-09",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Convert 14:45 to the 12-hour clock."
+ },
+ {
+  "id": "dates-time-10",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "I was born on 9 October 1993. How old am I in days, roughly?"
+ },
+ {
+  "id": "dates-time-11",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "What happened on January 1, 2000?"
+ },
+ {
+  "id": "dates-time-12",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Schedule a call for Friday at 4 pm and remind me an hour before."
+ },
+ {
+  "id": "dates-time-13",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "The train departs at 07:20 and arrives at 11:05. How long is the trip?"
+ },
+ {
+  "id": "dates-time-14",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "What month comes after September, and how many days does it have?"
+ },
+ {
+  "id": "dates-time-15",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "In what year did humans first land on the Moon?"
+ },
+ {
+  "id": "dates-time-16",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Our anniversary is on the 12th of May every year."
+ },
+ {
+  "id": "dates-time-17",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "How long ago was the year 1066, as of today?"
+ },
+ {
+  "id": "dates-time-18",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "What is the date three weeks from March 14?"
+ },
+ {
+  "id": "dates-time-19",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "The store opens at 9 am on weekdays and 11 am on Sundays."
+ },
+ {
+  "id": "dates-time-20",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Which comes first, the winter solstice or the new year?"
+ },
+ {
+  "id": "dates-time-21",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "It has been two hours and fifteen minutes since lunch."
+ },
+ {
+  "id": "dates-time-22",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Write today's date in ISO format."
+ },
+ {
+  "id": "dates-time-23",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "The conference runs from Monday, June 3 to Thursday, June 6."
+ },
+ {
+  "id": "dates-time-24",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "How many seconds are in a day?"
+ },
+ {
+  "id": "dates-time-25",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Last Thursday I finished the report; tomorrow I start the next one."
+ },
+ {
+  "id": "dates-time-26",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "When is the next full moon after the first of the month?"
+ },
+ {
+  "id": "dates-time-27",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "What were the dates of the French Revolution?"
+ },
+ {
+  "id": "dates-time-28",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "We landed at 6:50 in the evening, local time."
+ },
+ {
+  "id": "dates-time-29",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Is it too late to call at 22:30?"
+ },
+ {
+  "id": "dates-time-30",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "My flight leaves on the 3rd of August at 5:15 am."
+ },
+ {
+  "id": "dates-time-31",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "How many leap days have there been since 1900?"
+ },
+ {
+  "id": "dates-time-32",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "In the 1990s, which year did the web become popular?"
+ },
+ {
+  "id": "dates-time-33",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "It was a Sunday afternoon in late October, around half past three."
+ },
+ {
+  "id": "dates-time-34",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Subtract 45 minutes from 1:20 pm."
+ },
+ {
+  "id": "dates-time-35",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "The library is closed from noon until 2 pm for lunch."
+ },
+ {
+  "id": "dates-time-36",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Which century does the year 1850 belong to?"
+ },
+ {
+  "id": "dates-time-37",
+  "tags": [
+   "dates-time"
+  ],
+  "prompt": "Plan a weekly schedule with study blocks every morning from 8 to 10."
+ },
+ {
+  "id": "dates-time-38",
+  "tags": [
+   "dates-time",
+   "lists-formatting"
+  ],
+  "prompt": "Make a timeline of the main events of the 1969 Apollo 11 mission."
+ },
+ {
+  "id": "dates-time-39",
+  "tags": [
+   "dates-time",
+   "names-people"
+  ],
+  "prompt": "Napoleon was born in 1769 and died in 1821. How old was he?"
+ },
+ {
+  "id": "lists-formatting-01",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Give me a bulleted list of five healthy breakfast ideas."
+ },
+ {
+  "id": "lists-formatting-02",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Make a numbered list of the steps to brew a good cup of tea."
+ },
+ {
+  "id": "lists-formatting-03",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Create a markdown table comparing cats and dogs as pets."
+ },
+ {
+  "id": "lists-formatting-04",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "List three pros and three cons of working from home."
+ },
+ {
+  "id": "lists-formatting-05",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Format this as a checklist: passport, tickets, charger, umbrella."
+ },
+ {
+  "id": "lists-formatting-06",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Summarize the plot of Cinderella in exactly four bullet points."
+ },
+ {
+  "id": "lists-formatting-07",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Write a shopping list for a vegetarian lasagna."
+ },
+ {
+  "id": "lists-formatting-08",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Turn these notes into a tidy outline: intro, methods, results, discussion."
+ },
+ {
+  "id": "lists-formatting-09",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Give me a table with the columns Name, Role and Start Date for three imaginary employees."
+ },
+ {
+  "id": "lists-formatting-10",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "List the planets of the solar system in order from the Sun."
+ },
+ {
+  "id": "lists-formatting-11",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Make a packing list for a three-day hiking trip."
+ },
+ {
+  "id": "lists-formatting-12",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Write the agenda for a one-hour team meeting as numbered items."
+ },
+ {
+  "id": "lists-formatting-13",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Put these words in alphabetical order: pear, apple, mango, cherry."
+ },
+ {
+  "id": "lists-formatting-14",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Give me a two-column table of English words and their Spanish translations."
+ },
+ {
+  "id": "lists-formatting-15",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Explain how to bake bread in short, numbered steps."
+ },
+ {
+  "id": "lists-formatting-16",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Output a YAML list of four fruits."
+ },
+ {
+  "id": "lists-formatting-17",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "List ten names for a bakery, one per line."
+ },
+ {
+  "id": "lists-formatting-18",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Draft a bulleted summary of the benefits of regular exercise."
+ },
+ {
+  "id": "lists-formatting-19",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Rewrite this paragraph as a list of key takeaways."
+ },
+ {
+  "id": "lists-formatting-20",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Create a to-do list for moving into a new apartment."
+ },
+ {
+  "id": "lists-formatting-21",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Make a nested list of continents and two countries in each."
+ },
+ {
+  "id": "lists-formatting-22",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Give me a comma-separated list of primary colors."
+ },
+ {
+  "id": "lists-formatting-23",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Write a table of the first five square numbers with their roots."
+ },
+ {
+  "id": "lists-formatting-24",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "List the days of the week, each on its own line, with a bullet."
+ },
+ {
+  "id": "lists-formatting-25",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Break down a monthly budget into categories using a markdown table."
+ },
+ {
+  "id": "lists-formatting-26",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Produce a bulleted FAQ with three questions about password safety."
+ },
+ {
+  "id": "lists-formatting-27",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Give me the top five tips for public speaking as a numbered list."
+ },
+ {
+  "id": "lists-formatting-28",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Organize my reading list into fiction and nonfiction headings."
+ },
+ {
+  "id": "lists-formatting-29",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Enumerate the main parts of a flower with one short note each."
+ },
+ {
+  "id": "lists-formatting-30",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Write a recipe card with sections for Ingredients and Directions."
+ },
+ {
+  "id": "lists-formatting-31",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "List four ways to save energy at home, in bold followed by a short sentence."
+ },
+ {
+  "id": "lists-formatting-32",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Make a pros and cons table for electric cars."
+ },
+ {
+  "id": "lists-formatting-33",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Give me an outline for an essay about climate change."
+ },
+ {
+  "id": "lists-formatting-34",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Number the steps of changing a flat tire."
+ },
+ {
+  "id": "lists-formatting-35",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Present the seven colors of the rainbow as a bulleted list."
+ },
+ {
+  "id": "lists-formatting-36",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Make a bullet list of questions to ask in a job interview."
+ },
+ {
+  "id": "lists-formatting-37",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "Draw a simple ASCII table with three rows and two columns."
+ },
+ {
+  "id": "lists-formatting-38",
+  "tags": [
+   "lists-formatting"
+  ],
+  "prompt": "List five synonyms for \"happy\" separated by semicolons."
+ },
+ {
+  "id": "lists-formatting-39",
+  "tags": [
+   "lists-formatting",
+   "science"
+  ],
+  "prompt": "Make a table of the first ten elements with their symbols and atomic numbers."
+ },
+ {
+  "id": "lists-formatting-40",
+  "tags": [
+   "lists-formatting",
+   "geography"
+  ],
+  "prompt": "List the seven continents from largest to smallest."
+ },
+ {
+  "id": "science-01",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Why is the sky blue?"
+ },
+ {
+  "id": "science-02",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How does photosynthesis work?"
+ },
+ {
+  "id": "science-03",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is the difference between mass and weight?"
+ },
+ {
+  "id": "science-04",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Explain how vaccines train the immune system."
+ },
+ {
+  "id": "science-05",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What causes the seasons on Earth?"
+ },
+ {
+  "id": "science-06",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How do black holes form?"
+ },
+ {
+  "id": "science-07",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Describe the structure of a water molecule."
+ },
+ {
+  "id": "science-08",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is the speed of light, and why can't anything go faster?"
+ },
+ {
+  "id": "science-09",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How do tides work?"
+ },
+ {
+  "id": "science-10",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is DNA and what does it do?"
+ },
+ {
+  "id": "science-11",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Why do metals conduct electricity?"
+ },
+ {
+  "id": "science-12",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is the difference between weather and climate?"
+ },
+ {
+  "id": "science-13",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Explain natural selection with a simple example."
+ },
+ {
+  "id": "science-14",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How do airplanes stay in the air?"
+ },
+ {
+  "id": "science-15",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What happens inside a star to make it shine?"
+ },
+ {
+  "id": "science-16",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is an enzyme, and why is it important in digestion?"
+ },
+ {
+  "id": "science-17",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Why does ice float on water?"
+ },
+ {
+  "id": "science-18",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Explain plate tectonics in simple terms."
+ },
+ {
+  "id": "science-19",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is the greenhouse effect?"
+ },
+ {
+  "id": "science-20",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How does a battery store energy?"
+ },
+ {
+  "id": "science-21",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Describe the water cycle."
+ },
+ {
+  "id": "science-22",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is the periodic table, and how is it organized?"
+ },
+ {
+  "id": "science-23",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Why do we have different blood types?"
+ },
+ {
+  "id": "science-24",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How do bees communicate?"
+ },
+ {
+  "id": "science-25",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is entropy in physics?"
+ },
+ {
+  "id": "science-26",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Why is the ocean salty?"
+ },
+ {
+  "id": "science-27",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What does a mitochondrion do?"
+ },
+ {
+  "id": "science-28",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How does a rainbow form?"
+ },
+ {
+  "id": "science-29",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What are the three states of matter, plus plasma?"
+ },
+ {
+  "id": "science-30",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How do scientists measure the age of fossils?"
+ },
+ {
+  "id": "science-31",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Why do we dream when we sleep?"
+ },
+ {
+  "id": "science-32",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is the difference between an acid and a base?"
+ },
+ {
+  "id": "science-33",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Explain Newton's three laws of motion."
+ },
+ {
+  "id": "science-34",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How does the heart pump blood around the body?"
+ },
+ {
+  "id": "science-35",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Why does the Moon have phases?"
+ },
+ {
+  "id": "science-36",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is quantum entanglement, in plain language?"
+ },
+ {
+  "id": "science-37",
+  "tags": [
+   "science"
+  ],
+  "prompt": "How do plants know which way is up?"
+ },
+ {
+  "id": "science-38",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What makes lightning happen during a storm?"
+ },
+ {
+  "id": "science-39",
+  "tags": [
+   "science"
+  ],
+  "prompt": "What is CRISPR and why is it a big deal?"
+ },
+ {
+  "id": "science-40",
+  "tags": [
+   "science"
+  ],
+  "prompt": "Describe how sound travels through air."
+ },
+ {
+  "id": "science-41",
+  "tags": [
+   "science",
+   "names-people"
+  ],
+  "prompt": "What did Marie Curie discover about radioactivity?"
+ },
+ {
+  "id": "science-42",
+  "tags": [
+   "science",
+   "names-people"
+  ],
+  "prompt": "How did Darwin's voyage on the Beagle shape his ideas?"
+ },
+ {
+  "id": "dialogue-01",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Where were you last night?\" asked Tom. \"Out,\" said Anna. \"Out where?\""
+ },
+ {
+  "id": "dialogue-02",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "User: Hi there! Assistant: Hello, how can I help you today?"
+ },
+ {
+  "id": "dialogue-03",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Write a short conversation between a customer and a waiter about the daily special."
+ },
+ {
+  "id": "dialogue-04",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Do you think it'll rain?\" \"Probably. Bring a coat anyway.\""
+ },
+ {
+  "id": "dialogue-05",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Continue the dialogue: \"I have something to tell you,\" she whispered."
+ },
+ {
+  "id": "dialogue-06",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Write a funny exchange between two robots arguing about who is smarter."
+ },
+ {
+  "id": "dialogue-07",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "A: Did you finish the report? B: Almost, I just need to proof it."
+ },
+ {
+  "id": "dialogue-08",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Are we there yet?\" the kids chorused from the back seat."
+ },
+ {
+  "id": "dialogue-09",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Draft a phone call between someone returning a broken toaster and a store clerk."
+ },
+ {
+  "id": "dialogue-10",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Stop right there,\" said the guard. \"Nobody enters without a pass.\""
+ },
+ {
+  "id": "dialogue-11",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Create a dialogue where a teacher explains fractions to a curious student."
+ },
+ {
+  "id": "dialogue-12",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Is this seat taken?\" \"No, go ahead.\" \"Thanks, long day.\""
+ },
+ {
+  "id": "dialogue-13",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Write an interview between a journalist and an astronaut returning from orbit."
+ },
+ {
+  "id": "dialogue-14",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"I can't do this anymore,\" he muttered. \"Then don't,\" she answered."
+ },
+ {
+  "id": "dialogue-15",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Roleplay a pirate captain greeting a new crew member."
+ },
+ {
+  "id": "dialogue-16",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Q: What's your favorite season? A: Autumn, hands down."
+ },
+ {
+  "id": "dialogue-17",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"You look tired.\" \"Long night. The baby wouldn't sleep.\""
+ },
+ {
+  "id": "dialogue-18",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Write a text message thread between two friends planning a surprise party."
+ },
+ {
+  "id": "dialogue-19",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Table for two?\" the host asked. \"Yes, by the window if possible.\""
+ },
+ {
+  "id": "dialogue-20",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Write a debate between a cat and a dog about the best way to spend a Sunday."
+ },
+ {
+  "id": "dialogue-21",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"What do you mean, gone?\" Elena demanded. \"Gone as in vanished,\" he replied."
+ },
+ {
+  "id": "dialogue-22",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Player: Can I buy that sword? Shopkeeper: Only if you have fifty gold coins."
+ },
+ {
+  "id": "dialogue-23",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Sorry I'm late.\" \"It's fine, we just started.\""
+ },
+ {
+  "id": "dialogue-24",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Simulate a job interview where the candidate is nervous but trying hard."
+ },
+ {
+  "id": "dialogue-25",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Mom, can I stay up ten more minutes?\" \"Five, and not a second more.\""
+ },
+ {
+  "id": "dialogue-26",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Hello? Can you hear me?\" \"Barely, the line is terrible.\""
+ },
+ {
+  "id": "dialogue-27",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Write a short scene where two strangers share an umbrella and start chatting."
+ },
+ {
+  "id": "dialogue-28",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Doctor: How long have you had this cough? Patient: About two weeks now."
+ },
+ {
+  "id": "dialogue-29",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"That's not what I ordered!\" \"Let me fix that for you right away.\""
+ },
+ {
+  "id": "dialogue-30",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Write a tense negotiation between a hostage taker and a calm detective."
+ },
+ {
+  "id": "dialogue-31",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Did you see that?\" \"See what?\" \"The light, over the hill.\""
+ },
+ {
+  "id": "dialogue-32",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Respond as a friendly tour guide answering a visitor's questions about the old castle."
+ },
+ {
+  "id": "dialogue-33",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Happy birthday!\" they shouted as the lights came on."
+ },
+ {
+  "id": "dialogue-34",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Alice: Want to grab coffee? Bob: I'd love to, but I have a deadline."
+ },
+ {
+  "id": "dialogue-35",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"What's the plan?\" \"Simple. We go in quiet and come out quieter.\""
+ },
+ {
+  "id": "dialogue-36",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "Write a short exchange where a child asks why the grass is green."
+ },
+ {
+  "id": "dialogue-37",
+  "tags": [
+   "dialogue"
+  ],
+  "prompt": "\"Are you coming or not?\" she snapped. \"Give me a minute!\""
+ },
+ {
+  "id": "dialogue-38",
+  "tags": [
+   "dialogue",
+   "names-people"
+  ],
+  "prompt": "\"Professor Chen, may I ask a question?\" \"Of course, Priya, go ahead.\""
+ },
+ {
+  "id": "dialogue-39",
+  "tags": [
+   "dialogue",
+   "names-people"
+  ],
+  "prompt": "\"Is that you, Marcus?\" \"Hey, Lena! It's been years.\""
+ },
+ {
+  "id": "names-people-01",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who was Ada Lovelace?"
+ },
+ {
+  "id": "names-people-02",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Tell me about the life of Nelson Mandela."
+ },
+ {
+  "id": "names-people-03",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who painted the Mona Lisa?"
+ },
+ {
+  "id": "names-people-04",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "What did Albert Einstein win the Nobel Prize for?"
+ },
+ {
+  "id": "names-people-05",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who wrote \"Pride and Prejudice\"?"
+ },
+ {
+  "id": "names-people-06",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Describe Frida Kahlo's most famous works."
+ },
+ {
+  "id": "names-people-07",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who was the first woman to fly solo across the Atlantic?"
+ },
+ {
+  "id": "names-people-08",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Why is Leonardo da Vinci considered a polymath?"
+ },
+ {
+  "id": "names-people-09",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who composed the Four Seasons?"
+ },
+ {
+  "id": "names-people-10",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "What are Martin Luther King Jr.'s best-known speeches?"
+ },
+ {
+  "id": "names-people-11",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Introduce me to the work of Toni Morrison."
+ },
+ {
+  "id": "names-people-12",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who invented the telephone?"
+ },
+ {
+  "id": "names-people-13",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "What was Cleopatra's role in Roman politics?"
+ },
+ {
+  "id": "names-people-14",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Give a short biography of Isaac Newton."
+ },
+ {
+  "id": "names-people-15",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who is the author of \"One Hundred Years of Solitude\"?"
+ },
+ {
+  "id": "names-people-16",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Tell me about Grace Hopper and her contributions to computing."
+ },
+ {
+  "id": "names-people-17",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who led the Mongol Empire at its height?"
+ },
+ {
+  "id": "names-people-18",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who was Simón Bolívar?"
+ },
+ {
+  "id": "names-people-19",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Mention three famous women scientists and what they did."
+ },
+ {
+  "id": "names-people-20",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who directed the movie Seven Samurai?"
+ },
+ {
+  "id": "names-people-21",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "What is Rosa Parks remembered for?"
+ },
+ {
+  "id": "names-people-22",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "James, Priya and Omar are classmates. Write a sentence about their project."
+ },
+ {
+  "id": "names-people-23",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "My neighbors are Mr. and Mrs. Alvarez and their daughter Sofia."
+ },
+ {
+  "id": "names-people-24",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Is \"Jordan\" more often a boy's name or a girl's name?"
+ },
+ {
+  "id": "names-people-25",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Suggest five baby names that come from Irish origins."
+ },
+ {
+  "id": "names-people-26",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who was Genghis Khan's grandson Kublai?"
+ },
+ {
+  "id": "names-people-27",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "What did Wangari Maathai accomplish?"
+ },
+ {
+  "id": "names-people-28",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who are the main characters in \"The Lord of the Rings\"?"
+ },
+ {
+  "id": "names-people-29",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Tell me about Johann Sebastian Bach."
+ },
+ {
+  "id": "names-people-30",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Dr. Okafor met Ms. Nakamura and Mr. Lindqvist at the conference."
+ },
+ {
+  "id": "names-people-31",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who was Sacagawea and why does she matter?"
+ },
+ {
+  "id": "names-people-32",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Write a thank-you note addressed to Aunt Beatrice and Uncle Raj."
+ },
+ {
+  "id": "names-people-33",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who was the first president of the United States?"
+ },
+ {
+  "id": "names-people-34",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "What is Malala Yousafzai known for?"
+ },
+ {
+  "id": "names-people-35",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Confucius, Socrates and Buddha lived in a similar era. What did each teach?"
+ },
+ {
+  "id": "names-people-36",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who discovered penicillin?"
+ },
+ {
+  "id": "names-people-37",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "What was Charles Dickens's childhood like?"
+ },
+ {
+  "id": "names-people-38",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Tell me about Hayao Miyazaki's filmmaking career."
+ },
+ {
+  "id": "names-people-39",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Introduce yourself to Fatima, Liam and Chen Wei at the meeting."
+ },
+ {
+  "id": "names-people-40",
+  "tags": [
+   "names-people"
+  ],
+  "prompt": "Who was Harriet Tubman?"
+ }
+]
