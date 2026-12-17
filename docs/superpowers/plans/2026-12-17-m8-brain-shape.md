@@ -90,11 +90,12 @@
 - Modify: `apps/web/src/brain/renderer.ts`, `renderer.test.ts`, `BrainCanvas.tsx`, `BrainCanvas.test.tsx`, the legend note (wherever "Colours match the Neurons view." lives), `apps/web/src/docs/pages/reading-the-atlas.md`, and `apps/web/e2e/brain.spec.ts` if the copy is asserted.
 
 **Interfaces:**
-- `BrainRendererLike.setBand(range: { start: number; end: number } | null): void` sets the hovered block's point index range. Add it to the fake renderer in the tests.
+- `BrainRendererLike.setGroups(groups: Uint16Array): void` sets a group id per point, in point order. M8 uses the block index. M9 will pass part ids, so highlighting must work on non-contiguous groups. Store the ids in an R16UI texture or a vertex attribute.
+- `BrainRendererLike.setBand(group: number | null): void` highlights one group id. Add both to the fake renderer in the tests.
 - The `__naDebug.brain()` hook gains `band: number | null`, the hovered block.
 
 - [ ] **Step 1: write failing tests.**
-  - BrainCanvas calls `setBand` with block l's range when a neuron of block l is hovered, and when label l is hovered or focused.
+  - BrainCanvas calls `setGroups` with block ids once per layout, and calls `setBand(l)` when a neuron of block l is hovered, and when label l is hovered or focused.
   - It calls `setBand(null)` on pointer leave, label blur and deactivate.
   - The legend note copy is exact.
   - Add a renderer unit test for any pure helper you extract, such as a `valueWeight(lum)` mirror of the shader curve: at 0 it gives [0.55, 0.35], at 1 it gives [1, 1], and it is monotonic.
@@ -103,7 +104,7 @@
   - Size clamp [1.0, 4.0] × dpr.
   - Luminance-weighted size and alpha via smoothstep: 0 → (0.55, 0.35), 1 → (1, 1). Grey points (the unrecorded flag) are exempt.
   - Depth fade to 0.35× at the far side of the bounds, using view depth.
-  - Band uniform: inside the range, alpha 1.0× and size +25%; outside, alpha 0.6×. With no band set, no change.
+  - Band uniform: points whose group equals the band get alpha 1.0× and size +25%; all other points get alpha 0.6×. With no band set, no change.
   - Premultiplied blending stays.
 - [ ] **Step 4: wire BrainCanvas.**
   - Pass the hovered block from the point hover and the label hover/focus.
