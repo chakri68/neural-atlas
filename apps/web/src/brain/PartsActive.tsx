@@ -42,7 +42,8 @@ export function PartsActive(p: PartsActiveProps) {
   const { provider, map, kind, position, transform } = p;
   const [shown, setShown] = useState<{
     key: string;
-    ranked: { id: number; value: number }[];
+    /** Null when the request failed. */
+    ranked: { id: number; value: number }[] | null;
   } | null>(null);
   const latest = useRef("");
   const key = `${kind}|${position}|${transform}|${mapKey(map)}`;
@@ -71,16 +72,18 @@ export function PartsActive(p: PartsActiveProps) {
           });
         },
         (e: unknown) => {
-          if (!isAbort(e) && !ctrl.signal.aborted)
-            console.warn("part activity failed", e);
+          if (isAbort(e) || ctrl.signal.aborted || latest.current !== key)
+            return;
+          console.warn("part activity failed", e);
+          setShown({ key, ranked: null });
         },
       );
     return () => ctrl.abort();
   }, [provider, map, kind, position, transform, key]);
 
-  const ranked = shown?.ranked ?? [];
-  // Bars are relative to the most active part shown, so differences read at a glance.
-  const top = ranked.reduce((m, r) => Math.max(m, r.value), 0);
+  // Only results for the current token, kind, transform and map are ever shown.
+  const current = shown?.key === key ? shown : null;
+  const ranked = current?.ranked ?? [];
   return (
     <div className="brain-parts-active" data-testid="parts-active">
       <div className="brain-parts-title">Parts active now</div>
@@ -102,7 +105,8 @@ export function PartsActive(p: PartsActiveProps) {
                 <span className="brain-parts-bar" aria-hidden="true">
                   <span
                     style={{
-                      width: `${top > 0 ? Math.round((Math.max(0, value) / top) * 100) : 0}%`,
+                      // The same 0–1 transformed scale as brightness.
+                      width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`,
                     }}
                   />
                 </span>
@@ -111,7 +115,11 @@ export function PartsActive(p: PartsActiveProps) {
           );
         })}
       </ol>
-      {shown === null ? <div className="muted">…</div> : null}
+      {current === null ? (
+        <div className="muted">…</div>
+      ) : current.ranked === null ? (
+        <div className="muted">Not available at this token.</div>
+      ) : null}
     </div>
   );
 }

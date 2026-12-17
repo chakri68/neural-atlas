@@ -74,9 +74,6 @@
 }
 .brain-part-tip {
   position: absolute;
-  /* Below the dismissible notice at the top of the stage. */
-  top: 64px;
-  left: 16px;
   z-index: 4;
   max-width: 320px;
   padding: 6px 8px;
@@ -87,10 +84,19 @@
   font: 12px/1.4 var(--font-mono);
   pointer-events: none;
 }
-.brain-part-tip.low {
-  top: auto;
+/* The corner farthest from the part's patch; top corners sit below the dismissible notice. */
+.brain-part-tip.top-left {
+  top: 64px;
+  left: 16px;
+}
+.brain-part-tip.top-right {
+  top: 64px;
+  right: 16px;
+}
+.brain-part-tip.bottom-left {
   /* Above the legend row. */
   bottom: 56px;
+  left: 16px;
 }
 .brain-part-list {
   position: absolute;
@@ -159,6 +165,10 @@
   background: var(--panel);
   font: 12px/1.4 var(--font-mono);
 }
+/* Room for 5 rows always, so the panel (which labels avoid) never changes size. */
+.brain-parts-active ol {
+  min-height: calc(5 * 1.4em + 20px);
+}
 .brain-parts-title {
   color: var(--muted);
 }
@@ -179,4 +189,9 @@
   display: block;
   height: 100%;
   background: var(--accent);
+}
+/* The Part select in the toolbar: part names are long, so cut them. */
+.part-select select {
+  max-width: 200px;
+  text-overflow: ellipsis;
 }

@@ -7,7 +7,7 @@
  * camera or layout ease, idle auto-rotation, input); otherwise it idles and
  * draws once per change.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CameraCommand, Cell, HoverCell } from "../atlas/AtlasCanvas";
 import type { Palette, Transform } from "../atlas/colour";
 import { registerBrainDebug } from "../app/debug";
@@ -29,7 +29,10 @@ import {
   LABEL_BOX,
   PART_LABEL_BOX,
   placeLabels,
+  tipCorner,
   type LabelBoxSize,
+  type ScreenRect,
+  type TipCorner,
 } from "./labels";
 import type { NatlasMap } from "./mapFile";
 import { partLabel, partTooltipLines, topMembers } from "./parts";
@@ -78,8 +81,10 @@ export interface BrainCanvasProps {
   map?: NatlasMap | null;
   /** "Show block" with a map: groups become blocks and this block is highlighted. */
   showBlock?: number | null;
-  /** Asks the owner to turn "Show block" off (a part was picked to highlight). */
-  onClearShowBlock?(): void;
+  /** The part picked to highlight (from the Part select or the panel), or null. */
+  pinnedPart?: number | null;
+  /** Asks the owner to pin a part (null to unpin). */
+  onPinPart?(part: number | null): void;
 }
 
 /** Most confident members listed for a clicked part label. */
@@ -137,6 +142,10 @@ interface Engine {
   /** Highlight shown when nothing is hovered: the "Show block" block or a picked part. */
   baseBand: number | null;
   setBaseBand(group: number | null): void;
+  /** A world point's position in CSS px on the canvas, or null. */
+  screenOf(
+    p: readonly [number, number, number],
+  ): { x: number; y: number } | null;
 }
 
 const lerpAngle = (a: number, b: number, t: number): number => {
@@ -188,10 +197,11 @@ export function BrainCanvas(props: BrainCanvasProps) {
   const [partIds, setPartIds] = useState<number[] | null>(null);
   const partLabelRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [hoverPart, setHoverPart] = useState<number | null>(null);
-  /** The tooltip goes to the corner away from the hovered label: bottom for a label in the top half. */
-  const [tipLow, setTipLow] = useState(false);
+  /** The tooltip goes to the stage corner farthest from the hovered part's patch. */
+  const [tipAt, setTipAt] = useState<TipCorner>("top-left");
   const [openPart, setOpenPart] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<number | null>(null);
+  /** The parts layout the label/list state belongs to; a new one clears that state. */
+  const shownLayout = useRef<unknown>(null);
 
   useLayoutEffect(() => {
     propsRef.current = props;
@@ -205,6 +215,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
     const canvas = canvasRef.current;
     const host = hostRef.current;
     if (!canvas || !host) return;
+    const stage: HTMLDivElement = host;
     let renderer: BrainRenderer;
     try {
       renderer = new BrainRenderer(canvas);
@@ -245,6 +256,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
       setLabelBand: () => {},
       baseBand: null,
       setBaseBand: () => {},
+      screenOf: () => null,
       kind: propsRef.current.kind,
     };
     const reduced = () => prefersReducedMotion();
@@ -366,6 +378,15 @@ export function BrainCanvas(props: BrainCanvasProps) {
       e.baseBand = group;
       syncBand();
     };
+    e.screenOf = (p) =>
+      e.width === 0
+        ? null
+        : project(
+            viewProj(e.cam, e.width / Math.max(1, e.height)),
+            p,
+            e.width,
+            e.height,
+          );
 
     const setHovered = (i: number) => {
       if (i === e.hovered) return;
@@ -398,13 +419,30 @@ export function BrainCanvas(props: BrainCanvasProps) {
         )
           ? "1"
           : "0";
-      const key = `${Array.prototype.join.call(m, ",")}|${e.width}x${e.height}|${shown}|${partsKey}|${labelMounts.current}`;
+      // Labels keep clear of the "Parts active now" panel.
+      const avoid: ScreenRect[] = [];
+      const panel = parts
+        ? stage.querySelector<HTMLElement>(".brain-parts-active")
+        : null;
+      if (panel) {
+        const hr = stage.getBoundingClientRect();
+        const pr = panel.getBoundingClientRect();
+        const pad = 4;
+        avoid.push({
+          x0: pr.left - hr.left - pad,
+          y0: pr.top - hr.top - pad,
+          x1: pr.right - hr.left + pad,
+          y1: pr.bottom - hr.top + pad,
+        });
+      }
+      const key = `${Array.prototype.join.call(m, ",")}|${e.width}x${e.height}|${shown}|${partsKey}|${labelMounts.current}|${avoid.map((r) => `${Math.round(r.x0)},${Math.round(r.y0)},${Math.round(r.x1)},${Math.round(r.y1)}`).join(";")}`;
       if (key === labelKey) return;
       labelKey = key;
       const placed = parts
         ? placeLabels(m, L, e.width, e.height, (i) => !!parts.anchors[i], {
             samples: (i) => [parts.anchors[i]!],
             box: PART_LABEL_BOX,
+            avoid,
           })
         : placeLabels(
             m,
@@ -717,12 +755,24 @@ export function BrainCanvas(props: BrainCanvasProps) {
   // "Show block" (with a map) or a picked part: the highlight when nothing is hovered.
   const showBlock = props.showBlock ?? null;
   const partsOn = partIds !== null;
+  // Ids are only read once checked against the parts on screen (a map swap can shrink them).
+  const hasPart = (id: number | null): id is number =>
+    id !== null && !!map && !!map.parts[id] && !!partIds?.includes(id);
+  const pinnedIn = props.pinnedPart ?? null;
+  const pinned = hasPart(pinnedIn) ? pinnedIn : null;
+  const members = useMemo(
+    () =>
+      map && openPart !== null && map.parts[openPart]
+        ? topMembers(map, openPart, MEMBERS)
+        : [],
+    [map, openPart],
+  );
   useEffect(() => {
     const e = engineRef.current;
     if (!e) return;
     const blocks = partsOn && showBlock !== null;
     e.controller.setGroupMode(blocks ? "blocks" : "parts");
-    e.setBaseBand(blocks ? showBlock : partsOn ? pinned : null);
+    e.setBaseBand(blocks ? showBlock : pinned);
     wakeRef.current();
   }, [showBlock, partsOn, pinned, epoch]);
 
@@ -818,26 +868,27 @@ export function BrainCanvas(props: BrainCanvasProps) {
           ? old
           : ids,
     );
-    if (!pl) {
+    // Any new layout (no map, another map, another kind) drops label state.
+    if (pl !== shownLayout.current) {
+      shownLayout.current = pl;
       setHoverPart(null);
       setOpenPart(null);
-      setPinned(null);
+      e.setLabelBand(null);
     }
   }
 
-  const showTipFor = (el: HTMLElement, id: number) => {
-    const host = hostRef.current?.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    setTipLow(!!host && r.top + r.height / 2 - host.top < host.height / 2);
+  const showTipFor = (id: number) => {
+    const e = engineRef.current;
+    const anchor = e?.controller.partsLayout?.anchors[id] ?? null;
+    const at = e && anchor ? e.screenOf(anchor) : null;
+    setTipAt(tipCorner(at, e?.width ?? 0, e?.height ?? 0));
     setHoverPart(id);
   };
 
-  const pickPart = (id: number) => {
-    const next = pinned === id ? null : id;
-    if (next !== null && showBlock !== null)
-      propsRef.current.onClearShowBlock?.();
-    setPinned(next);
-  };
+  const pickPart = (id: number) =>
+    propsRef.current.onPinPart?.(
+      pinned === id && showBlock === null ? null : id,
+    );
 
   const status: string[] = [];
   if (progress && progress.done < progress.total)
@@ -868,7 +919,9 @@ export function BrainCanvas(props: BrainCanvasProps) {
         <>
           <div className="brain-labels">
             {(partIds !== null && map ? partIds : []).map((id) => {
-              const part = map!.parts[id]!;
+              // Ids lag a map swap by one render: skip any the new map lacks.
+              const part = map?.parts[id];
+              if (!part) return null;
               const label = partLabel(part);
               return (
                 <button
@@ -884,16 +937,16 @@ export function BrainCanvas(props: BrainCanvasProps) {
                   aria-label={`Part: ${label}`}
                   aria-expanded={openPart === id}
                   onClick={() => setOpenPart((o) => (o === id ? null : id))}
-                  onMouseEnter={(ev) => {
-                    showTipFor(ev.currentTarget, id);
+                  onMouseEnter={() => {
+                    showTipFor(id);
                     if (showBlock === null) engineRef.current?.setLabelBand(id);
                   }}
                   onMouseLeave={() => {
                     setHoverPart(null);
                     engineRef.current?.setLabelBand(null);
                   }}
-                  onFocus={(ev) => {
-                    showTipFor(ev.currentTarget, id);
+                  onFocus={() => {
+                    showTipFor(id);
                     if (showBlock === null) engineRef.current?.setLabelBand(id);
                   }}
                   onBlur={() => {
@@ -927,14 +980,14 @@ export function BrainCanvas(props: BrainCanvasProps) {
               </button>
             ))}
           </div>
-          {map && hoverPart !== null ? (
+          {map && hasPart(hoverPart) ? (
             <PartTip
               lines={partTooltipLines(map, hoverPart)}
               title={partLabel(map.parts[hoverPart]!)}
-              low={tipLow}
+              corner={tipAt}
             />
           ) : null}
-          {map && partIds !== null && openPart !== null ? (
+          {map && hasPart(openPart) ? (
             <div className="brain-part-list">
               <div className="brain-part-list-head">
                 <span className="accent">
@@ -951,7 +1004,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
               </div>
               <div className="muted small">Most confident neurons</div>
               <ol aria-label="Most confident neurons">
-                {topMembers(map, openPart, MEMBERS).map((m) => (
+                {members.map((m) => (
                   <li key={`${m.layer}:${m.unit}`}>
                     <button
                       type="button"
@@ -977,7 +1030,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
               kind={props.kind}
               position={props.position}
               transform={props.transform}
-              pinned={pinned}
+              pinned={showBlock === null ? pinned : null}
               onPick={pickPart}
             />
           ) : null}
@@ -998,19 +1051,18 @@ export function BrainCanvas(props: BrainCanvasProps) {
   );
 }
 
-/** A part label's tooltip, in a left corner of the stage away from its label. */
+/** A part label's tooltip, in the stage corner farthest from its patch. */
 function PartTip({
   title,
   lines,
-  low,
+  corner,
 }: {
   title: string;
   lines: string[];
-  /** At the bottom left (the label is in the top half), else the top left. */
-  low: boolean;
+  corner: TipCorner;
 }) {
   return (
-    <div className={`brain-part-tip${low ? " low" : ""}`} role="tooltip">
+    <div className={`brain-part-tip ${corner}`} role="tooltip">
       <div className="accent">{title}</div>
       {lines.map((l, i) => (
         <div key={i} className={i === 0 ? "muted" : undefined}>

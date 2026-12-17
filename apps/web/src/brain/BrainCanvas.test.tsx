@@ -87,12 +87,16 @@ const props = (
     onUnavailable: () => void;
     map: NatlasMap | null;
     showBlock: number | null;
+    pinnedPart: number | null;
+    onPinPart: (id: number | null) => void;
     onOpenNeuron: () => void;
     transform: "symlog" | "linear";
   }> = {},
 ) => ({
   map: over.map ?? null,
   showBlock: over.showBlock ?? null,
+  pinnedPart: over.pinnedPart ?? null,
+  onPinPart: over.onPinPart ?? vi.fn(),
   provider: over.provider ?? provider(),
   summary: over.summary ?? fakeSummary(),
   kind: "mlp.intermediate",
@@ -493,8 +497,72 @@ describe("BrainCanvas", () => {
         b.getAttribute("data-part"),
       );
       expect(names).toEqual(["1", "3", "5", "4", "2"]);
-      fireEvent.click(panel.querySelector("button")!);
+    });
+
+    it("a panel entry asks to pin its part; a pinned part is highlighted and pressed", async () => {
+      const pr = mapProvider();
+      const m = partMap();
+      const onPinPart = vi.fn();
+      const base = { summary: sum, provider: pr, map: m, onPinPart };
+      const r = render(<BrainCanvas {...props(base)} />);
+      await act(async () => {
+        activity[0]!.resolve(
+          new Float32Array([0.1, 0.9, 0.2, 0.8, 0.3, 0.7, NaN]),
+        );
+      });
+      const first = () =>
+        screen
+          .getByRole("list", { name: "Parts active now" })
+          .querySelector("button")!;
+      fireEvent.click(first());
+      expect(onPinPart).toHaveBeenCalledWith(1);
+      r.rerender(<BrainCanvas {...props({ ...base, pinnedPart: 1 })} />);
       expect(lastOf("setBand")).toBe(1);
+      expect(first().getAttribute("aria-pressed")).toBe("true");
+      // Clicking the pinned entry unpins.
+      fireEvent.click(first());
+      expect(onPinPart).toHaveBeenLastCalledWith(null);
+      // With Show block on, the block is highlighted and no entry is pressed.
+      r.rerender(
+        <BrainCanvas {...props({ ...base, pinnedPart: 1, showBlock: 0 })} />,
+      );
+      expect(lastOf("setBand")).toBe(0);
+      expect(first().getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("swapping to a map with fewer parts while a part list is open does not crash", () => {
+      const pr = mapProvider();
+      const big = partMap();
+      const small = testMap({
+        widths: [48, 48],
+        k: 2,
+        partOf: (i) => (i < 50 ? 0 : 1),
+      });
+      const r = render(
+        <BrainCanvas {...props({ summary: sum, provider: pr, map: big })} />,
+      );
+      // Open part 5's list and hover its label.
+      const label = screen.getByLabelText("Part: auto: part 5");
+      fireEvent.mouseEnter(label);
+      fireEvent.click(label);
+      expect(
+        screen.getByRole("list", { name: "Most confident neurons" }),
+      ).toBeTruthy();
+      r.rerender(
+        <BrainCanvas {...props({ summary: sum, provider: pr, map: small })} />,
+      );
+      expect(
+        screen.queryByRole("list", { name: "Most confident neurons" }),
+      ).toBeNull();
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(screen.getByLabelText("Part: auto: part 1")).toBeTruthy();
+      // A stale pinned id from the owner is ignored, not read.
+      r.rerender(
+        <BrainCanvas
+          {...props({ summary: sum, provider: pr, map: small, pinnedPart: 5 })}
+        />,
+      );
+      expect(lastOf("setBand")).toBeNull();
     });
 
     it("asks for part activity with the map's part per point and part count", () => {

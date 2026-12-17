@@ -7,9 +7,9 @@
  * and t front→back, both in [−1, 1]. Parts tile it as a squarified treemap
  * with area proportional to part size, then each cell gives up a groove on
  * every side that faces another cell (the body's own edges keep theirs).
- * The groove is M8's: GROOVE of a block band's slot on that body, in world
- * units, so big and small parts get the same narrow seam as block bands
- * did; it never takes more than GROOVE_CAP of a small cell's side. A few reweighting passes make the grooved patches, not the cells,
+ * The groove is SEAM of M8's (GROOVE of a block band's slot on that body),
+ * in world units, so big and small parts get the same seam, wide enough to
+ * read as a region boundary; it never takes more than GROOVE_CAP of a small cell's side. A few reweighting passes make the grooved patches, not the cells,
  * proportional to size.
  *
  * - Parts whose block histogram is centred in the last 12% of blocks go to
@@ -60,6 +60,11 @@ const QUIET_MAX = 0.45;
 const PASSES = 16;
 /** Most of a cell's side one groove may take. */
 const GROOVE_CAP = 0.25;
+/**
+ * Seams between parts are this many M8 grooves wide: a single block groove
+ * reads as texture on a patch this big, so regions would not show.
+ */
+export const SEAM = 5;
 const EPS = 1e-9;
 
 interface PartLike {
@@ -194,7 +199,7 @@ function arc(pts: Vec3[]): number {
 
 /** World length per unit of a and of t on a body, so treemap cells come out squarish on screen. */
 const scaleCache = new Map<Part, { sa: number; st: number }>();
-function bodyScale(body: Part): { sa: number; st: number } {
+export function bodyScale(body: Part): { sa: number; st: number } {
   let s = scaleCache.get(body);
   if (!s) {
     const n = 32;
@@ -212,7 +217,8 @@ function bodyScale(body: Part): { sa: number; st: number } {
 
 /**
  * Shrinks a cell by the groove (ga in a, gt in t, capped at GROOVE_CAP of
- * the cell's side) on each side that is not the body's edge (±1).
+ * the cell's side) on each side that is not on the edge of its container
+ * (amin..amax around; t always spans the body, −1..1).
  */
 function groove(
   body: Part,
@@ -223,14 +229,16 @@ function groove(
   ga: number,
   gt: number,
   wave: number,
+  amin = -1,
+  amax = 1,
 ): Patch {
   const da = Math.min(ga, GROOVE_CAP * (a1 - a0));
   const dt = Math.min(gt, GROOVE_CAP * (t1 - t0));
   return {
     part: body,
     wave,
-    a0: a0 <= -1 + EPS ? -1 : a0 + da,
-    a1: a1 >= 1 - EPS ? 1 : a1 - da,
+    a0: a0 <= amin + EPS ? a0 : a0 + da,
+    a1: a1 >= amax - EPS ? a1 : a1 - da,
     t0: t0 <= -1 + EPS ? -1 : t0 + dt,
     t1: t1 >= 1 - EPS ? 1 : t1 - dt,
   };
@@ -258,9 +266,9 @@ function layBody(
   const weight = new Map(all.map((id) => [id, sizes[id]!]));
   const sizeSum = all.reduce((s, id) => s + sizes[id]!, 0);
 
-  // The groove: GROOVE of an M8 band slot (2/bands of t) in world units, then per parameter.
+  // The groove: SEAM × GROOVE of an M8 band slot (2/bands of t) in world units, then per parameter.
   const slot = 2 / Math.max(1, bands);
-  const g = GROOVE * slot * st;
+  const g = SEAM * GROOVE * slot * st;
   const ga = g / sa;
   const gt = g / st;
   // One wave for the whole body, as small as M8's, so shared grooves stay parallel.
@@ -274,16 +282,20 @@ function layBody(
         order.length === 0 ? 1 : Math.min(QUIET_MAX, weight.get(quiet)! / wSum);
       m.set(quiet, {
         part: body,
+        // The seam to the other parts is cut from their side, so a thin strip keeps its width.
         rects: [
-          groove(body, -1, -1 + w, -1, 1, ga, gt, wave),
-          groove(body, 1 - w, 1, -1, 1, ga, gt, wave),
+          groove(body, -1, -1 + w, -1, 1, 0, 0, wave),
+          groove(body, 1 - w, 1, -1, 1, 0, 0, wave),
         ],
       });
     }
+    // The other parts' container: inside the Quiet strips, less a whole seam.
+    const amin = quiet !== null ? -1 + w + 2 * ga : -1;
+    const amax = -amin;
     if (order.length > 0) {
       const cells = squarify(
         order.map((id) => weight.get(id)!),
-        { x0: (-1 + w) * sa, x1: (1 - w) * sa, y0: -st, y1: st },
+        { x0: amin * sa, x1: amax * sa, y0: -st, y1: st },
       );
       order.forEach((id, k) => {
         const c = cells[k]!;
@@ -299,6 +311,8 @@ function layBody(
               ga,
               gt,
               wave,
+              amin,
+              amax,
             ),
           ],
         });

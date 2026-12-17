@@ -52,12 +52,14 @@ vi.mock("../brain/BrainCanvas", () => ({
     active: boolean;
     map?: unknown;
     showBlock?: number | null;
+    pinnedPart?: number | null;
   }) => (
     <div
       data-testid="brain"
       data-active={String(p.active)}
       data-map={p.map ? "yes" : "no"}
       data-show-block={String(p.showBlock ?? null)}
+      data-pinned-part={String(p.pinnedPart ?? null)}
     />
   ),
 }));
@@ -423,6 +425,7 @@ describe("a matching map", () => {
         k: 2,
         partOf: (i) => (i < 50 ? 0 : 1),
         probeCount: 444,
+        parts: { 0: { name: "Dates", reviewed: true } },
       }),
     );
   const load = async () => {
@@ -467,6 +470,35 @@ describe("a matching map", () => {
     expect(screen.getByTestId("brain").dataset.showBlock).toBe("1");
     fireEvent.change(sel, { target: { value: "" } });
     expect(screen.getByTestId("brain").dataset.showBlock).toBe("null");
+    webgl.ok = false;
+  });
+
+  it("a Part select lists the non-empty parts and pins one; it and Show block exclude each other", async () => {
+    webgl.ok = true;
+    mount();
+    expect(screen.queryByLabelText("Part")).toBeNull();
+    await load();
+    const part = screen.getByLabelText<HTMLSelectElement>("Part");
+    // Quiet (part 2) is empty here, so it is not listed.
+    expect(Array.from(part.options).map((o) => o.textContent)).toEqual([
+      "All parts",
+      "Dates",
+      "auto: part 1",
+    ]);
+    const brain = () => screen.getByTestId("brain").dataset;
+    fireEvent.change(part, { target: { value: "1" } });
+    expect(brain().pinnedPart).toBe("1");
+    fireEvent.change(screen.getByLabelText("Show block"), {
+      target: { value: "0" },
+    });
+    expect(brain().showBlock).toBe("0");
+    expect(brain().pinnedPart).toBe("null");
+    expect(part.value).toBe("");
+    fireEvent.change(part, { target: { value: "0" } });
+    expect(brain().pinnedPart).toBe("0");
+    expect(brain().showBlock).toBe("null");
+    fireEvent.change(part, { target: { value: "" } });
+    expect(brain().pinnedPart).toBe("null");
     webgl.ok = false;
   });
 });

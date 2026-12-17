@@ -5,6 +5,7 @@ import { AtlasCanvas } from "../atlas/AtlasCanvas";
 import { BrainCanvas } from "../brain/BrainCanvas";
 import { fetchExampleMap, fetchLabMap } from "../brain/mapLoad";
 import type { NatlasMap } from "../brain/mapFile";
+import { partLabel } from "../brain/parts";
 import { LoadMap } from "./LoadMap";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
@@ -137,12 +138,19 @@ export function Workspace({
   const legendLayer = s.selection?.layer ?? s.hover?.layer ?? 0;
   const activeLayer = s.selection?.layer ?? null;
 
-  // "Show block" (Brain, with a map): null for all blocks. A new map starts with all.
-  const [showBlock, setShowBlock] = useState<{
+  // Brain, with a map: "Show block" or a pinned part (one at most). A new map starts with neither.
+  const [focus, setFocus] = useState<{
     map: NatlasMap;
-    block: number;
+    block: number | null;
+    part: number | null;
   } | null>(null);
-  const shownBlock = s.map && showBlock?.map === s.map ? showBlock.block : null;
+  const live = s.map && focus?.map === s.map ? focus : null;
+  const shownBlock = live?.block ?? null;
+  const pinnedPart = live?.part ?? null;
+  const setShowBlock = (block: number | null) =>
+    setFocus(s.map ? { map: s.map, block, part: null } : null);
+  const setPinnedPart = (part: number | null) =>
+    setFocus(s.map ? { map: s.map, block: null, part } : null);
 
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const exportBytes = () => {
@@ -268,9 +276,7 @@ export function Workspace({
                     value={shownBlock === null ? "" : String(shownBlock)}
                     onChange={(e) =>
                       setShowBlock(
-                        e.target.value === "" || !s.map
-                          ? null
-                          : { map: s.map, block: Number(e.target.value) },
+                        e.target.value === "" ? null : Number(e.target.value),
                       )
                     }
                   >
@@ -279,6 +285,29 @@ export function Workspace({
                       w ? (
                         <option key={l} value={String(l)}>
                           {blockName(l)}
+                        </option>
+                      ) : null,
+                    )}
+                  </select>
+                </label>
+              ) : null}
+              {s.view === "brain" && s.map ? (
+                <label className="chip part-select">
+                  Part{" "}
+                  <select
+                    aria-label="Part"
+                    value={pinnedPart === null ? "" : String(pinnedPart)}
+                    onChange={(e) =>
+                      setPinnedPart(
+                        e.target.value === "" ? null : Number(e.target.value),
+                      )
+                    }
+                  >
+                    <option value="">All parts</option>
+                    {s.map.parts.map((p) =>
+                      p.size > 0 ? (
+                        <option key={p.id} value={String(p.id)}>
+                          {partLabel(p)}
                         </option>
                       ) : null,
                     )}
@@ -395,7 +424,8 @@ export function Workspace({
                 onUnavailable={() => s.setView("overview")}
                 map={s.map}
                 showBlock={shownBlock}
-                onClearShowBlock={() => setShowBlock(null)}
+                pinnedPart={pinnedPart}
+                onPinPart={setPinnedPart}
               />
             </div>
             {!s.noticeDismissed ? (

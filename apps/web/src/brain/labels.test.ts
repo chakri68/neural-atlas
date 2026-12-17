@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { defaultCamera, orbit, viewProj } from "./camera";
 import { bandPoint, buildPositions } from "./geometry";
-import { LABEL_BOX, labelBox, placeLabels, type PlacedLabel } from "./labels";
+import {
+  LABEL_BOX,
+  labelBox,
+  placeLabels,
+  tipCorner,
+  type PlacedLabel,
+} from "./labels";
 
 const W = 1000;
 const H = 700;
@@ -147,5 +153,43 @@ describe("placeLabels for parts", () => {
         expect(p.x).toBeCloseTo(sx, 3);
       else expect(p.y).toBeCloseTo(sy, 3);
     }
+  });
+});
+
+describe("placeLabels avoids rectangles", () => {
+  it("never places a label box over an avoided rect", () => {
+    const m = viewProj(defaultCamera(), W / H);
+    const free = placeLabels(m, 26, W, H, () => true);
+    const shown = free.filter((p): p is PlacedLabel => p !== null);
+    // Avoid the box of the first shown label, enlarged.
+    const b = labelBox(shown[0]!);
+    const avoid = {
+      x0: b.x0 - 4,
+      y0: b.y0 - 4,
+      x1: b.x0 + LABEL_BOX.w + 4,
+      y1: b.y0 + LABEL_BOX.h + 4,
+    };
+    const out = placeLabels(m, 26, W, H, () => true, { avoid: [avoid] });
+    for (const p of out) {
+      if (!p) continue;
+      const q = labelBox(p);
+      const overlap =
+        q.x0 < avoid.x1 &&
+        q.x0 + LABEL_BOX.w > avoid.x0 &&
+        q.y0 < avoid.y1 &&
+        q.y0 + LABEL_BOX.h > avoid.y0;
+      expect(overlap).toBe(false);
+    }
+    expect(out.some((p) => p !== null)).toBe(true);
+  });
+});
+
+describe("tipCorner", () => {
+  it("puts the tooltip in the free corner farthest from the patch", () => {
+    expect(tipCorner({ x: 100, y: 100 }, 800, 600)).toBe("top-right");
+    expect(tipCorner({ x: 100, y: 500 }, 800, 600)).toBe("top-right");
+    expect(tipCorner({ x: 700, y: 100 }, 800, 600)).toBe("bottom-left");
+    expect(tipCorner({ x: 700, y: 500 }, 800, 600)).toBe("top-left");
+    expect(tipCorner(null, 800, 600)).toBe("top-left");
   });
 });

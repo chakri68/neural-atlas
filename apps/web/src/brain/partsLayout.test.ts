@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { patchSquarePointIn, type Patch } from "./geometry";
-import { assignBodies, partsLayout, type PartPatch } from "./partsLayout";
+import { cerebellumBlocks, GROOVE } from "./geometry";
+import {
+  assignBodies,
+  bodyScale,
+  partsLayout,
+  type PartPatch,
+} from "./partsLayout";
 import { testMap } from "./testMap";
 
 const L = 10;
@@ -80,6 +86,27 @@ describe("partsLayout", () => {
         // A groove, not just a touch: at least a sliver of each side's 15%.
         expect(gap).toBeGreaterThan(0.01);
       }
+  });
+
+  it("seams between neighbouring patches read as boundaries: at least 3× an M8 groove", () => {
+    const { patches } = partsLayout(unevenMap(), widths);
+    const C = cerebellumBlocks(L);
+    for (const body of ["cerebrum", "cerebellum"] as const) {
+      const { sa, st } = bodyScale(body);
+      const slot = (2 / (body === "cerebrum" ? L - C : C)) * st;
+      const m8 = 2 * GROOVE * slot;
+      const rects = patches.flatMap((p) => (p?.part === body ? p.rects : []));
+      for (let x = 0; x < rects.length; x++)
+        for (let y = x + 1; y < rects.length; y++) {
+          const p = rects[x]!;
+          const q = rects[y]!;
+          const ga = Math.max(q.a0 - p.a1, p.a0 - q.a1) * sa;
+          const gt = Math.max(q.t0 - p.t1, p.t0 - q.t1) * st;
+          const gap = Math.max(ga, gt);
+          // Neighbours only (far-apart patches are trivially separated).
+          if (gap < 6 * m8) expect(gap).toBeGreaterThanOrEqual(3 * m8);
+        }
+    }
   });
 
   it("patch area is within 15% of proportional to part size, per body", () => {

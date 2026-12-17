@@ -32,10 +32,49 @@ export interface LabelBoxSize {
 
 type Vec3 = readonly [number, number, number];
 
+export interface ScreenRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 export interface PlaceOpts {
   /** World points whose projected mean is label i's centre; default: block i's band rim. */
   samples?(i: number): readonly Vec3[];
   box?: LabelBoxSize;
+  /** Screen rects (CSS px) no label may cover, such as an overlaid panel; a label there is hidden. */
+  avoid?: readonly ScreenRect[];
+}
+
+export type TipCorner = "top-left" | "bottom-left" | "top-right";
+
+/**
+ * Where a part's tooltip goes: the stage corner farthest from the patch's
+ * projected centre, among the three not taken by the "Parts active now"
+ * panel (bottom right). Top left when the centre is unknown.
+ */
+export function tipCorner(
+  at: { x: number; y: number } | null,
+  w: number,
+  h: number,
+): TipCorner {
+  if (!at) return "top-left";
+  const corners: [TipCorner, number, number][] = [
+    ["top-left", 0, 0],
+    ["bottom-left", 0, h],
+    ["top-right", w, 0],
+  ];
+  let best = corners[0]!;
+  let far = -1;
+  for (const c of corners) {
+    const d = Math.hypot(c[1] - at.x, c[2] - at.y);
+    if (d > far) {
+      far = d;
+      best = c;
+    }
+  }
+  return best[0];
 }
 
 export type LabelSide = "left" | "right" | "top" | "bottom";
@@ -168,6 +207,15 @@ export function placeLabels(
   opts: PlaceOpts = {},
 ): (PlacedLabel | null)[] {
   const box = opts.box ?? LABEL_BOX;
+  const avoid = opts.avoid ?? [];
+  const blocked = (b: { x0: number; y0: number }) =>
+    avoid.some(
+      (r) =>
+        b.x0 < r.x1 &&
+        b.x0 + box.w > r.x0 &&
+        b.y0 < r.y1 &&
+        b.y0 + box.h > r.y0,
+    );
   const samples = opts.samples ?? ((l: number) => labelAnchors(l, layers));
   const centres = Array.from({ length: layers }, (_, l) =>
     has(l) ? centreOf(m, samples(l), w, h) : null,
@@ -215,6 +263,7 @@ export function placeLabels(
       const p: PlacedLabel = { layer: l, x: a.x, y: a.y, side };
       if (!onCanvas(p, w, h, box)) continue;
       const b = labelBox(p, box);
+      if (blocked(b)) continue;
       if (
         placed.some(
           (q) => Math.abs(q.x0 - b.x0) < box.w && Math.abs(q.y0 - b.y0) < box.h,
