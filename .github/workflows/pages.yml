@@ -1,0 +1,80 @@
+name: Deploy viewer to GitHub Pages
+
+# The static viewer is built from main. The Gemma example recordings are not in git: they are
+# assets of the GitHub Release tagged RECORDINGS_TAG. This workflow downloads them into
+# apps/web/public/examples/ and checks them against examples/recordings-v1.sha256 before the
+# build, so the deployed site serves them from its own origin and the CSP (connect-src 'self')
+# stays unchanged.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  RECORDINGS_TAG: recordings-v1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm -r typecheck
+      - run: pnpm -r test
+
+      # After the tests: build.test checks the default build ships only the synthetic example.
+      - name: Fetch example recordings from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$RECORDINGS_TAG" --pattern '*.natlas' --dir apps/web/public/examples
+          (cd apps/web/public/examples && sha256sum --check --strict ../../../../examples/recordings-v1.sha256)
+
+      - run: pnpm --filter web build
+
+      - name: Check every gallery card has its file
+        run: |
+          node -e '
+            const fs = require("fs");
+            const dir = "apps/web/dist/examples";
+            const entries = JSON.parse(fs.readFileSync(dir + "/index.json", "utf8"));
+            const missing = entries.filter((e) => !fs.existsSync(dir + "/" + e.file));
+            if (missing.length || entries.length < 11) {
+              console.error("gallery incomplete", entries.length, missing);
+              process.exit(1);
+            }
+            console.log("gallery entries:", entries.length);
+          '
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

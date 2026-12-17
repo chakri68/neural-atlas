@@ -11,3 +11,6 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 apps/web/e2e/.lab-tmp
+# Gemma recordings are Release assets (tag recordings-v1), copied in by the Pages workflow
+apps/web/public/examples/*.natlas
+!apps/web/public/examples/tiny-synthetic.natlas
