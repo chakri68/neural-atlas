@@ -5,6 +5,7 @@ import { isLabMode } from "../lab/labMode";
 import { LabPage } from "../lab/LabPage";
 import { DropOverlay, pickFile } from "../landing/OpenFile";
 import { Workspace } from "../workspace/Workspace";
+import { withViewTransition } from "./motion";
 import { ErrorScreen, LoadingScreen } from "./ErrorScreen";
 import {
   cancelOpen,
@@ -91,7 +92,10 @@ function View() {
 export function App() {
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
-    const on = () => setHash(window.location.hash);
+    const on = () => {
+      const next = window.location.hash;
+      withViewTransition(() => setHash(next));
+    };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);

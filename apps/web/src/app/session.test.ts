@@ -6,6 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHandlers } from "../trace/handlers";
 import { ArchiveTraceProvider } from "../trace/provider";
 import { serve } from "../trace/rpc";
+vi.mock("./motion", () => ({
+  prefersReducedMotion: () => false,
+  withViewTransition: vi.fn((update: () => void) => update()),
+}));
+
+import { withViewTransition } from "./motion";
 import {
   cancelOpen,
   closeSession,
@@ -59,6 +65,14 @@ afterEach(() => {
 });
 
 describe("openRecording", () => {
+  it("opening a recording switches screens through withViewTransition", async () => {
+    vi.mocked(withViewTransition).mockClear();
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    // loading screen, then the workspace
+    expect(withViewTransition).toHaveBeenCalledTimes(2);
+    expect(getSession().status).toBe("open");
+  });
+
   it("opens a file, routes to #/view and holds the summary", async () => {
     await openRecording({ file: fileOf("tiny-valid.natlas") });
     const s = getSession();

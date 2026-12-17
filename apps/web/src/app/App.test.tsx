@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./motion", () => ({
+  prefersReducedMotion: () => false,
+  withViewTransition: vi.fn((update: () => void) => update()),
+}));
+
+import { withViewTransition } from "./motion";
 import { App } from "./App";
 import { closeSession, openRecording } from "./session";
 
@@ -21,6 +28,17 @@ describe("App routing", () => {
     expect(
       screen.getByRole("heading", { name: "Run your own model" }),
     ).toBeTruthy();
+  });
+
+  it("a hash change updates the route through withViewTransition", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    vi.mocked(withViewTransition).mockClear();
+    window.location.hash = "#/docs";
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "How it works" }),
+    ).toBeTruthy();
+    expect(withViewTransition).toHaveBeenCalled();
   });
 
   it("#/docs renders the first docs page", () => {

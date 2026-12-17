@@ -4,6 +4,7 @@
  * Every failure becomes `{status: "error"}` with the exact user message.
  */
 import { useSyncExternalStore } from "react";
+import { withViewTransition } from "./motion";
 import { NatlasError, invalid } from "../trace/errors";
 import {
   ArchiveTraceProvider,
@@ -47,6 +48,17 @@ function set(next: Session) {
   state = next;
   for (const l of [...listeners]) l();
 }
+
+/**
+ * Screen switches (landing, loading, workspace) animate; called only from non-render code.
+ * The update may run a frame late, so it is skipped if the open it belongs to was superseded.
+ */
+const switchScreen = (mine: number, next: Session, after?: () => void) =>
+  withViewTransition(() => {
+    if (mine !== generation) return;
+    set(next);
+    after?.();
+  });
 
 export const getSession = (): Session => state;
 export function subscribe(l: () => void): () => void {
@@ -195,8 +207,10 @@ export async function openRecording(source: OpenSource): Promise<void> {
   teardown();
   const ctl = new AbortController();
   abort = ctl;
-  set({ status: "loading", name, progress: null });
-  if (window.location.hash !== "#/view") window.location.hash = "#/view";
+  // The route changes in the same update: a deferred session must not meet `#/view` while idle.
+  switchScreen(mine, { status: "loading", name, progress: null }, () => {
+    if (window.location.hash !== "#/view") window.location.hash = "#/view";
+  });
   let next: TraceProvider | null = null;
   try {
     let blob: Blob;
@@ -217,7 +231,7 @@ export async function openRecording(source: OpenSource): Promise<void> {
       next.close();
       return;
     }
-    set({
+    switchScreen(mine, {
       status: "open",
       provider: next,
       summary,

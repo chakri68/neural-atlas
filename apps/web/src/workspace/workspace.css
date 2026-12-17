@@ -457,3 +457,23 @@
   color: #ffae85;
   font-size: 12px;
 }
+
+/* View-transition groups: each name exists once, only while the workspace is shown. */
+.topbar {
+  view-transition-name: topbar;
+}
+.sidebar.left {
+  view-transition-name: sidebar-left;
+}
+.sidebar.right {
+  view-transition-name: sidebar-right;
+}
+.stage {
+  view-transition-name: stage;
+}
+.notice {
+  view-transition-name: notice;
+}
+.timeline {
+  view-transition-name: timeline;
+}
