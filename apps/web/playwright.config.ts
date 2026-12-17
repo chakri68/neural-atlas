@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { LAB_URL } from "./e2e/lab-env";
+
 const PORT = 4173;
 
 export default defineConfig({
@@ -15,10 +17,20 @@ export default defineConfig({
     trace: "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: `pnpm build && pnpm exec vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
-    url: `http://127.0.0.1:${PORT}/`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      command: `pnpm build && pnpm exec vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
+      url: `http://127.0.0.1:${PORT}/`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+    },
+    {
+      // The real local lab with a tiny model; it waits for the build above.
+      command: "node e2e/lab-server.mjs",
+      url: LAB_URL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 240_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+    },
+  ],
 });

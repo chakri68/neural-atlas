@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import errno
 import multiprocessing
+import os
 import queue
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -83,6 +85,14 @@ class _ModelCache:
         return self.value
 
 
+def _test_token_delay() -> float:
+    """Seconds from NEURAL_ATLAS_TEST_TOKEN_DELAY_MS (test-only, off by default)."""
+    try:
+        return max(0.0, float(os.environ.get("NEURAL_ATLAS_TEST_TOKEN_DELAY_MS", "0"))) / 1000
+    except ValueError:
+        return 0.0
+
+
 def _run(cmd: dict, evt_q, stop, cache: _ModelCache) -> dict:
     from ..capture.session import Cancelled, CaptureRequest, capture_to_file
 
@@ -101,8 +111,14 @@ def _run(cmd: dict, evt_q, stop, cache: _ModelCache) -> dict:
 
     evt_q.put((job_id, "loaded", {"cached": cache.hit}))
 
+    # Test-only: slow each generated token so e2e tests can cancel a run deterministically.
+    # Unset (the default) means no delay.
+    delay = _test_token_delay()
+
     def on_event(event: dict) -> None:
         evt_q.put((job_id, "event", event))
+        if delay and event.get("type") == "token" and event.get("phase") == "generated":
+            time.sleep(delay)
 
     try:
         result = capture_to_file(

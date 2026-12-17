@@ -27,6 +27,18 @@ To list real recordings in a production build, either put the `.natlas` files in
 
 `pnpm --filter web e2e` builds the site and runs Playwright in Chromium against `vite preview` (port 4173). First run `pnpm --filter web exec playwright install chromium`. The suite covers opening, hovering, export, corrupt and unsupported files, the offline acceptance run (no requests leave the origin, no CSP violations), and the CSP runtime check against the built site. `NA_PERF=1 pnpm --filter web e2e perf.spec` adds a local performance smoke that needs `captures/gemma-3-1b-natlas/long-context.natlas`.
 
+### Local lab
+
+`neural-atlas serve` runs a small open model on your computer and opens the result in the same atlas. It listens only on 127.0.0.1 with a per-launch key; the hosted site never contacts your computer.
+
+```
+cd python && uv sync
+pnpm --filter web build
+uv run neural-atlas serve --models-root ~/models    # then open the printed URL
+```
+
+Recordings are saved in `--out-dir` (default `neural-atlas-recordings`). Only tested architectures (llama, qwen2, qwen3, gemma, gemma2, gemma3_text) in safetensors are listed, and downloads happen only when you ask. See [the local lab page](apps/web/src/docs/pages/local-lab.md) for details. The lab e2e spec (`apps/web/e2e/lab.spec.ts`) starts the real service with a tiny model; `NEURAL_ATLAS_TEST_TOKEN_DELAY_MS` is a test-only worker setting that slows decoding.
+
 ### Hosting
 
 The build is a static folder with relative URLs (`base: './'`) and hash routing, so it works on GitHub Pages or any static host under any path. It needs no server logic and makes no requests beyond its own origin; the CSP is set by a `<meta>` tag, so no headers are required. Serve `.natlas` files as `application/octet-stream`. A page that has loaded keeps working offline: the worker script and lazy chunks are preloaded at start.
