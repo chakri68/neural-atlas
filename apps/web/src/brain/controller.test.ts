@@ -77,6 +77,8 @@ function fakeRenderer() {
     setColours: (...args) => calls.push({ op: "setColours", args }),
     setGrey: (...args) => calls.push({ op: "setGrey", args }),
     setHighlight: (...args) => calls.push({ op: "setHighlight", args }),
+    setGroups: (...args) => calls.push({ op: "setGroups", args }),
+    setBand: (...args) => calls.push({ op: "setBand", args }),
     render: () => false,
     resize: () => {},
     destroy: () => calls.push({ op: "destroy", args: [] }),
@@ -149,6 +151,25 @@ describe("BrainController layout", () => {
     await flush();
     expect(c.layoutProgress()).toEqual({ done: 2, total: 2, tooFew: [1] });
     expect(calls.filter((x) => x.op === "setPositions")).toHaveLength(2);
+  });
+
+  it("sets block ids as point groups once per setKind, after positions", async () => {
+    const { c, layouts, calls } = setup();
+    c.setKind(KIND);
+    const ops = calls.map((x) => x.op);
+    expect(ops.indexOf("setGroups")).toBeGreaterThan(
+      ops.indexOf("setPositions"),
+    );
+    const g = calls.find((x) => x.op === "setGroups")!.args[0] as Uint16Array;
+    expect(g).toBeInstanceOf(Uint16Array);
+    expect(Array.from(g)).toEqual([
+      ...Array<number>(48).fill(0),
+      ...Array<number>(48).fill(1),
+    ]);
+    await flush();
+    layouts[0]!.resolve(layoutOf(0, 48));
+    await flush();
+    expect(calls.filter((x) => x.op === "setGroups")).toHaveLength(1);
   });
 
   it("waits for the latest colour request before the next layer", async () => {
@@ -412,6 +433,17 @@ describe("BrainController during playback", () => {
 });
 
 describe("BrainController point order", () => {
+  it("groupOf is the point's block, or -1 out of range", () => {
+    const { c } = setup();
+    c.setKind(KIND);
+    expect(c.groupOf(0)).toBe(0);
+    expect(c.groupOf(47)).toBe(0);
+    expect(c.groupOf(48)).toBe(1);
+    expect(c.groupOf(95)).toBe(1);
+    expect(c.groupOf(-1)).toBe(-1);
+    expect(c.groupOf(96)).toBe(-1);
+  });
+
   it("pointToCell and cellToPoint round-trip across a layer boundary", () => {
     const { c } = setup();
     c.setKind(KIND);

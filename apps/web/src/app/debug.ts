@@ -64,6 +64,8 @@ export interface BrainDebug {
   /** Hovered and selected point indices, or −1. */
   hovered: number;
   selected: number;
+  /** The highlighted block (hovered neuron's or label's), or null. */
+  band: number | null;
   /** Token position whose colours are on screen, or null. */
   colouredPosition: number | null;
   /** Layers drawn as unrecorded grey at the shown position. */

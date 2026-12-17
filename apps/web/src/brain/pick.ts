@@ -1,11 +1,18 @@
 /**
  * CPU picking: project every point to CSS px with the renderer's viewProj,
  * then find the nearest one to the cursor through a 32-px bucket grid.
+ *
+ * The shape is a hollow shell, so near- and far-side dots overlap on
+ * screen. With depths, the nearest dot in view depth among those within
+ * FRONT_PX of the cursor wins; only when none is that close does the
+ * nearest in 2D (within maxPx) win.
  */
 
 import { NEAR } from "./camera";
 
 const CELL = 32;
+/** Cursor radius in CSS px within which the nearest in depth wins. */
+export const FRONT_PX = 3;
 /** Points further than this off-canvas cannot be picked; they become NaN. */
 const MARGIN = 64;
 const MAX_CELLS = 1 << 22;
@@ -38,7 +45,8 @@ const grids = new WeakMap<
 /**
  * Writes screen x, y (CSS px, y down) for each point into `out` (2 per point).
  * Points at or behind the near plane (clipped on the GPU too), or far
- * outside the canvas, are written as NaN.
+ * outside the canvas, are written as NaN. When given, `depth` (1 per point)
+ * receives each point's clip w, its view depth.
  */
 export function projectAll(
   positions: Float32Array,
@@ -46,6 +54,7 @@ export function projectAll(
   w: number,
   h: number,
   out: Float32Array,
+  depth?: Float32Array,
 ): void {
   const n = Math.min(positions.length / 3, out.length / 2) | 0;
   const m0 = m[0]!,
@@ -67,6 +76,7 @@ export function projectAll(
     const y = positions[i * 3 + 1]!;
     const z = positions[i * 3 + 2]!;
     const cw = m3 * x + m7 * y + m11 * z + m15;
+    if (depth && i < depth.length) depth[i] = cw;
     // Clip w is the view depth; the GPU clips at the near plane, so match it.
     if (!(cw > NEAR_W)) {
       out[i * 2] = NaN;
@@ -155,49 +165,81 @@ function gridFor(screen: Float32Array): Grid | null {
   return grid;
 }
 
+/** Running pick: nearest in 2D, and nearest in depth within FRONT_PX. */
+class Best {
+  best = -1;
+  bestD: number;
+  front = -1;
+  frontW = Infinity;
+  constructor(
+    maxPx: number,
+    private readonly depth: Float32Array | undefined,
+  ) {
+    this.bestD = maxPx * maxPx;
+  }
+  offer(i: number, d: number): void {
+    if (
+      d < this.bestD ||
+      (d === this.bestD && (this.best < 0 || i < this.best))
+    ) {
+      this.best = i;
+      this.bestD = d;
+    }
+    const w = this.depth?.[i];
+    if (w !== undefined && d <= FRONT_PX * FRONT_PX)
+      if (w < this.frontW || (w === this.frontW && i < this.front)) {
+        this.front = i;
+        this.frontW = w;
+      }
+  }
+  get result(): number {
+    return this.front >= 0 ? this.front : this.best;
+  }
+}
+
 function linearNearest(
   screen: Float32Array,
   x: number,
   y: number,
   maxPx: number,
+  depth: Float32Array | undefined,
 ): number {
-  let best = -1;
-  let bestD = maxPx * maxPx;
+  const b = new Best(maxPx, depth);
   const n = (screen.length / 2) | 0;
   for (let i = 0; i < n; i++) {
     const dx = screen[i * 2]! - x;
     const dy = screen[i * 2 + 1]! - y;
     const d = dx * dx + dy * dy;
-    if (d <= bestD && (best < 0 || d < bestD)) {
-      best = i;
-      bestD = d;
-    }
+    if (d <= maxPx * maxPx) b.offer(i, d);
   }
-  return best;
+  return b.result;
 }
 
 /**
- * Index of the projected point nearest to (x, y) within `maxPx`, or −1.
- * Ties go to the lower index. The bucket grid is built once per projection
- * (per projectAll call on `screen`) and reused across nearest() calls.
+ * Index of the projected point to pick at (x, y), or −1: with `depth`, the
+ * nearest in view depth within FRONT_PX of the cursor; otherwise (or if
+ * none is that close) the nearest in 2D within `maxPx`. Ties go to the
+ * lower index. The bucket grid is built once per projection (per
+ * projectAll call on `screen`) and reused across nearest() calls.
  */
 export function nearest(
   screen: Float32Array,
   x: number,
   y: number,
   maxPx = 8,
+  depth?: Float32Array,
 ): number {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return -1;
   const grid = gridFor(screen);
   // No grid: nothing is pickable, or the spread is too wide for a grid.
-  if (!grid) return linearNearest(screen, x, y, maxPx);
+  if (!grid) return linearNearest(screen, x, y, maxPx, depth);
   const { minX, minY, cols, rows, starts, items } = grid;
   const c0 = Math.max(0, Math.floor((x - maxPx - minX) / CELL));
   const c1 = Math.min(cols - 1, Math.floor((x + maxPx - minX) / CELL));
   const r0 = Math.max(0, Math.floor((y - maxPx - minY) / CELL));
   const r1 = Math.min(rows - 1, Math.floor((y + maxPx - minY) / CELL));
-  let best = -1;
-  let bestD = maxPx * maxPx;
+  const b = new Best(maxPx, depth);
+  const max2 = maxPx * maxPx;
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
       const cell = r * cols + c;
@@ -206,12 +248,9 @@ export function nearest(
         const dx = screen[i * 2]! - x;
         const dy = screen[i * 2 + 1]! - y;
         const d = dx * dx + dy * dy;
-        if (d < bestD || (d === bestD && (best < 0 || i < best))) {
-          best = i;
-          bestD = d;
-        }
+        if (d <= max2) b.offer(i, d);
       }
     }
   }
-  return best;
+  return b.result;
 }

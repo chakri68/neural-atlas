@@ -13,7 +13,8 @@ export interface LegendChipProps {
   view: "brain" | "units" | "overview";
 }
 
-export const BRAIN_LEGEND_NOTE = "Colours match the Neurons view.";
+export const BRAIN_LEGEND_NOTE =
+  "Colours match the Neurons view; quiet and far-side dots are fainter.";
 
 export function LegendChip(p: LegendChipProps) {
   const text =

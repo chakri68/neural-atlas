@@ -173,6 +173,7 @@ export class BrainController {
     this.layout = entry;
     this.pos = buildPositions(this.widths, entry.xy);
     this.renderer.setPositions(this.pos);
+    this.renderer.setGroups(this.blockGroups());
     // A new point count reset the colour texture; the colour key includes the kind anyway.
     this.shownKey = null;
     this.shownPosition = null;
@@ -237,6 +238,15 @@ export class BrainController {
     if (ease > 0) this.renderer.setPositions(next, prev, ease);
     else this.renderer.setPositions(next);
     this.changed();
+  }
+
+  /** Each point's block index, in point order: the renderer's band groups. */
+  private blockGroups(): Uint16Array {
+    const g = new Uint16Array(this.total);
+    this.widths.forEach((w, l) => {
+      if (w) g.fill(l, this.offsets[l]!, this.offsets[l]! + w);
+    });
+    return g;
   }
 
   layoutProgress(): LayoutProgress {
@@ -461,6 +471,14 @@ export class BrainController {
   layerRange(layer: number): { offset: number; width: number } | null {
     const w = this.widths[layer];
     return w ? { offset: this.offsets[layer]!, width: w } : null;
+  }
+
+  /**
+   * The group a point belongs to, as set on the renderer by `setGroups`: its
+   * block in M8. −1 when the index is out of range.
+   */
+  groupOf(i: number): number {
+    return this.pointToCell(i)?.layer ?? -1;
   }
 
   pointToCell(i: number): { layer: number; unit: number } | null {

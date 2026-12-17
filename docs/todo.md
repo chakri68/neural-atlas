@@ -29,3 +29,10 @@ Work that has been agreed but is not yet planned into a milestone. When an item 
 - Worker layout path has no point cap of its own (relies on validation and the controller); `componentWidths` allocates per `num_layers` before the cap.
 - Software-WebGL default (open in Layers) is only tested with a faked `getContext`.
 - Tests: hover-pause and hover-clear are Chromium-checked only; `greyLayers` pins grey data, not painted pixels; "Too few tokens" status only unit-tested; no test that `viewProj` uses `NEAR`.
+
+## Brain shape follow-ups (M8)
+
+- Hovered band: far-side band points lose their depth cue (band forces full alpha).
+- Grey (unrecorded) detection is an exact colour match in the shader; fine for current palettes.
+- A focused label hidden by the label stride may not blur, leaving its band lit until the next event.
+- No timing bound on `buildPositions` (~70 ms for Gemma, measured once).

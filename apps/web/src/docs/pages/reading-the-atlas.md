@@ -16,20 +16,22 @@ The brain view puts every MLP neuron in one 3D cloud. Drag to turn it, scroll to
 
 ### What the shape means
 
-- **Blocks are sheets.** Each block is one flat disc. The discs are stacked in block order along the long axis of the shape, with block 0 at one end and the last block at the other. Turn the shape and use the block labels to see which end is which.
-- **Close together means behaved alike.** Within a sheet, neurons that rose and fell together across the recorded tokens sit near each other.
+- **Blocks are bands.** The shape is a stylised brain. Each block is one band of its surface, and dark grooves separate neighbouring bands. The bands follow block order from front to back: block 0 is at the front, and the last few blocks sit on the small lobe tucked under the back. Hover a block label, or a dot, and that block's whole band lights up while the others dim.
+- **Close together means behaved alike.** Within a band, neurons that rose and fell together across the recorded tokens sit near each other. Each band wraps over both halves of the brain, so the gap down the middle cuts through it: dots just either side of that gap were neighbours in the layout too.
+- **Bigger, brighter dots are higher values.** Dots are sized and faded by brightness, so active neurons stand out from quiet ones. Their hues match the Neurons view; quiet dots are drawn fainter.
+- **Far-side dots are dimmed.** Dots on the far side of the shape are drawn fainter, so the front surface reads clearly as you turn it.
 
 ### What it does not mean
 
-- It is **not anatomy**. The shape is an illustration, not a map of where anything is in the model.
-- Distances are **only comparable within one sheet**, and only roughly. Two dots in different sheets being near each other means nothing.
+- It is **not anatomy**. The brain shape is decoration. Blocks are not mapped to brain areas, and the band order is only block order. The lobes, folds and halves mean nothing about the model.
+- Distances are **only comparable within one band**, and only roughly. Two dots in different bands being near each other means nothing.
 - Closeness shows **similar behaviour in this recording**, not similar function. A different prompt could arrange the same neurons differently.
-- The sheet's two axes have no names. A cluster is a hint to look closer, not a finding.
+- A band's two directions have no names. A cluster is a hint to look closer, not a finding.
 - Bright still does not mean important. See [Bright does not mean important](#bright-does-not-mean-important).
 
 ### How positions are computed
 
-For each block, the viewer samples up to 64 recorded content tokens, spread evenly. Each neuron's values over those tokens form its profile. The profile is rescaled (`log1p(|v| / p50)`, with the block's median as `p50`) and standardised per neuron. The top two principal components of the profiles give each neuron a position, and the positions are spread out to fill the sheet. The same recording always gives the same layout. A block with fewer than two recorded content tokens keeps a placeholder arrangement, and the status line says `Too few tokens to arrange block N`. Blocks not recorded at the selected token are drawn as dim grey, never as zero.
+For each block, the viewer samples up to 64 recorded content tokens, spread evenly. Each neuron's values over those tokens form its profile. The profile is rescaled (`log1p(|v| / p50)`, with the block's median as `p50`) and standardised per neuron. The top two principal components of the profiles give each neuron a position, and the positions are spread out to fill the band. The same recording always gives the same layout. A block with fewer than two recorded content tokens keeps a placeholder arrangement, and the status line says `Too few tokens to arrange block N`. Blocks not recorded at the selected token are drawn as dim grey, never as zero.
 
 ### Limits
 

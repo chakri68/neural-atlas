@@ -689,6 +689,8 @@ export class AtlasEngine {
     this.viewport.clampZoom({ minScale: bounds.min, maxScale: bounds.max });
     this.viewport.moveCenter(centre);
     this.layoutMinimap();
+    // The cells moved under a pointer that did not: re-pick what it is over.
+    if (this.lastPointer) this.updateHover();
     this.wake();
   }
 
@@ -1068,6 +1070,9 @@ export class AtlasEngine {
   // ---- debug hook ----------------------------------------------------------
 
   private debugLayout(): DebugLayout {
+    // A host resize may still be waiting for its ResizeObserver callback;
+    // apply it now so the reported geometry matches what the next frame draws.
+    this.resize();
     const L = this.layout;
     const vp = this.viewport;
     const r = this.app.canvas.getBoundingClientRect();
@@ -1108,6 +1113,8 @@ export class AtlasEngine {
           : null;
     const rect = cell ? this.cellRect(cell) : null;
     if (!rect) return null;
+    // As in debugLayout: never answer for a canvas size that is about to change.
+    this.resize();
     const p = this.viewport.toScreen(rect.x + rect.w / 2, rect.y + rect.h / 2);
     const r = this.app.canvas.getBoundingClientRect();
     return { x: r.left + p.x, y: r.top + p.y };

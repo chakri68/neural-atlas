@@ -1,17 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { defaultCamera, viewProj } from "./camera";
-import { LABEL_BOX, placeLabels, type PlacedLabel } from "./labels";
+import { defaultCamera, orbit, viewProj } from "./camera";
+import { bandPoint, buildPositions } from "./geometry";
+import { LABEL_BOX, labelBox, placeLabels, type PlacedLabel } from "./labels";
 
 const W = 1000;
 const H = 700;
 const place = (layers: number, has = (_l: number) => true) =>
   placeLabels(viewProj(defaultCamera(), W / H), layers, W, H, has);
 
-const box = (p: PlacedLabel) => ({
-  x0:
-    p.side === "left" ? p.x - LABEL_BOX.gap - LABEL_BOX.w : p.x + LABEL_BOX.gap,
-  y0: p.y - LABEL_BOX.h / 2,
-});
+const box = (p: PlacedLabel) => labelBox(p);
+
+/** Screen points of the shape: every band's surface, densely, and the dots. */
+function shapeOnScreen(m: Float32Array, layers: number): [number, number][] {
+  const pts: number[] = [];
+  for (let l = 0; l < layers; l++)
+    for (let i = 0; i <= 24; i++)
+      for (let j = 0; j <= 24; j++) {
+        const u = -1 + i / 12;
+        const v = -1 + j / 12;
+        if (u * u + v * v > 1) continue;
+        pts.push(...bandPoint(l, layers, u, v, 0));
+      }
+  const dots = buildPositions(
+    Array<number>(layers).fill(400),
+    Array<null>(layers).fill(null),
+  );
+  const all = [...pts, ...dots];
+  const out: [number, number][] = [];
+  for (let k = 0; k < all.length; k += 3) {
+    const [x, y, z] = [all[k]!, all[k + 1]!, all[k + 2]!];
+    const cw = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
+    out.push([
+      ((m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) / cw + 1) * (W / 2),
+      (1 - (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) / cw) * (H / 2),
+    ]);
+  }
+  return out;
+}
 
 describe("placeLabels", () => {
   it("never overlaps, uses both sides, and spreads evenly", () => {
@@ -28,9 +53,7 @@ describe("placeLabels", () => {
           Math.abs(a.y0 - b.y0) >= LABEL_BOX.h;
         expect(apart, `${shown[i]!.layer} vs ${shown[j]!.layer}`).toBe(true);
       }
-    expect(new Set(shown.map((p) => p.side))).toEqual(
-      new Set(["left", "right"]),
-    );
+    expect(new Set(shown.map((p) => p.side)).size).toBe(2);
     // Every k-th block from block 0.
     const layers = shown.map((p) => p.layer);
     const k = layers[1]! - layers[0]!;
@@ -38,13 +61,43 @@ describe("placeLabels", () => {
     layers.forEach((l, i) => expect(l).toBe(i * k));
   });
 
-  it("shows every block when there is room, on the cloud's silhouette", () => {
+  it("shows every block when there is room", () => {
     const out = place(3);
     expect(out.every((p) => p !== null)).toBe(true);
-    // Left labels sit left of right labels: anchored at the side extremes.
-    const left = out.filter((p) => p!.side === "left").map((p) => p!.x);
-    const right = out.filter((p) => p!.side === "right").map((p) => p!.x);
-    expect(Math.max(...left)).toBeLessThan(Math.min(...right));
+  });
+
+  it("keeps every label box off the shape, so labels never cover dots", () => {
+    const cams = [
+      defaultCamera(),
+      orbit(defaultCamera(), -0.27, -0.35),
+      orbit(defaultCamera(), 0, 1.0),
+    ];
+    for (const [ci, cam] of cams.entries()) {
+      for (const layers of [3, 26]) {
+        const m = viewProj(cam, W / H);
+        const out = placeLabels(m, layers, W, H, () => true);
+        const shown = out.filter((p): p is PlacedLabel => p !== null);
+        expect(shown.length, `camera ${ci}, ${layers} layers`).toBeGreaterThan(
+          Math.min(2, layers - 1),
+        );
+        const shape = shapeOnScreen(m, layers);
+        for (const p of shown) {
+          const b = box(p);
+          // With 3 px to spare on every side.
+          const inside = shape.find(
+            ([x, y]) =>
+              x > b.x0 - 3 &&
+              x < b.x0 + LABEL_BOX.w + 3 &&
+              y > b.y0 - 3 &&
+              y < b.y0 + LABEL_BOX.h + 3,
+          );
+          expect(
+            inside,
+            `camera ${ci}, ${layers} layers, block ${p.layer}`,
+          ).toBeUndefined();
+        }
+      }
+    }
   });
 
   it("skips layers without points", () => {

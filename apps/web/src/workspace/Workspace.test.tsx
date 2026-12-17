@@ -80,7 +80,7 @@ describe("Workspace brain view", () => {
     expect(document.querySelector("[data-brain-slot]")).not.toBeNull();
     expect(screen.getByTestId("brain").dataset.active).toBe("true");
     expect(screen.getByTestId("legend-note").textContent).toBe(
-      "Colours match the Neurons view.",
+      "Colours match the Neurons view; quiet and far-side dots are fainter.",
     );
     fireEvent.keyDown(window, { key: "3" });
     expect(c.dataset.view).toBe("units");
