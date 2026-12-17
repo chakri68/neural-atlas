@@ -9,9 +9,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const webgl = vi.hoisted(() => ({ ok: false }));
+
 vi.mock("../atlas/AtlasCanvas", () => ({
   AtlasCanvas: (p: {
     view: string;
+    active?: boolean;
     position: number;
     selection: unknown;
     onSelect: (c: unknown) => void;
@@ -21,6 +24,7 @@ vi.mock("../atlas/AtlasCanvas", () => ({
     <div
       data-testid="canvas"
       data-view={p.view}
+      data-active={String(p.active)}
       data-position={p.position}
       data-selection={JSON.stringify(p.selection)}
       data-insets={JSON.stringify(p.insets)}
@@ -34,6 +38,18 @@ vi.mock("../atlas/AtlasCanvas", () => ({
         hover-unrecorded
       </button>
     </div>
+  ),
+}));
+
+vi.mock("./webgl", () => ({
+  hasWebGL2: () => webgl.ok,
+  hasFastWebGL2: () => webgl.ok,
+}));
+
+// jsdom has no WebGL2: a real BrainCanvas would fall back and switch to the overview.
+vi.mock("../brain/BrainCanvas", () => ({
+  BrainCanvas: (p: { active: boolean }) => (
+    <div data-testid="brain" data-active={String(p.active)} />
   ),
 }));
 
@@ -52,6 +68,31 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("Workspace brain view", () => {
+  it("opens in brain with the engine inactive and fed the last atlas view", () => {
+    webgl.ok = true;
+    mount();
+    const c = screen.getByTestId("canvas");
+    expect(c.dataset.view).toBe("overview");
+    expect(c.dataset.active).toBe("false");
+    expect(document.querySelector("[data-brain-slot]")).not.toBeNull();
+    expect(screen.getByTestId("brain").dataset.active).toBe("true");
+    expect(screen.getByTestId("legend-note").textContent).toBe(
+      "Colours match the Neurons view.",
+    );
+    fireEvent.keyDown(window, { key: "3" });
+    expect(c.dataset.view).toBe("units");
+    expect(c.dataset.active).toBe("true");
+    // Both stay mounted: the brain is hidden, not unmounted.
+    expect(screen.getByTestId("brain").dataset.active).toBe("false");
+    expect(screen.queryByTestId("legend-note")).toBeNull();
+    fireEvent.keyDown(window, { key: "1" });
+    expect(c.dataset.view).toBe("units");
+    expect(c.dataset.active).toBe("false");
+    webgl.ok = false;
+  });
 });
 
 describe("Workspace", () => {

@@ -6,7 +6,7 @@ Status: specification stage — no implementation yet. Start with [docs/](docs/R
 
 ## Web viewer
 
-The viewer is a static site in `apps/web` (Vite + React + TypeScript). It shares the JSON Schemas and generated types in `packages/trace-schema`.
+The viewer is a static site in `apps/web` (Vite + React + TypeScript). It shares the JSON Schemas and generated types in `packages/trace-schema`. Recordings open in a rotatable 3D **Brain** view of every MLP neuron (needs WebGL2), with **Layers** and **Neurons** views one key press away (1, 2, 3).
 
 ```
 pnpm install
@@ -36,7 +36,7 @@ To publish a new set of recordings:
 
 ### End-to-end tests
 
-`pnpm --filter web e2e` builds the site and runs Playwright in Chromium against `vite preview` (port 4173). First run `pnpm --filter web exec playwright install chromium`. The suite covers opening, hovering, export, corrupt and unsupported files, the offline acceptance run (no requests leave the origin, no CSP violations), and the CSP runtime check against the built site. `NA_PERF=1 pnpm --filter web e2e perf.spec` adds a local performance smoke that needs `captures/gemma-3-1b-natlas/long-context.natlas`.
+`pnpm --filter web e2e` builds the site and runs Playwright in Chromium against `vite preview` (port 4173). First run `pnpm --filter web exec playwright install chromium`. The suite covers opening, hovering, export, corrupt and unsupported files, the offline acceptance run (no requests leave the origin, no CSP violations), and the CSP runtime check against the built site. `NA_PERF=1 pnpm --filter web e2e perf.spec` adds a local performance smoke that needs `captures/gemma-3-1b-natlas/long-context.natlas`; set `NA_PERF_NATLAS` to a Gemma `.natlas` path to include the Brain view case.
 
 ### Local lab
 

@@ -30,6 +30,8 @@ export interface AtlasCanvasProps {
   onSelect: (cell: Cell | null) => void;
   onError?: (err: unknown) => void;
   cameraCommand?: CameraCommand | null;
+  /** False while the canvas is hidden: the engine pauses and issues no requests. Default true. */
+  active?: boolean;
   /** Screen px that Fit keeps clear of overlays. */
   insets?: Partial<Margins>;
 }
@@ -68,15 +70,23 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
     if (!host) return;
     let disposed = false;
     let engine: AtlasEngine | null = null;
-    AtlasEngine.create(host, state(propsRef.current), {
-      onHover: (c) => propsRef.current.onHover(c),
-      onSelect: (c) => propsRef.current.onSelect(c),
-      onError: (e) => propsRef.current.onError?.(e),
-      onContextLost: () => setLost(true),
-    }).then(
+    AtlasEngine.create(
+      host,
+      state(propsRef.current),
+      {
+        onHover: (c) => propsRef.current.onHover(c),
+        onSelect: (c) => propsRef.current.onSelect(c),
+        onError: (e) => propsRef.current.onError?.(e),
+        onContextLost: () => setLost(true),
+      },
+      propsRef.current.active ?? true,
+    ).then(
       (e) => {
         if (disposed) e.destroy();
-        else engineRef.current = engine = e;
+        else {
+          engineRef.current = engine = e;
+          e.setActive(propsRef.current.active ?? true);
+        }
       },
       (err: unknown) => {
         if (!disposed) propsRef.current.onError?.(err);
@@ -92,6 +102,11 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
   // Layout effect: the scene and hover follow a prop change in the same commit.
   useLayoutEffect(() => {
     engineRef.current?.setState(state(props));
+  });
+
+  const active = props.active ?? true;
+  useEffect(() => {
+    engineRef.current?.setActive(active);
   });
 
   const nonce = props.cameraCommand?.nonce;

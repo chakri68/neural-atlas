@@ -1,6 +1,10 @@
 import type {
   Activation,
   ActivationRequest,
+  BrainLayout,
+  BrainLayoutRequest,
+  NeuronColours,
+  NeuronColoursRequest,
   OverviewOptions,
   Tile,
   TraceSummary,
@@ -17,6 +21,10 @@ import { RpcClient, type RpcPort } from "./rpc";
 export type {
   Activation,
   ActivationRequest,
+  BrainLayout,
+  BrainLayoutRequest,
+  NeuronColours,
+  NeuronColoursRequest,
   OverviewOptions,
   Tile,
   TraceSummary,
@@ -36,6 +44,14 @@ export interface TraceProvider {
     signal?: AbortSignal,
   ): Promise<Activation>;
   getUnitHistory(req: UnitRef, signal?: AbortSignal): Promise<UnitHistory>;
+  getBrainLayout(
+    req: BrainLayoutRequest,
+    signal?: AbortSignal,
+  ): Promise<BrainLayout>;
+  getNeuronColours(
+    req: NeuronColoursRequest,
+    signal?: AbortSignal,
+  ): Promise<NeuronColours>;
   verifyAll(onProgress?: (done: number, total: number) => void): Promise<void>;
   /** Terminates the worker and rejects pending calls. */
   close(): void;
@@ -158,6 +174,20 @@ export class ArchiveTraceProvider implements TraceProvider {
     return {
       values: Array.from(r.values, (v, p) => (r.recorded[p] ? v : null)),
     };
+  }
+
+  getBrainLayout(
+    req: BrainLayoutRequest,
+    signal?: AbortSignal,
+  ): Promise<BrainLayout> {
+    return this.rpc.call("getBrainLayout", req, { signal });
+  }
+
+  getNeuronColours(
+    req: NeuronColoursRequest,
+    signal?: AbortSignal,
+  ): Promise<NeuronColours> {
+    return this.rpc.call("getNeuronColours", req, { signal });
   }
 
   verifyAll(onProgress?: (done: number, total: number) => void): Promise<void> {

@@ -88,9 +88,23 @@ export const textures = (page: Page): Promise<number> =>
 export const workers = (page: Page): Promise<number> =>
   page.evaluate(() => window.__naDebug!.workers());
 
+/**
+ * Recordings open in Brain when WebGL2 exists. Specs that test the atlas want Layers, so this
+ * presses `2` once the workspace is up, unless the view was already changed.
+ */
+export async function showLayers(page: Page): Promise<void> {
+  const brain = page.getByRole("button", { name: "Brain", exact: true });
+  await expect(brain).toBeVisible();
+  if ((await brain.getAttribute("aria-pressed")) === "true")
+    await page.keyboard.press("2");
+}
+
 /** Waits until the canvas has drawn: textures exist and the hook knows the layout. */
 export async function waitForCanvas(page: Page): Promise<void> {
-  await expect(page.locator("canvas")).toBeVisible();
+  await showLayers(page);
+  await expect(
+    page.getByLabel("Activation atlas", { exact: true }),
+  ).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.__naDebug?.layout() != null))
     .toBe(true);

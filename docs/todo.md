@@ -18,3 +18,14 @@ Work that has been agreed but is not yet planned into a milestone. When an item 
 - Serve SSE streams without holding a thread per stream.
 - Cap the request body size.
 - The cancel e2e test should also assert that no temp folders remain. (Done in the M5 final review fixes.)
+
+## Brain view follow-ups
+
+- Highlight a block's sheet on hover, and draw not-yet-arranged points dimmer (design asks for both).
+- Colours can lag during fast playback right after opening, while neurons are still being arranged (worker is single-threaded; no colour-over-layout priority).
+- Some block labels sit inside the cloud's outline; consider silhouette-only placement.
+- Picking uses target positions during the 180 ms ease and while auto-rotating.
+- No drag inertia.
+- Worker layout path has no point cap of its own (relies on validation and the controller); `componentWidths` allocates per `num_layers` before the cap.
+- Software-WebGL default (open in Layers) is only tested with a faked `getContext`.
+- Tests: hover-pause and hover-clear are Chromium-checked only; `greyLayers` pins grey data, not painted pixels; "Too few tokens" status only unit-tested; no test that `viewProj` uses `NEAR`.

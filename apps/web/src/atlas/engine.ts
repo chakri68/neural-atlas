@@ -274,6 +274,7 @@ export class AtlasEngine {
   private needsRender = true;
   private idleFrames = 0;
   private dead = false;
+  private active = true;
   private readonly resizeObserver: ResizeObserver;
   private readonly unregisterDebug: () => void;
   private readonly removeDomListeners: () => void;
@@ -282,6 +283,7 @@ export class AtlasEngine {
     host: HTMLElement,
     state: AtlasState,
     cb: AtlasCallbacks,
+    active = true,
   ): Promise<AtlasEngine> {
     const app = new Application();
     await app.init({
@@ -295,7 +297,7 @@ export class AtlasEngine {
       sharedTicker: false,
       preference: "webgl",
     });
-    return new AtlasEngine(host, app, state, cb);
+    return new AtlasEngine(host, app, state, cb, active);
   }
 
   private constructor(
@@ -303,7 +305,9 @@ export class AtlasEngine {
     private readonly app: Application,
     private state: AtlasState,
     private readonly cb: AtlasCallbacks,
+    active: boolean,
   ) {
+    this.active = active;
     app.ticker.stop();
     const canvas = app.canvas;
     canvas.style.display = "block";
@@ -435,6 +439,8 @@ export class AtlasEngine {
   }
 
   command(cmd: CameraCommand): void {
+    // A hidden camera nobody can see must not move.
+    if (this.dead || !this.active) return;
     const vp = this.viewport;
     const cur: SavedCamera = {
       scale: vp.scale.x,
@@ -645,8 +651,34 @@ export class AtlasEngine {
     this.wake();
   }
 
+  /**
+   * Pause or resume. While inactive nothing renders and no requests are issued; all state is
+   * kept. Activating re-measures the host (it may have been resized while hidden) and wakes.
+   */
+  setActive(active: boolean): void {
+    if (this.dead || active === this.active) return;
+    this.active = active;
+    if (active) {
+      // The host may have been resized (or measured at 0x0) while hidden: a camera still at
+      // its fitted pose must follow the new size, so refit it after measuring.
+      const unmoved = cameraUnmoved(
+        {
+          scale: this.viewport.scale.x,
+          cx: this.viewport.center.x,
+          cy: this.viewport.center.y,
+        },
+        this.fitted,
+      );
+      this.resize();
+      if (unmoved) this.fitNow(false);
+      this.wake();
+    } else {
+      this.app.ticker.stop();
+    }
+  }
+
   private resize(): void {
-    if (this.dead) return;
+    if (this.dead || !this.active) return;
     const w = Math.max(1, this.host.clientWidth);
     const h = Math.max(1, this.host.clientHeight);
     if (w === this.app.screen.width && h === this.app.screen.height) return;
@@ -674,6 +706,7 @@ export class AtlasEngine {
     if (this.dead) return;
     this.needsRender = true;
     this.idleFrames = 0;
+    if (!this.active) return;
     if (!this.app.ticker.started) this.app.ticker.start();
   }
 

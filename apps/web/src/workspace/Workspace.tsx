@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { downloadBlob, isAbort } from "../app/session";
 import { AtlasCanvas } from "../atlas/AtlasCanvas";
+import { BrainCanvas } from "../brain/BrainCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
 import { PRIVACY_NOTE } from "../app/privacy";
@@ -9,6 +10,8 @@ import { kindLabel } from "./format";
 import { HoverCard } from "./HoverCard";
 import { Inspector } from "./Inspector";
 import { useKeyboard } from "./keyboard";
+import { ViewCaption } from "./ViewCaption";
+import { ViewSwitcher } from "./ViewSwitcher";
 import { LegendChip } from "./LegendChip";
 import { ModelNavigator } from "./ModelNavigator";
 import { StatusBar, type Verification } from "./StatusBar";
@@ -175,7 +178,7 @@ export function Workspace({
             <ModelNavigator
               summary={summary}
               kind={kind}
-              view={s.view}
+              view={s.atlasView}
               position={s.position}
               activeLayer={activeLayer}
               onFocus={(t) => s.camCommand("focus", t)}
@@ -184,113 +187,147 @@ export function Workspace({
         ) : null}
         <main className="stage">
           <div className="toolbar">
-            <span className="chip active">{kindLabel(kind)}</span>
-            <label className="chip">
-              Metric{" "}
-              <select
-                aria-label="Metric"
-                value={s.metric}
-                onChange={(e) =>
-                  s.setMetric(e.target.value as "abs" | "signed")
-                }
-              >
-                <option value="abs">|value|</option>
-                <option
-                  value="signed"
-                  disabled={!summary.coverage.metrics.includes("signed")}
+            <div className="toolbar-start">
+              <span className="chip active">{kindLabel(kind)}</span>
+              <label className="chip">
+                Metric{" "}
+                <select
+                  aria-label="Metric"
+                  value={s.metric}
+                  onChange={(e) =>
+                    s.setMetric(e.target.value as "abs" | "signed")
+                  }
                 >
-                  signed value
-                </option>
-              </select>
-            </label>
-            <label className="chip">
-              Transform{" "}
-              <select
-                aria-label="Colour transform"
-                value={s.transform}
-                onChange={(e) => s.setTransform(e.target.value as Transform)}
-              >
-                <option value="symlog">symlog</option>
-                <option value="linear">linear</option>
-                <option value="percentile">percentile</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              className={`chip${shared ? " active" : ""}`}
-              aria-pressed={shared}
-              onClick={s.toggleCompareLayers}
-            >
-              Compare layers
-            </button>
-            {s.view === "overview" ? (
+                  <option value="abs">|value|</option>
+                  <option
+                    value="signed"
+                    disabled={!summary.coverage.metrics.includes("signed")}
+                  >
+                    signed value
+                  </option>
+                </select>
+              </label>
+              <label className="chip">
+                Transform{" "}
+                <select
+                  aria-label="Colour transform"
+                  value={s.transform}
+                  onChange={(e) => s.setTransform(e.target.value as Transform)}
+                >
+                  <option value="symlog">symlog</option>
+                  <option value="linear">linear</option>
+                  <option value="percentile">percentile</option>
+                </select>
+              </label>
               <button
                 type="button"
-                className={`chip${s.dimTemplates ? "" : " active"}`}
-                aria-pressed={!s.dimTemplates}
-                onClick={s.toggleDimTemplates}
+                className={`chip${shared ? " active" : ""}`}
+                aria-pressed={shared}
+                onClick={s.toggleCompareLayers}
               >
-                Show template tokens at full strength
+                Compare layers
               </button>
-            ) : null}
-            <div className="spacer" />
-            <button
-              type="button"
-              className="chip"
-              aria-label="Toggle overview and units view"
-              onClick={s.toggleView}
-            >
-              {s.view === "units" ? "Whole model overview" : "Neuron grids"}
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Zoom in"
-              onClick={() => s.camCommand("zoomIn")}
-            >
-              +
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Zoom out"
-              onClick={() => s.camCommand("zoomOut")}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className="btn small"
-              onClick={() => s.camCommand("fit")}
-            >
-              Fit
-            </button>
+              {s.view === "overview" ? (
+                <button
+                  type="button"
+                  className={`chip${s.dimTemplates ? "" : " active"}`}
+                  aria-pressed={!s.dimTemplates}
+                  onClick={s.toggleDimTemplates}
+                >
+                  Show template tokens at full strength
+                </button>
+              ) : null}
+            </div>
+            {/* Kept on one line: the chips on the left wrap first. */}
+            <div className="toolbar-end">
+              <ViewSwitcher view={s.view} onChange={s.setView} />
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Zoom in"
+                onClick={() => s.camCommand("zoomIn")}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Zoom out"
+                onClick={() => s.camCommand("zoomOut")}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => s.camCommand("fit")}
+              >
+                Fit
+              </button>
+            </div>
           </div>
+          <ViewCaption view={s.view} />
           <div className="canvas-wrap">
-            <AtlasCanvas
-              provider={provider}
-              summary={summary}
-              kind={kind}
-              view={s.view}
-              position={s.position}
-              transform={s.transform}
-              palette={s.metric === "signed" ? "diverging" : "sequential"}
-              scaleMode={s.scaleMode}
-              dimTemplates={s.dimTemplates}
-              selection={s.selection}
-              onHover={s.setHover}
-              onSelect={(c) => {
-                s.select(c);
-                if (c && "position" in c) s.setPosition(c.position);
-              }}
-              onError={fail}
-              cameraCommand={s.camera}
-              insets={{
-                top: s.noticeDismissed ? 0 : 52,
-                bottom: FIT_INSET_BOTTOM,
-                right: FIT_INSET_RIGHT,
-              }}
-            />
+            <div
+              className="atlas-slot"
+              style={{ display: s.view === "brain" ? "none" : undefined }}
+            >
+              <AtlasCanvas
+                provider={provider}
+                summary={summary}
+                kind={kind}
+                view={s.atlasView}
+                active={s.view !== "brain"}
+                position={s.position}
+                transform={s.transform}
+                palette={s.metric === "signed" ? "diverging" : "sequential"}
+                scaleMode={s.scaleMode}
+                dimTemplates={s.dimTemplates}
+                selection={s.selection}
+                onHover={s.setHover}
+                onSelect={(c) => {
+                  s.select(c);
+                  if (c && "position" in c) s.setPosition(c.position);
+                }}
+                onError={fail}
+                cameraCommand={s.camera}
+                insets={{
+                  top: s.noticeDismissed ? 0 : 52,
+                  bottom: FIT_INSET_BOTTOM,
+                  right: FIT_INSET_RIGHT,
+                }}
+              />
+            </div>
+            <div
+              className="brain-slot"
+              data-brain-slot
+              style={{ display: s.view === "brain" ? undefined : "none" }}
+            >
+              <BrainCanvas
+                provider={provider}
+                summary={summary}
+                kind={kind}
+                active={s.view === "brain"}
+                position={s.position}
+                transform={s.transform}
+                palette={s.metric === "signed" ? "diverging" : "sequential"}
+                scaleMode={s.scaleMode}
+                // Colour parity with Neurons, whose tiles never dim template tokens.
+                dimTemplates={false}
+                selection={s.selection}
+                cameraCommand={s.camera}
+                onHover={s.setHover}
+                onSelect={s.select}
+                onOpenNeuron={(c) => {
+                  s.select(c);
+                  s.camCommand("focus", c);
+                }}
+                onOpenLayer={(layer) =>
+                  s.camCommand("focus", { layer, unit: 0 })
+                }
+                onUnavailable={() => s.setView("overview")}
+              />
+            </div>
             {!s.noticeDismissed ? (
               <div className="notice">
                 <span>
@@ -327,7 +364,7 @@ export function Workspace({
               layer={legendLayer}
               transform={s.transform}
               shared={shared}
-              view={s.view}
+              view={s.view === "brain" ? "brain" : s.atlasView}
             />
           </div>
         </main>

@@ -14,7 +14,7 @@
 
 **Block (layer).** One repeated unit of the model. "Block 03" is the fourth block, counting from block 00.
 
-**RMS.** Root mean square: the square root of the average of the squared values. It gives the overall size of a token's neurons in one number, and is what an overview cell shows.
+**RMS.** Root mean square: the square root of the average of the squared values. It gives the overall size of a token's neurons in one number, and is what a Layers cell shows.
 
 **Percentile.** The value below which a given share of the numbers fall. p50 is the median and p99.9 is larger than 99.9% of values.
 

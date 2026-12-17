@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { WorkspaceStore } from "./store";
+import { hasWebGL2 } from "./webgl";
 
 const isTyping = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null;
@@ -45,6 +46,16 @@ export function handleKey(e: KeyboardEvent, store: WorkspaceStore): boolean {
       return true;
     case "Escape":
       s.clearSelection();
+      return true;
+    case "1":
+      if (!hasWebGL2()) return false;
+      s.setView("brain");
+      return true;
+    case "2":
+      s.setView("overview");
+      return true;
+    case "3":
+      s.setView("units");
       return true;
     case "o":
     case "O":

@@ -55,6 +55,31 @@ export interface CanvasDebugSource {
   lastHover(): unknown;
 }
 
+export interface BrainDebug {
+  points: number;
+  /** Layers whose layout request has landed (laid out, too few tokens, or failed). */
+  laidOut: number;
+  /** Layers with points. */
+  layers: number;
+  /** Hovered and selected point indices, or −1. */
+  hovered: number;
+  selected: number;
+  /** Token position whose colours are on screen, or null. */
+  colouredPosition: number | null;
+  /** Layers drawn as unrecorded grey at the shown position. */
+  greyLayers: number[];
+  /** True while idle auto-rotation is running. */
+  rotating: boolean;
+  /** Client (page) coordinates of a neuron's point, or null when it is not on screen. */
+  clientOf(layer: number, unit: number): DebugPoint | null;
+  /** Milliseconds from the first layout request to the last layer, once done. */
+  layoutMs: number | null;
+  /** Milliseconds from the latest colour request to its upload (0 for a cache hit). */
+  stepMs: number | null;
+  /** Median CPU time of the last frames (up to 120), in ms. */
+  frameMs: number | null;
+}
+
 export interface NaDebug {
   textures(): number;
   /** Live archive workers: created minus terminated. */
@@ -62,6 +87,8 @@ export interface NaDebug {
   layout(): DebugLayout | null;
   cellToClient(cell: DebugCell): DebugPoint | null;
   lastHover(): unknown;
+  /** The brain view, once it has been shown; null before. */
+  brain(): BrainDebug | null;
 }
 
 declare global {
@@ -112,6 +139,19 @@ function install(): void {
     layout: () => first()?.layout() ?? null,
     cellToClient: (cell) => first()?.cellToClient(cell) ?? null,
     lastHover: () => first()?.lastHover() ?? null,
+    brain: () => brainSource?.() ?? null,
+  };
+}
+
+let brainSource: (() => BrainDebug | null) | null = null;
+
+/** Register the brain view; returns the unregister function. No-op unless debugging is enabled. */
+export function registerBrainDebug(src: () => BrainDebug | null): () => void {
+  if (!debugEnabled()) return () => {};
+  install();
+  brainSource = src;
+  return () => {
+    if (brainSource === src) brainSource = null;
   };
 }
 
