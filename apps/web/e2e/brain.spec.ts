@@ -68,8 +68,9 @@ test("hover, select, then 3 shows the same neuron in Neurons", async ({
   await expect
     .poll(async () => (await brain(page))!.laidOut)
     .toBeGreaterThan(0);
-  // Wait for the points to settle in place (they ease in over 180 ms).
-  await page.waitForTimeout(400);
+  await expect
+    .poll(async () => (await brain(page))!.colouredPosition)
+    .not.toBeNull();
   const pt = await page.evaluate(
     (h) => window.__naDebug!.brain()!.clientOf(0, h.unit),
     head,
@@ -95,7 +96,49 @@ test("hover, select, then 3 shows the same neuron in Neurons", async ({
   );
 });
 
-test("switching to Layers during layout is immediate and clean", async ({
+test("unrecorded positions are drawn grey, recorded ones are not", async ({
+  page,
+}) => {
+  await openBrain(page);
+  const tok = page.getByText(/^Token \d+ \//);
+  // The first generated token is recorded in every layer.
+  await expect
+    .poll(async () => (await brain(page))!.colouredPosition)
+    .not.toBeNull();
+  expect((await brain(page))!.greyLayers).toEqual([]);
+  // The last token has no recorded MLP values: every layer must be grey, not zero-coloured.
+  let last = -1;
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press("ArrowRight");
+    const n = Number(/^Token (\d+) \//.exec((await tok.textContent())!)![1]);
+    if (n === last) break;
+    last = n;
+  }
+  await expect
+    .poll(async () => (await brain(page))!.colouredPosition)
+    .toBe(last);
+  const b = (await brain(page))!;
+  expect(b.greyLayers).toEqual(Array.from({ length: b.layers }, (_, i) => i));
+  // Stepping back to a recorded token clears the grey.
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => (await brain(page))!.greyLayers).toEqual([]);
+});
+
+test("the tiny fixture has enough tokens to arrange every block", async ({
+  page,
+}) => {
+  await openBrain(page);
+  await expect
+    .poll(async () => {
+      const b = (await brain(page))!;
+      return b.laidOut >= b.layers;
+    })
+    .toBe(true);
+  // Too few tokens would show a status note; this fixture has enough content tokens.
+  await expect(page.getByTestId("brain-status")).toHaveCount(0);
+});
+
+test("switching to Layers right after opening is clean (cheap layout; the long-layout case is in perf.spec)", async ({
   page,
 }) => {
   const seen = await watchPage(page);

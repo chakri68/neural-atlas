@@ -100,6 +100,7 @@ export class BrainController {
   private readonly inflight = new Map<string, InFlight>();
   private shownKey: string | null = null;
   private shownPosition: number | null = null;
+  private shownGrey: [number, number][] = [];
   private lastStepMs: number | null = null;
   private destroyed = false;
 
@@ -153,6 +154,7 @@ export class BrainController {
     // A new point count reset the colour texture; the colour key includes the kind anyway.
     this.shownKey = null;
     this.shownPosition = null;
+    this.shownGrey = [];
     this.changed();
     if (this.layoutProgress().done < this.layoutProgress().total) {
       const ctrl = new AbortController();
@@ -381,6 +383,7 @@ export class BrainController {
     for (const [o, n] of e.grey) this.renderer.setGrey(o, n);
     this.shownKey = key;
     this.shownPosition = e.position;
+    this.shownGrey = e.grey;
     this.changed();
   }
 
@@ -394,6 +397,16 @@ export class BrainController {
   /** Position whose colours are on screen, or null. */
   get colouredPosition(): number | null {
     return this.shownPosition;
+  }
+
+  /** Layers drawn as unrecorded grey at the shown position. */
+  get greyLayers(): number[] {
+    const out: number[] = [];
+    for (const [o] of this.shownGrey) {
+      const l = this.offsets.indexOf(o);
+      if (l >= 0) out.push(l);
+    }
+    return out;
   }
 
   /** Milliseconds from the latest colour request to its upload (0 for a cache hit). */

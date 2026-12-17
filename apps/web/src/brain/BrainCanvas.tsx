@@ -495,6 +495,7 @@ export function BrainCanvas(props: BrainCanvasProps) {
         selected: e.selected,
         colouredPosition: e.controller.colouredPosition,
         rotating: e.rotating,
+        greyLayers: e.controller.greyLayers,
         clientOf: (layer, unit) => {
           const i = e.controller.cellToPoint(layer, unit);
           if (i < 0 || e.width === 0) return null;

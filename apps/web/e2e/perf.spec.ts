@@ -123,18 +123,25 @@ test("brain: layout time, orbit frame time, step-to-coloured", async ({
     return w.__dts.slice(2);
   });
   dts.sort((a, b) => a - b);
+  // Enough frames were sampled for the median to mean something.
+  expect(dts.length).toBeGreaterThanOrEqual(30);
   const medianFrame = dts[Math.floor(dts.length / 2)]!;
 
-  // Step latency to coloured.
+  // Step latency to coloured. Each jump goes to a token at least 3 away from the last, so it is
+  // neither the prefetched next position nor in the 8-entry colour cache.
+  const nTok = await page.locator(".toks .tok").count();
   const stepsMs: number[] = [];
-  for (let i = 0; i < 10; i++) {
-    // Two presses at once, so the second position is not already prefetched.
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await page.waitForTimeout(500);
+  for (let k = 2; k < nTok - 1 && stepsMs.length < 8; k += 3) {
+    await page.locator(".toks .tok").nth(k).click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.__naDebug!.brain()!.colouredPosition),
+      )
+      .toBe(k);
     const ms = await page.evaluate(() => window.__naDebug!.brain()!.stepMs);
-    if (ms !== null) stepsMs.push(ms);
+    if (ms !== null && ms > 0) stepsMs.push(ms);
   }
+  expect(stepsMs.length, "uncached step samples").toBeGreaterThanOrEqual(5);
   const stepMean = stepsMs.reduce((a, b) => a + b, 0) / (stepsMs.length || 1);
   const stepMax = Math.max(0, ...stepsMs);
   const cpuFrame = await page.evaluate(
@@ -147,8 +154,46 @@ test("brain: layout time, orbit frame time, step-to-coloured", async ({
       `step_to_coloured_mean_ms=${stepMean.toFixed(1)} step_max_ms=${stepMax.toFixed(1)}`,
   );
   expect(layoutMs).toBeLessThan(5000);
+  // The rAF median is quantised to vsync (16.67 ms at 60 Hz), so it only catches gross stalls.
+  // The CPU frameMs median is the real signal.
   // rAF is vsync-quantised at 16.67 ms on a 60 Hz display, so allow a hair.
   expect(medianFrame).toBeLessThan(17.5);
   expect(cpuFrame ?? 0).toBeLessThan(16.7);
   expect(stepMean).toBeLessThan(250);
+});
+
+test("brain: Layers is usable while the layout is still running", async ({
+  page,
+}) => {
+  test.skip(
+    !BRAIN_FILE || !existsSync(BRAIN_FILE),
+    "set NA_PERF_NATLAS to the path of a Gemma .natlas recording",
+  );
+  test.setTimeout(120_000);
+  await watchPage(page);
+  await page.goto("/?debug=1");
+  await openFromLanding(page, BRAIN_FILE);
+  await expect(page.getByLabel("Brain view", { exact: true })).toBeVisible({
+    timeout: 60_000,
+  });
+  // Read progress and press 2 in the same page task, so the reading is the real state.
+  const mid = await page.evaluate(() => {
+    const b = window.__naDebug!.brain()!;
+    const r = { laidOut: b.laidOut, layers: b.layers };
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "2", bubbles: true }),
+    );
+    return r;
+  });
+  const t0 = Date.now();
+  await expect(
+    page.getByRole("button", { name: "Layers", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true", { timeout: 500 });
+  await expect(
+    page.getByLabel("Activation atlas", { exact: true }),
+  ).toBeVisible({ timeout: 500 });
+  console.log(
+    `[perf:brain] pressed 2 at laidOut=${mid.laidOut}/${mid.layers}, Layers active after ${Date.now() - t0} ms`,
+  );
+  expect(mid.laidOut, "layout was still in progress").toBeLessThan(mid.layers);
 });

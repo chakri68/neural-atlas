@@ -66,6 +66,8 @@ export interface BrainDebug {
   selected: number;
   /** Token position whose colours are on screen, or null. */
   colouredPosition: number | null;
+  /** Layers drawn as unrecorded grey at the shown position. */
+  greyLayers: number[];
   /** True while idle auto-rotation is running. */
   rotating: boolean;
   /** Client (page) coordinates of a neuron's point, or null when it is not on screen. */
