@@ -14,12 +14,18 @@ test("a file opens, navigates and replays offline with no requests", async ({
   context,
 }) => {
   const seen = await watchPage(page);
+  // The hosted build never contacts the local lab API.
+  const apiRequests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/")) apiRequests.push(r.url());
+  });
   await page.goto("/?debug=1");
   await expect(
     page.getByRole("button", { name: /Open file/ }).first(),
   ).toBeVisible();
   // Let fonts and the lazy gallery index settle, then cut the network.
   await page.waitForLoadState("networkidle");
+  expect(apiRequests).toEqual([]);
   await context.setOffline(true);
 
   const requests: string[] = [];

@@ -13,7 +13,8 @@ import {
 } from "../trace/provider";
 
 export type OpenSource =
-  | { file: File }
+  /** `lab` marks a recording just captured by the local lab (the workspace reminds about privacy). */
+  | { file: File; lab?: boolean }
   /** `note` is the gallery licence note, shown in the workspace top bar. */
   | { url: string; name: string; note?: string };
 
@@ -31,6 +32,7 @@ export type Session =
       summary: TraceSummary;
       source: { blob: Blob; name: string };
       note?: string;
+      fromLab?: boolean;
     }
   | { status: "error"; name: string; message: string; details: string[] };
 
@@ -221,6 +223,7 @@ export async function openRecording(source: OpenSource): Promise<void> {
       summary,
       source: { blob, name: "file" in source ? source.file.name : name },
       ...("note" in source && source.note ? { note: source.note } : {}),
+      ...("lab" in source && source.lab ? { fromLab: true } : {}),
     });
   } catch (e) {
     if (mine !== generation) {

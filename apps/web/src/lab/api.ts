@@ -1,0 +1,150 @@
+/** Typed client for the local lab service. Same-origin relative URLs; the token is a header. */
+import { labToken } from "./labMode";
+
+export class LabError extends Error {
+  readonly error: string;
+  constructor(error: string, message: string) {
+    super(message);
+    this.name = "LabError";
+    this.error = error;
+  }
+}
+
+export const TOKEN_HEADER = "X-Neural-Atlas-Token";
+export const apiUrl = (path: string): string => `./api/v1${path}`;
+export const authHeaders = (): Record<string, string> => ({
+  [TOKEN_HEADER]: labToken() ?? "",
+});
+
+export type Profile = "standard" | "detailed" | "compact";
+export type RunState =
+  | "queued"
+  | "loading"
+  | "prefill"
+  | "decoding"
+  | "finalizing"
+  | "complete"
+  | "cancelled"
+  | "failed";
+
+export interface Capabilities {
+  devices: string[];
+  profiles: { id: string; label: string; enabled: boolean; note: string }[];
+  limits: { max_new_tokens: number; max_prompt_tokens: number };
+}
+export interface ModelEntry {
+  id: string;
+  label: string;
+  source: "local" | "hf";
+  architecture: string;
+  family: string;
+  num_layers: number;
+  size_bytes: number;
+  usable: boolean;
+  reason: string | null;
+}
+export interface RunRequest {
+  model_id: string;
+  prompt: string;
+  max_new_tokens: number;
+  max_prompt_tokens?: number;
+  profile: string;
+  raw?: boolean;
+}
+export interface Estimate {
+  prompt_tokens: number;
+  max_positions: number;
+  total_bytes: number;
+  max_layer_bytes: number;
+  per_layer_bytes: number[];
+}
+export interface RunInfo {
+  id: string;
+  state: RunState;
+  model_id: string;
+  request: RunRequest;
+  created_at: number;
+  file: string | null;
+  error: { error: string; message: string } | null;
+  model_cached: boolean;
+  last_event_id: number;
+}
+
+export async function errorFrom(res: Response): Promise<LabError> {
+  try {
+    const body = (await res.json()) as { error?: string; message?: string };
+    if (typeof body.error === "string")
+      return new LabError(body.error, body.message ?? body.error);
+  } catch {
+    /* not JSON */
+  }
+  return new LabError(
+    "http_error",
+    `The local runtime returned HTTP ${res.status}.`,
+  );
+}
+
+async function call(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path), {
+      method,
+      headers: {
+        ...authHeaders(),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+    });
+  } catch (e) {
+    if ((e as { name?: string } | null)?.name === "AbortError") throw e;
+    throw new LabError("network", "Could not reach the local runtime.");
+  }
+  if (!res.ok) throw await errorFrom(res);
+  return res;
+}
+
+const json = async <T>(p: Promise<Response>): Promise<T> =>
+  (await p).json() as Promise<T>;
+
+export const getCapabilities = (): Promise<Capabilities> =>
+  json(call("GET", "/capabilities"));
+export const listModels = (): Promise<ModelEntry[]> =>
+  json(call("GET", "/models"));
+export const prepareModel = (repoId: string): Promise<ModelEntry> =>
+  json(
+    call("POST", "/models/prepare", {
+      repo_id: repoId,
+      confirm_download: true,
+    }),
+  );
+export const estimate = (
+  req: RunRequest,
+  signal?: AbortSignal,
+): Promise<Estimate> => json(call("POST", "/runs/estimate", req, signal));
+export const startRun = (
+  req: RunRequest,
+): Promise<{ id: string; state: RunState }> => json(call("POST", "/runs", req));
+export const getRun = (id: string): Promise<RunInfo> =>
+  json(call("GET", `/runs/${encodeURIComponent(id)}`));
+export const cancelRun = async (id: string): Promise<void> => {
+  await call("POST", `/runs/${encodeURIComponent(id)}/cancel`);
+};
+
+/** Fetched with the token header and turned into a Blob: the token never goes into a URL. */
+export async function fetchSnapshot(
+  id: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await call("GET", `/runs/${encodeURIComponent(id)}/snapshot`);
+  const cd = res.headers.get("content-disposition") ?? "";
+  const m = /filename="([^"]+)"/.exec(cd);
+  const filename = (m?.[1] ?? `${id}.natlas`).replace(/[\\/]/g, "_");
+  return { blob: await res.blob(), filename };
+}

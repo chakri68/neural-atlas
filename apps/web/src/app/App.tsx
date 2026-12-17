@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Docs } from "../docs/Docs";
 import { Landing } from "../landing/Landing";
+import { isLabMode } from "../lab/labMode";
+import { LabPage } from "../lab/LabPage";
 import { DropOverlay, pickFile } from "../landing/OpenFile";
 import { Workspace } from "../workspace/Workspace";
 import { ErrorScreen, LoadingScreen } from "./ErrorScreen";
@@ -21,12 +23,14 @@ const AtlasDev = import.meta.env.DEV
 export type Route =
   | { name: "landing" }
   | { name: "view" }
+  | { name: "lab" }
   | { name: "docs"; page: string | null; anchor: string | null };
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
   const [head, ...rest] = path.split("/");
   if (head === "view") return { name: "view" };
+  if (head === "lab") return { name: "lab" };
   if (head === "docs")
     return { name: "docs", page: rest[0] || null, anchor: rest[1] || null };
   return { name: "landing" };
@@ -56,6 +60,7 @@ function View() {
           source={session.source}
           onOpen={pickFile}
           note={session.note}
+          fromLab={session.fromLab}
           onError={(e) => failSession(e, undefined, session.provider)}
         />
       );
@@ -106,6 +111,15 @@ export function App() {
   );
 }
 
+/** The lab exists only when served by `neural-atlas serve`; the hosted build goes back home. */
+function Lab() {
+  const on = isLabMode();
+  useEffect(() => {
+    if (!on) window.location.replace("#/");
+  }, [on]);
+  return on ? <LabPage /> : null;
+}
+
 function Toast() {
   const text = useToast();
   if (!text) return null;
@@ -127,6 +141,8 @@ function Page({ route }: { route: Route }) {
   switch (route.name) {
     case "view":
       return <View />;
+    case "lab":
+      return <Lab />;
     case "docs":
       return <Docs page={route.page} anchor={route.anchor} />;
     default:

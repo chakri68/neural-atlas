@@ -228,6 +228,37 @@ describe("Workspace", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("lab recordings show the privacy note before the first Export only", () => {
+    const click = vi.fn();
+    const orig = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = click;
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    try {
+      render(
+        <Workspace
+          provider={fakeProvider()}
+          summary={summary}
+          source={source}
+          fromLab
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Export" }));
+      expect(screen.getByRole("note").textContent).toContain(
+        "Think before you share the file.",
+      );
+      expect(click).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Export anyway" }));
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("note")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Export" }));
+      expect(click).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("note")).toBeNull();
+    } finally {
+      HTMLAnchorElement.prototype.click = orig;
+      vi.restoreAllMocks();
+    }
+  });
+
   it("collapses the sidebars", () => {
     mount();
     expect(
