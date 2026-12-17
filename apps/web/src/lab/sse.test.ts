@@ -119,4 +119,28 @@ describe("streamEvents", () => {
     expect(await streamEvents("r", { onEvent: (e) => got.push(e) })).toBe(1);
     expect(got).toHaveLength(1);
   });
+
+  it("a non-numeric id neither bypasses the replay guard nor moves it", async () => {
+    const queue = [
+      sseResponse([
+        'id: 1e1\nevent: warning\ndata: {"message":"w"}\n\n',
+        'id:\nevent: warning\ndata: {"message":"x"}\n\n',
+        ev(2, "token", { piece: "a" }),
+        ev(3, "complete", { file: "f" }),
+      ]),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(queue.shift()!)),
+    );
+    const got: LabEvent[] = [];
+    const last = await streamEvents("r", { onEvent: (e) => got.push(e) });
+    expect(last).toBe(3);
+    expect(got.map((e) => e.type)).toEqual([
+      "warning",
+      "warning",
+      "token",
+      "complete",
+    ]);
+  });
 });

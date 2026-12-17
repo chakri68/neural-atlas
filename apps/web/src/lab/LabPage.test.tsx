@@ -86,6 +86,9 @@ interface Ctl {
   streams: number;
   onCancel: () => void;
   eventsHandler: (() => Response) | null;
+  run: Record<string, unknown> | null;
+  busy: boolean;
+  snapshotFails: number;
 }
 let ctl: Ctl;
 
@@ -96,6 +99,9 @@ function install() {
     streams: 0,
     onCancel: () => {},
     eventsHandler: null,
+    run: null,
+    busy: false,
+    snapshotFails: 0,
   };
   vi.stubGlobal(
     "fetch",
@@ -112,11 +118,30 @@ function install() {
       if (path === "/capabilities") return Promise.resolve(jsonRes(CAPS));
       if (path === "/models") return Promise.resolve(jsonRes(MODELS));
       if (path === "/runs/estimate") return Promise.resolve(jsonRes(EST));
+      if (path === "/runs/r1" && method === "GET")
+        return Promise.resolve(
+          ctl.run
+            ? jsonRes(ctl.run)
+            : jsonRes({ error: "not_found", message: "No such run." }, 404),
+        );
+      if (path === "/runs" && method === "POST" && ctl.busy)
+        return Promise.resolve(
+          jsonRes(
+            { error: "busy", message: "A capture is already running." },
+            409,
+          ),
+        );
       if (path === "/runs" && method === "POST")
         return Promise.resolve(jsonRes({ id: "r1", state: "queued" }, 201));
       if (path === "/runs/r1/cancel") {
         ctl.onCancel();
         return Promise.resolve(jsonRes({}, 202));
+      }
+      if (path === "/runs/r1/snapshot" && ctl.snapshotFails > 0) {
+        ctl.snapshotFails--;
+        return Promise.resolve(
+          jsonRes({ error: "not_ready", message: "not ready" }, 409),
+        );
       }
       if (path === "/runs/r1/snapshot")
         return Promise.resolve(
@@ -157,6 +182,7 @@ async function ready(props: { reconnectBaseMs?: number } = {}) {
 beforeEach(() => {
   document.head.innerHTML = '<meta name="na-lab" content="TOK">';
   install();
+  window.sessionStorage.clear();
   openRecording.mockClear();
 });
 afterEach(() => {
@@ -390,5 +416,158 @@ describe("LabPage", () => {
       ),
     ).toBeTruthy();
     expect(ctl.calls.some((c) => c.path === "/models/prepare")).toBe(false);
+  });
+});
+
+const runInfo = (state: string, extra: Record<string, unknown> = {}) => ({
+  id: "r1",
+  state,
+  model_id: "local:aaa",
+  request: {
+    model_id: "local:aaa",
+    prompt: "Back again",
+    max_new_tokens: 32,
+    profile: "detailed",
+  },
+  created_at: 1,
+  file: null,
+  error: null,
+  model_cached: true,
+  last_event_id: 0,
+  ...extra,
+});
+
+describe("LabPage reattach", () => {
+  it("stores the run id (not the token) when a capture starts", async () => {
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Start capture" }));
+    await waitFor(() => expect(ctl.stream).not.toBeNull());
+    expect(window.sessionStorage.getItem("na.lab.run")).toBe("r1");
+  });
+
+  it("reattaches to a running run from event 0 and rebuilds the answer", async () => {
+    window.sessionStorage.setItem("na.lab.run", "r1");
+    ctl.run = runInfo("decoding");
+    render(<LabPage />);
+    await waitFor(() => expect(ctl.stream).not.toBeNull());
+    expect((screen.getByLabelText("Prompt") as HTMLTextAreaElement).value).toBe(
+      "Back again",
+    );
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("button", { name: "32" }) as HTMLButtonElement
+      ).getAttribute("aria-pressed"),
+    ).toBe("true");
+    push(
+      ev(1, "token", {
+        position: 0,
+        piece: "a",
+        token_id: 1,
+        phase: "generated",
+      }),
+    );
+    push(
+      ev(2, "token", {
+        position: 1,
+        piece: "b",
+        token_id: 2,
+        phase: "generated",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Generated answer").textContent).toBe("ab"),
+    );
+    const evCall = ctl.calls.find((c) => c.path === "/runs/r1/events")!;
+    expect(evCall.headers["Last-Event-ID"]).toBeUndefined();
+  });
+
+  it("completed on return offers Open recording, then clears the stored id", async () => {
+    window.sessionStorage.setItem("na.lab.run", "r1");
+    ctl.run = runInfo("complete", { file: "x.natlas" });
+    render(<LabPage />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open recording" }),
+    );
+    await waitFor(() => expect(openRecording).toHaveBeenCalledTimes(1));
+    expect(window.sessionStorage.getItem("na.lab.run")).toBeNull();
+  });
+
+  it("failed or cancelled on return shows that outcome", async () => {
+    window.sessionStorage.setItem("na.lab.run", "r1");
+    ctl.run = runInfo("failed", {
+      error: { error: "disk_full", message: "Not enough disk space." },
+    });
+    render(<LabPage />);
+    await screen.findByText("Not enough disk space.");
+    cleanup();
+    ctl.run = runInfo("cancelled");
+    render(<LabPage />);
+    await screen.findByText("Capture cancelled — nothing was saved.");
+  });
+
+  it("a stale id (404) is cleared and the form stays idle", async () => {
+    window.sessionStorage.setItem("na.lab.run", "r1");
+    ctl.run = null;
+    render(<LabPage />);
+    await waitFor(() =>
+      expect(window.sessionStorage.getItem("na.lab.run")).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "Start capture" })).toBeTruthy();
+  });
+
+  it("busy with no stored id says another tab is running a capture", async () => {
+    ctl.busy = true;
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Start capture" }));
+    await screen.findByText("A capture is already running in another tab.");
+  });
+
+  it("ignores a second Start while one is starting", async () => {
+    await ready();
+    const b = screen.getByRole("button", { name: "Start capture" });
+    fireEvent.click(b);
+    fireEvent.click(b);
+    await waitFor(() => expect(ctl.stream).not.toBeNull());
+    expect(
+      ctl.calls.filter((c) => c.path === "/runs" && c.method === "POST"),
+    ).toHaveLength(1);
+  });
+
+  it("a failed snapshot download keeps the run and offers Retry download", async () => {
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Start capture" }));
+    await waitFor(() => expect(ctl.stream).not.toBeNull());
+    ctl.snapshotFails = 1;
+    push(ev(1, "complete", { file: "x.natlas" }));
+    ctl.stream!.close();
+    await screen.findByText("Couldn't download the recording.");
+    expect(openRecording).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry download" }));
+    await waitFor(() => expect(openRecording).toHaveBeenCalledTimes(1));
+    expect(window.sessionStorage.getItem("na.lab.run")).toBeNull();
+  });
+
+  it("aborts the previous estimate when a newer one starts", async () => {
+    await ready();
+    await screen.findByText(/18 tokens including/);
+    const signals: (AbortSignal | undefined)[] = [];
+    const f = fetch as unknown as ReturnType<typeof vi.fn>;
+    const orig = f.getMockImplementation()! as (
+      u: string,
+      i: RequestInit,
+    ) => unknown;
+    f.mockImplementation((url: string, init: RequestInit = {}) => {
+      if (String(url).endsWith("/runs/estimate")) {
+        signals.push(init.signal ?? undefined);
+        return new Promise(() => {});
+      }
+      return orig(url, init);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Estimate only" }));
+    fireEvent.click(screen.getByRole("button", { name: "Estimate only" }));
+    expect(signals).toHaveLength(2);
+    expect(signals[0]!.aborted).toBe(true);
+    expect(signals[1]!.aborted).toBe(false);
   });
 });

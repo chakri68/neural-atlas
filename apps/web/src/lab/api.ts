@@ -3,10 +3,12 @@ import { labToken } from "./labMode";
 
 export class LabError extends Error {
   readonly error: string;
-  constructor(error: string, message: string) {
+  readonly status: number | undefined;
+  constructor(error: string, message: string, status?: number) {
     super(message);
     this.name = "LabError";
     this.error = error;
+    this.status = status;
   }
 }
 
@@ -74,13 +76,14 @@ export async function errorFrom(res: Response): Promise<LabError> {
   try {
     const body = (await res.json()) as { error?: string; message?: string };
     if (typeof body.error === "string")
-      return new LabError(body.error, body.message ?? body.error);
+      return new LabError(body.error, body.message ?? body.error, res.status);
   } catch {
     /* not JSON */
   }
   return new LabError(
     "http_error",
     `The local runtime returned HTTP ${res.status}.`,
+    res.status,
   );
 }
 
@@ -143,8 +146,31 @@ export async function fetchSnapshot(
   id: string,
 ): Promise<{ blob: Blob; filename: string }> {
   const res = await call("GET", `/runs/${encodeURIComponent(id)}/snapshot`);
-  const cd = res.headers.get("content-disposition") ?? "";
-  const m = /filename="([^"]+)"/.exec(cd);
-  const filename = (m?.[1] ?? `${id}.natlas`).replace(/[\\/]/g, "_");
+  const filename = safeFilename(res.headers.get("content-disposition"), id);
   return { blob: await res.blob(), filename };
+}
+
+/** Picks the file name from Content-Disposition, then makes it safe to hand to the viewer. */
+export function safeFilename(cd: string | null, id: string): string {
+  const fallback = `${id.replace(/[^\w-]/g, "_")}.natlas`;
+  if (!cd) return fallback;
+  let raw: string | null = null;
+  const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(cd);
+  if (star) {
+    try {
+      raw = decodeURIComponent(star[1]!.trim());
+    } catch {
+      return fallback;
+    }
+  } else {
+    const m = /filename\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(cd);
+    raw = m ? (m[1] ?? m[2] ?? null) : null;
+  }
+  if (raw === null) return fallback;
+  let name = raw.split(/[\\/]/).pop() ?? "";
+  // eslint-disable-next-line no-control-regex
+  name = name.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").replace(/^\.+/, "");
+  return /\.natlas$/i.test(name) && name.length > ".natlas".length
+    ? name
+    : fallback;
 }

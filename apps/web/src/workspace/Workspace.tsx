@@ -4,7 +4,7 @@ import { downloadBlob, isAbort } from "../app/session";
 import { AtlasCanvas } from "../atlas/AtlasCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceProvider, TraceSummary } from "../trace/provider";
-import { PRIVACY_NOTE } from "../lab/LabPage";
+import { PRIVACY_NOTE } from "../app/privacy";
 import { kindLabel } from "./format";
 import { HoverCard } from "./HoverCard";
 import { Inspector } from "./Inspector";

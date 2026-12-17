@@ -136,7 +136,9 @@ export async function streamEvents(
       const reader = res.body.getReader();
       const parser = createSseParser((raw) => {
         if (done) return;
-        const id = raw.id === null ? NaN : Number(raw.id);
+        // Only plain decimal ids count; anything else is dispatched but never moves `last`.
+        const id =
+          raw.id !== null && /^\d+$/.test(raw.id) ? Number(raw.id) : NaN;
         if (Number.isFinite(id)) {
           if (id <= last) return; // replayed
           last = id;
