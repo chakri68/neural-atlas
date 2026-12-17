@@ -11,6 +11,7 @@ import {
   type FederatedPointerEvent,
 } from "pixi.js";
 import { countTexture } from "../app/debug";
+import { fadeAlpha, lerpRect, SELECTION_MS } from "./fade";
 import type { Rect } from "./layout";
 
 /** Theme tokens (docs/ui-theme.md). */
@@ -130,6 +131,11 @@ export class Outlines {
   private readonly cursor = new Graphics();
   private readonly selection = new Graphics();
   private readonly hover = new Graphics();
+  /** Selection tween: target rect, start rect and time, and the rect drawn last. */
+  private selTo: Rect | null = null;
+  private selFrom: Rect | null = null;
+  private selStart: number | null = null;
+  private selDrawn: Rect | null = null;
 
   constructor() {
     this.container.addChild(
@@ -150,8 +156,33 @@ export class Outlines {
     Outlines.box(this.hover, r, THEME.text);
   }
 
-  setSelection(r: Rect | null): void {
-    Outlines.box(this.selection, r, THEME.accent);
+  /**
+   * Set the selection rect at time `now` (ms). With `animate`, a move between two rects tweens
+   * over SELECTION_MS from wherever the outline is drawn now; otherwise it snaps. Calling again
+   * with the same rect continues the running tween. Returns true while a tween is running.
+   */
+  setSelection(r: Rect | null, now = 0, animate = false): boolean {
+    if (!sameRect(r, this.selTo)) {
+      const from = this.selDrawn;
+      if (animate && from && r) {
+        this.selFrom = from;
+        this.selStart = now;
+      } else {
+        this.selStart = null;
+      }
+      this.selTo = r;
+    }
+    let draw = this.selTo;
+    if (this.selStart !== null && this.selFrom && this.selTo) {
+      const t = fadeAlpha(now - this.selStart, SELECTION_MS);
+      if (t >= 1) this.selStart = null;
+      else draw = lerpRect(this.selFrom, this.selTo, t);
+    }
+    if (!sameRect(draw, this.selDrawn)) {
+      Outlines.box(this.selection, draw, THEME.accent);
+      this.selDrawn = draw;
+    }
+    return this.selStart !== null;
   }
 
   /** The current-token column in the overview. */
@@ -175,6 +206,11 @@ export class Outlines {
   destroy(): void {
     this.container.destroy({ children: true });
   }
+}
+
+function sameRect(a: Rect | null, b: Rect | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
 export const blockLabel = (layer: number): string =>

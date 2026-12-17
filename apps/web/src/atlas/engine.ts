@@ -44,6 +44,13 @@ import {
   type UnitCell,
   type UnitsLayout,
 } from "./layout";
+import { prefersReducedMotion } from "../app/reducedMotion";
+import {
+  fadeAlpha,
+  shouldCrossfade,
+  TEXTURE_FADE_MS,
+  VIEW_FADE_MS,
+} from "./fade";
 import { chooseLevel, idealLevel } from "./lod";
 import {
   destroyCountedTexture,
@@ -135,15 +142,93 @@ class TileTexture {
   }
 }
 
+/**
+ * Cross-fade bookkeeping for one main sprite. When the sprite's content changes, the old
+ * texture moves to a backing sprite underneath and the new one fades in over it. The backing
+ * sprite only borrows the texture: its cache key stays pinned (see `sync`) until the fade
+ * ends and the backing sprite is hidden, and fade code never destroys a texture.
+ */
+class Crossfade {
+  readonly back = new Sprite();
+  /** Cache key of the texture the backing sprite shows, or null when it is hidden. */
+  backKey: string | null = null;
+  /** Token position the backing sprite shows (units view), or null. Debug only. */
+  backPos: number | null = null;
+  private start: number | null = null;
+  private lastChange = -Infinity;
+
+  constructor(readonly front: Sprite) {
+    this.back.visible = false;
+  }
+
+  get active(): boolean {
+    return this.start !== null;
+  }
+
+  /**
+   * The front sprite is about to show new content. If the previous change was long enough ago,
+   * keep its current texture (`key`) on the backing sprite and start a fade; otherwise swap
+   * instantly. A running fade is always cut short first, so fades never queue.
+   */
+  change(
+    now: number,
+    key: string | null,
+    reduced: boolean,
+    pos: number | null = null,
+  ): void {
+    this.snap();
+    const since = now - this.lastChange;
+    this.lastChange = now;
+    const f = this.front;
+    if (!key || !f.visible || !shouldCrossfade(since, TEXTURE_FADE_MS, reduced))
+      return;
+    const b = this.back;
+    b.texture = f.texture;
+    b.position.copyFrom(f.position);
+    b.width = f.width;
+    b.height = f.height;
+    b.visible = true;
+    this.backKey = key;
+    this.backPos = pos;
+    this.start = now;
+  }
+
+  /** The front sprite's alpha at `now`. */
+  alpha(now: number): number {
+    return this.start === null
+      ? 1
+      : fadeAlpha(now - this.start, TEXTURE_FADE_MS);
+  }
+
+  /** Advance the fade; the backing sprite is hidden once it ends (whether or not the new
+   * texture arrived in time, so another token's data never lingers past the fade). */
+  step(now: number): void {
+    if (this.start === null) return;
+    if (now - this.start >= TEXTURE_FADE_MS) this.snap();
+    else this.front.alpha = this.alpha(now);
+  }
+
+  /** End any fade at once: backing hidden, front fully opaque. */
+  snap(): void {
+    this.start = null;
+    this.back.visible = false;
+    this.backKey = null;
+    this.backPos = null;
+    this.front.alpha = 1;
+  }
+
+  destroy(): void {
+    // Sprites never own their textures here; the cache does.
+    this.back.destroy();
+    this.front.destroy();
+  }
+}
+
 interface SavedCamera {
   scale: number;
   cx: number;
   cy: number;
 }
-
-const reducedMotion = (): boolean =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export class AtlasEngine {
   private readonly viewport: Viewport;
@@ -157,6 +242,14 @@ export class AtlasEngine {
   );
   private layerSprites: Sprite[] = [];
   private readonly overviewSprite = new Sprite();
+  /** Cross-fades for the layer sprites (units view) and the overview sprite. */
+  private fades: Crossfade[] = [];
+  private readonly overviewFade = new Crossfade(this.overviewSprite);
+  /** When the tiles container started fading in after a view switch, or null. */
+  private viewFadeStart: number | null = null;
+  private selectionTween = false;
+  /** Layout key the selection was last drawn in; a selection in another layout snaps. */
+  private selectionLayout = "";
   /** Key of the texture each main sprite shows (index = layer; overview uses 0). */
   private shown: (string | null)[] = [];
   private miniShown: (string | null)[] = [];
@@ -232,10 +325,9 @@ export class AtlasEngine {
       this.hatch.container,
       this.outlines.container,
     );
-    this.tiles.addChild(this.overviewSprite);
+    this.tiles.addChild(this.overviewFade.back, this.overviewSprite);
     this.minimap = new Minimap((wx, wy) => {
-      this.viewport.moveCenter(wx, wy);
-      this.wake();
+      this.moveCamera({ scale: this.viewport.scale.x, cx: wx, cy: wy }, true);
     });
     app.stage.addChild(
       this.viewport,
@@ -303,6 +395,10 @@ export class AtlasEngine {
       this.buildLayout();
       this.layoutKey = layoutKey;
       this.restoreCamera();
+      // Rebuilt at once; the new tiles then fade in (nothing waits on the fade).
+      const fade = !initial && !prefersReducedMotion();
+      this.viewFadeStart = fade ? performance.now() : null;
+      this.tiles.alpha = fade ? 0 : 1;
     }
     // Dismissing the notice changes the insets: re-fit, unless the user has moved the camera.
     if (
@@ -405,14 +501,18 @@ export class AtlasEngine {
         : summary.manifest.model.intermediate_size;
       const L = unitsLayout(this.widths.map((w) => w ?? fallback));
       this.layout = L;
-      this.layerSprites.forEach((s) => s.destroy());
+      this.fades.forEach((f) => f.destroy());
       this.layerSprites = Array.from({ length: L.layers }, (_, l) => {
         const s = new Sprite();
         const r = layerRect(L, l);
         s.position.set(r.x, r.y);
         s.visible = false;
-        this.tiles.addChild(s);
         return s;
+      });
+      this.fades = this.layerSprites.map((s) => {
+        const f = new Crossfade(s);
+        this.tiles.addChild(f.back, s);
+        return f;
       });
       this.shown = Array.from({ length: L.layers }, () => null);
       this.shownPos = Array.from({ length: L.layers }, () => null);
@@ -430,9 +530,11 @@ export class AtlasEngine {
       const layers = this.overviewLayers().length;
       const L = overviewLayout(layers, tokens);
       this.layout = L;
-      this.layerSprites.forEach((s) => s.destroy());
+      this.fades.forEach((f) => f.destroy());
+      this.fades = [];
       this.layerSprites = [];
       this.shown = [null];
+      this.shownPos = [null];
       // One hatch group per run of unrecorded positions (normally just the last token).
       const groups = new Map<number, Rect[]>();
       let p = 0;
@@ -453,6 +555,7 @@ export class AtlasEngine {
       this.miniShown = [null];
       this.labels.setLayers(layers);
     }
+    this.overviewFade.snap();
     this.overviewSprite.visible = false;
     this.viewport.resize(
       this.app.screen.width,
@@ -527,7 +630,7 @@ export class AtlasEngine {
     const scale = Math.min(Math.max(cam.scale, min), max);
     const vp = this.viewport;
     vp.plugins.remove("animate");
-    if (!animate || reducedMotion()) {
+    if (!animate || prefersReducedMotion()) {
       vp.setZoom(scale, false);
       vp.moveCenter(cam.cx, cam.cy);
     } else {
@@ -574,10 +677,20 @@ export class AtlasEngine {
     if (!this.app.ticker.started) this.app.ticker.start();
   }
 
+  /** Whether a fade or tween is running, so the loop must keep rendering. */
+  private animating(): boolean {
+    return (
+      this.viewFadeStart !== null ||
+      this.selectionTween ||
+      this.overviewFade.active ||
+      this.fades.some((f) => f.active)
+    );
+  }
+
   /** Runs after the viewport's own update and before the render each frame. */
   private readonly tick = (): void => {
     if (this.dead) return;
-    if (this.viewport.dirty || this.needsRender) {
+    if (this.viewport.dirty || this.needsRender || this.animating()) {
       this.viewport.dirty = false;
       this.needsRender = false;
       this.idleFrames = 0;
@@ -591,14 +704,28 @@ export class AtlasEngine {
   private sync(): void {
     const vp = this.viewport;
     const scale = vp.scale.x;
+    const now = performance.now();
+    const reduced = prefersReducedMotion();
     this.hatch.setScale(scale);
-    if (this.layout.view === "units") this.syncUnits(this.layout, scale);
-    else this.syncOverview(this.layout);
+    if (this.viewFadeStart !== null) {
+      const t = now - this.viewFadeStart;
+      this.tiles.alpha = fadeAlpha(t, VIEW_FADE_MS);
+      if (t >= VIEW_FADE_MS) this.viewFadeStart = null;
+    }
+    if (this.layout.view === "units")
+      this.syncUnits(this.layout, scale, now, reduced);
+    else this.syncOverview(this.layout, now, reduced);
     this.minimap.setView(this.visibleWorld());
+    // Backing sprites borrow their textures, so those keys stay pinned while they show.
     this.cache.pin(
-      [...this.shown, ...this.miniShown].filter((k): k is string => !!k),
+      [
+        ...this.shown,
+        ...this.miniShown,
+        this.overviewFade.backKey,
+        ...this.fades.map((f) => f.backKey),
+      ].filter((k): k is string => !!k),
     );
-    this.syncSelection();
+    this.syncSelection(now, reduced);
     this.updateHover();
   }
 
@@ -625,7 +752,12 @@ export class AtlasEngine {
     return this.state.summary.tokens[this.state.position]?.recorded === true;
   }
 
-  private syncUnits(L: UnitsLayout, scale: number): void {
+  private syncUnits(
+    L: UnitsLayout,
+    scale: number,
+    now: number,
+    reduced: boolean,
+  ): void {
     this.level = chooseLevel(scale, this.level);
     const vis = this.visibleWorld();
     const position = this.state.position;
@@ -635,11 +767,22 @@ export class AtlasEngine {
 
     for (let l = 0; l < L.layers; l++) {
       const sprite = this.layerSprites[l]!;
+      const fade = this.fades[l]!;
+      fade.step(now);
       // The hatch follows the token and the layer at once, never a tile still in flight.
       const available = recordedPos && this.layerAvailable(l);
       this.hatch.show(l, !available);
-      // Never show another token's data: hide it until this token's tile arrives.
+      // Never show another token's data: hide it until this token's tile arrives. The old
+      // texture may stay under it as a cross-fade, but only for the fade's 120 ms.
       if (!available || this.shownPos[l] !== position) {
+        if (!available) fade.snap();
+        else if (sprite.visible)
+          fade.change(
+            now,
+            this.shown[l] ?? null,
+            reduced,
+            this.shownPos[l] ?? null,
+          );
         sprite.visible = false;
         this.shown[l] = null;
         this.shownPos[l] = null;
@@ -656,13 +799,23 @@ export class AtlasEngine {
       if (inView) {
         const tt = this.ensureUnitTile(l, this.level);
         if (tt && this.noteRecorded(l, tt)) {
+          const key = this.unitKey(l, this.level);
+          // Same token, new texture (LOD level, transform or palette): cross-fade it too.
+          if (sprite.visible && this.shown[l] !== key)
+            fade.change(
+              now,
+              this.shown[l] ?? null,
+              reduced,
+              this.shownPos[l] ?? null,
+            );
           const g = tileGeometry(L, l, this.level, tt.width, tt.height);
           sprite.texture = tt.texture;
           sprite.position.set(g.rect.x, g.rect.y);
           sprite.width = g.rect.w;
           sprite.height = g.rect.h;
           sprite.visible = true;
-          this.shown[l] = this.unitKey(l, this.level);
+          sprite.alpha = fade.alpha(now);
+          this.shown[l] = key;
           this.shownPos[l] = position;
           if (this.level === 0 && scale >= MARKER_PX)
             this.collectMarkers(L, l, tt, vis, markers);
@@ -720,7 +873,9 @@ export class AtlasEngine {
     }
   }
 
-  private syncOverview(L: OverviewLayout): void {
+  private syncOverview(L: OverviewLayout, now: number, reduced: boolean): void {
+    const fade = this.overviewFade;
+    fade.step(now);
     const key = `ov|${this.kind}|${this.state.dimTemplates}`;
     const tt = this.ensureTile(key, (signal) =>
       this.state.provider
@@ -732,11 +887,14 @@ export class AtlasEngine {
     );
     if (tt) {
       const s = this.overviewSprite;
+      if (s.visible && this.shown[0] !== key)
+        fade.change(now, this.shown[0] ?? null, reduced);
       s.texture = tt.texture;
       s.position.set(0, 0);
       s.width = L.worldWidth;
       s.height = L.worldHeight;
       s.visible = true;
+      s.alpha = fade.alpha(now);
       this.shown[0] = key;
       this.minimap.setTexture(0, tt.texture, {
         x: 0,
@@ -862,9 +1020,16 @@ export class AtlasEngine {
     }
   }
 
-  private syncSelection(): void {
+  private syncSelection(now: number, reduced: boolean): void {
     const sel = this.state.selection;
-    this.outlines.setSelection(sel ? this.cellRect(sel) : null);
+    // The outline lives in world space, so the tween runs there; a new layout snaps it.
+    const sameLayout = this.selectionLayout === this.layoutKey;
+    this.selectionLayout = this.layoutKey;
+    this.selectionTween = this.outlines.setSelection(
+      sel ? this.cellRect(sel) : null,
+      now,
+      sameLayout && !reduced,
+    );
   }
 
   // ---- debug hook ----------------------------------------------------------
@@ -890,6 +1055,14 @@ export class AtlasEngine {
       gap: L.view === "units" ? L.gap : 0,
       level: L.view === "units" ? this.level : 0,
       ticking: this.app.ticker.started,
+      shownPositions: this.layerSprites.length
+        ? this.layerSprites.map((s, l) =>
+            s.visible ? (this.shownPos[l] ?? null) : null,
+          )
+        : [null],
+      backPositions: this.layerSprites.length
+        ? this.fades.map((f) => (f.back.visible ? f.backPos : null))
+        : [null],
     };
   }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TraceSummary } from "../trace/provider";
 import { HelpLink } from "./HelpLink";
 import { SPEEDS } from "./store";
@@ -26,8 +26,19 @@ export function TokenTimeline(p: TokenTimelineProps) {
   useEffect(() => {
     active.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [p.position]);
+  const [scrubbing, setScrubbing] = useState(false);
+  useEffect(() => {
+    if (!scrubbing) return;
+    const end = () => setScrubbing(false);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    return () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+  }, [scrubbing]);
   return (
-    <div className="timeline">
+    <div className={`timeline${scrubbing ? " scrubbing" : ""}`}>
       <div className="controls">
         <HelpLink
           page="how-it-works"
@@ -65,6 +76,7 @@ export function TokenTimeline(p: TokenTimelineProps) {
           min={0}
           max={Math.max(0, n - 1)}
           value={p.position}
+          onPointerDown={() => setScrubbing(true)}
           onChange={(e) => p.onPosition(Number(e.target.value))}
         />
         <span className="muted">{`Token ${p.position} / ${n - 1}`}</span>

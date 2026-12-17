@@ -1,13 +1,39 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { prefersReducedMotion } from "../app/motion";
 import { Docs, Markdown } from "./Docs";
 import { PAGES } from "./pages";
 import { LegendChip } from "../workspace/LegendChip";
 import { fakeSummary } from "../workspace/testing";
 
+vi.mock("../app/motion", () => ({ prefersReducedMotion: vi.fn(() => false) }));
+
 afterEach(cleanup);
 
 describe("Docs", () => {
+  it("scrolls to an anchor smoothly unless reduced motion is on", () => {
+    const target = document.createElement("div");
+    target.id = "anchor-x";
+    const scroll = vi.fn();
+    target.scrollIntoView = scroll;
+    document.body.append(target);
+    vi.mocked(prefersReducedMotion).mockReturnValue(false);
+    const a = render(<Docs page="recordings" anchor="anchor-x" />);
+    expect(scroll).toHaveBeenLastCalledWith({
+      block: "start",
+      behavior: "smooth",
+    });
+    a.unmount();
+    vi.mocked(prefersReducedMotion).mockReturnValue(true);
+    render(<Docs page="recordings" anchor="anchor-x" />);
+    expect(scroll).toHaveBeenLastCalledWith({
+      block: "start",
+      behavior: "auto",
+    });
+    target.remove();
+    vi.mocked(prefersReducedMotion).mockReturnValue(false);
+  });
+
   it("lists the seven pages in order", () => {
     expect(PAGES.map((p) => p.slug)).toEqual([
       "how-it-works",

@@ -29,6 +29,17 @@ export interface DebugLayout {
   level: number;
   /** True while the render loop runs; false when idle (render on demand). */
   ticking: boolean;
+  /**
+   * Per main sprite (one per layer; one for the overview): the token position its visible
+   * front texture shows, or null. A cross-fade's backing sprite never counts. The overview
+   * sprite shows every token, so it reports null.
+   */
+  shownPositions: (number | null)[];
+  /**
+   * Per main sprite: the token position its backing (cross-fade) sprite shows while that
+   * sprite is visible, else null. All null once fades have ended.
+   */
+  backPositions: (number | null)[];
 }
 
 export interface DebugCell {

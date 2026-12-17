@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { withViewTransition } from "../app/motion";
 import type { CameraCommand, Cell, HoverCell } from "../atlas/AtlasCanvas";
 import type { Transform } from "../atlas/colour";
 import type { TraceSummary } from "../trace/provider";
@@ -118,10 +119,12 @@ export function createWorkspaceStore(summary: TraceSummary): WorkspaceStore {
       } catch {
         /* storage unavailable: the notice just reappears next visit */
       }
-      set({ noticeDismissed: true });
+      withViewTransition(() => set({ noticeDismissed: true }));
     },
-    toggleLeft: () => set({ leftOpen: !get().leftOpen }),
-    toggleRight: () => set({ rightOpen: !get().rightOpen }),
+    toggleLeft: () =>
+      withViewTransition(() => set({ leftOpen: !get().leftOpen })),
+    toggleRight: () =>
+      withViewTransition(() => set({ rightOpen: !get().rightOpen })),
     camCommand: (type, target) =>
       set({
         camera: {

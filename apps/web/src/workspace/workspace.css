@@ -225,6 +225,7 @@
   line-height: 1.6;
   text-align: center;
   pointer-events: none;
+  transition: opacity var(--motion-fast) var(--motion-ease);
 }
 .hover-card {
   position: absolute;
@@ -242,6 +243,9 @@
   font-size: 12px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
   white-space: pre-wrap;
+  transition:
+    opacity var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
 }
 .legend {
   position: absolute;
@@ -256,6 +260,7 @@
   font-size: 11px;
   color: var(--muted);
   pointer-events: none;
+  transition: opacity var(--motion-fast) var(--motion-ease);
 }
 .legend .ramp {
   width: 160px;
@@ -400,6 +405,10 @@
   border: 1px solid var(--border);
   background: #000;
   color: var(--text);
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
 }
 .timeline .tok.dim {
   color: var(--muted);
@@ -456,4 +465,48 @@
   border-bottom: 1px solid rgba(255, 106, 43, 0.45);
   color: #ffae85;
   font-size: 12px;
+  transition:
+    opacity var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+/* View-transition groups: each name exists once, only while the workspace is shown. */
+.topbar {
+  view-transition-name: topbar;
+}
+.sidebar.left {
+  view-transition-name: sidebar-left;
+}
+.sidebar.right {
+  view-transition-name: sidebar-right;
+}
+.stage {
+  view-transition-name: stage;
+}
+.notice {
+  view-transition-name: notice;
+}
+.timeline {
+  view-transition-name: timeline;
+}
+
+/* Appear-only entries; there are no exit animations. */
+@starting-style {
+  .hover-card {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  .not-recorded-card {
+    opacity: 0;
+  }
+  .legend {
+    opacity: 0;
+  }
+  .workspace .privacy-note {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.timeline.scrubbing .tok {
+  transition: none;
 }

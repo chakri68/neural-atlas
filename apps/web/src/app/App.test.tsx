@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./motion", () => ({
+  prefersReducedMotion: () => false,
+  withViewTransition: vi.fn((update: () => void) => update()),
+}));
+
+import { withViewTransition } from "./motion";
 import { App } from "./App";
 import { closeSession, openRecording } from "./session";
 
@@ -21,6 +28,53 @@ describe("App routing", () => {
     expect(
       screen.getByRole("heading", { name: "Run your own model" }),
     ).toBeTruthy();
+  });
+
+  it("a hash change updates the route through withViewTransition", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    vi.mocked(withViewTransition).mockClear();
+    window.location.hash = "#/docs";
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "How it works" }),
+    ).toBeTruthy();
+    expect(withViewTransition).toHaveBeenCalled();
+  });
+
+  it("a deferred transition renders the live hash, not the one at event time", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    // Let hashchange events queued by earlier tests drain before deferring transitions.
+    await new Promise((r) => setTimeout(r, 50));
+    const pending: (() => void)[] = [];
+    vi.mocked(withViewTransition).mockImplementation((u: () => void) => {
+      pending.push(u);
+    });
+    window.location.hash = "#/docs";
+    await waitFor(() => expect(pending.length).toBe(1));
+    window.location.hash = "#/docs/reading-the-atlas";
+    await waitFor(() => expect(pending.length).toBe(2));
+    vi.mocked(withViewTransition).mockImplementation((u: () => void) => u());
+    act(() => pending[0]!());
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Reading the atlas" }),
+    ).toBeTruthy();
+  });
+
+  it("the loading screen renders in the same update that starts opening", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    let p!: Promise<void>;
+    // Synchronous: the browser's async hashchange has not fired yet, so the route must follow the session.
+    act(() => {
+      p = openRecording({ url: "./examples/never.natlas", name: "never" });
+    });
+    expect(screen.getByText(/never/)).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Explore a recording" }),
+    ).toBeNull();
+    closeSession();
+    await p;
   });
 
   it("#/docs renders the first docs page", () => {

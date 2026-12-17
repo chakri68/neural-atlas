@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import Markdown_ from "react-markdown";
+import { prefersReducedMotion } from "../app/motion";
 import { PAGES } from "./pages";
 import "./docs.css";
 
@@ -48,8 +49,9 @@ export function Docs({
   const current = PAGES[index];
   useEffect(() => {
     const target = anchor ? document.getElementById(anchor) : null;
-    if (target) target.scrollIntoView?.({ block: "start" });
-    else window.scrollTo?.(0, 0);
+    const behavior = prefersReducedMotion() ? "auto" : "smooth";
+    if (target) target.scrollIntoView?.({ block: "start", behavior });
+    else window.scrollTo?.({ top: 0, behavior });
   }, [page, anchor]);
   const prev = PAGES[index - 1];
   const next = PAGES[index + 1];

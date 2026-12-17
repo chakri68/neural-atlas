@@ -102,3 +102,86 @@ h2::before {
     scrollbar-color: #3a362e transparent;
   }
 }
+
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--motion-ease);
+}
+
+@keyframes slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@keyframes slide-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes slide-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes slide-out-up {
+  to {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+/* A sidebar that only exists in the new (or old) snapshot slides from its own edge. */
+::view-transition-new(sidebar-left):only-child {
+  animation-name: slide-in-left;
+}
+::view-transition-old(sidebar-left):only-child {
+  animation-name: slide-out-left;
+}
+::view-transition-new(sidebar-right):only-child {
+  animation-name: slide-in-right;
+}
+::view-transition-old(sidebar-right):only-child {
+  animation-name: slide-out-right;
+}
+::view-transition-old(notice):only-child {
+  animation-name: slide-out-up;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-old(sidebar-left):only-child,
+  ::view-transition-new(sidebar-left):only-child,
+  ::view-transition-old(sidebar-right):only-child,
+  ::view-transition-new(sidebar-right):only-child,
+  ::view-transition-old(notice):only-child {
+    animation: none;
+  }
+}

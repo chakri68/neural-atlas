@@ -23,14 +23,14 @@ It prints the address to open, for example `Neural Atlas lab: http://127.0.0.1:8
 
 Options for `serve`:
 
-| Flag | Meaning |
-| --- | --- |
-| `--models-root DIR` | a folder holding model folders; repeat the flag for more folders |
-| `--port` | port to listen on, default 8765 |
-| `--host` | `127.0.0.1`, `::1` or `localhost` only; anything else is refused |
-| `--out-dir DIR` | where recordings are saved, default `neural-atlas-recordings` |
-| `--ui DIR` | the built web app, default `apps/web/dist` |
-| `--dtype` | `bfloat16` or `float32` (default `float32`), the compute precision |
+| Flag                | Meaning                                                            |
+| ------------------- | ------------------------------------------------------------------ |
+| `--models-root DIR` | a folder holding model folders; repeat the flag for more folders   |
+| `--port`            | port to listen on, default 8765                                    |
+| `--host`            | `127.0.0.1`, `::1` or `localhost` only; anything else is refused   |
+| `--out-dir DIR`     | where recordings are saved, default `neural-atlas-recordings`      |
+| `--ui DIR`          | the built web app, default `apps/web/dist`                         |
+| `--dtype`           | `bfloat16` or `float32` (default `float32`), the compute precision |
 
 ## Which models are listed
 
@@ -42,11 +42,11 @@ Nothing is downloaded unless you ask. Use **Download a model** on the lab page, 
 
 ## What to record
 
-| Profile | What it records |
-| --- | --- |
+| Profile  | What it records                                                                   |
+| -------- | --------------------------------------------------------------------------------- |
 | Standard | all MLP neurons, every token, stored as float16, top-10 predictions. Recommended. |
-| Detailed | float32 storage; the residual stream comes in a later release. |
-| Compact | Coming later. |
+| Detailed | float32 storage; the residual stream comes in a later release.                    |
+| Compact  | Coming later.                                                                     |
 
 Decoding is greedy, so the same prompt gives the same answer.
 
@@ -82,17 +82,17 @@ neural-atlas capture --model <folder-or-hf-id> --prompt "Your prompt" --out answ
 
 Options for `capture`:
 
-| Flag | Meaning |
-| --- | --- |
-| `--model` | local model folder or Hugging Face id (required) |
-| `--revision` | model revision to use |
-| `--prompt` | the prompt text (required) |
-| `--raw` | skip the chat template |
-| `--max-new-tokens` | 1 to 128, default 64 |
-| `--max-prompt-tokens` | 1 to 256, default 256 |
-| `--dtype` | `bfloat16` or `float32` (default `float32`), the compute precision |
-| `--storage` | `float16` (default) or `float32`, how values are stored |
-| `--out` | output path ending in `.natlas`, which must not exist yet (required) |
+| Flag                  | Meaning                                                              |
+| --------------------- | -------------------------------------------------------------------- |
+| `--model`             | local model folder or Hugging Face id (required)                     |
+| `--revision`          | model revision to use                                                |
+| `--prompt`            | the prompt text (required)                                           |
+| `--raw`               | skip the chat template                                               |
+| `--max-new-tokens`    | 1 to 128, default 64                                                 |
+| `--max-prompt-tokens` | 1 to 256, default 256                                                |
+| `--dtype`             | `bfloat16` or `float32` (default `float32`), the compute precision   |
+| `--storage`           | `float16` (default) or `float32`, how values are stored              |
+| `--out`               | output path ending in `.natlas`, which must not exist yet (required) |
 
 Capture many prompts with one model load:
 

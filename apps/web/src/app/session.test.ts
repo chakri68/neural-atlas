@@ -6,11 +6,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHandlers } from "../trace/handlers";
 import { ArchiveTraceProvider } from "../trace/provider";
 import { serve } from "../trace/rpc";
+// Mimics the real helper: the first call while deferring is applied late (the browser runs the
+// callback in a later task); calls made while one is pending run at once (a transition is running).
+const vt = vi.hoisted(() => ({
+  defer: false,
+  queue: [] as (() => void)[],
+}));
+vi.mock("./motion", () => ({
+  prefersReducedMotion: () => false,
+  withViewTransition: vi.fn((update: () => void) => {
+    if (vt.defer && vt.queue.length === 0) vt.queue.push(update);
+    else update();
+  }),
+}));
+const flushLate = () => vt.queue.splice(0).forEach((u) => u());
+
+import { withViewTransition } from "./motion";
 import {
   cancelOpen,
   closeSession,
   dismissToast,
   getToast,
+  subscribe,
   downloadBlob,
   exportRecording,
   failSession,
@@ -53,12 +70,22 @@ beforeEach(() => {
   window.location.hash = "#/";
 });
 afterEach(() => {
+  vt.defer = false;
+  vt.queue.length = 0;
   closeSession();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("openRecording", () => {
+  it("opening a recording switches screens through withViewTransition", async () => {
+    vi.mocked(withViewTransition).mockClear();
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    // loading screen, then the workspace
+    expect(withViewTransition).toHaveBeenCalledTimes(2);
+    expect(getSession().status).toBe("open");
+  });
+
   it("opens a file, routes to #/view and holds the summary", async () => {
     await openRecording({ file: fileOf("tiny-valid.natlas") });
     const s = getSession();
@@ -139,6 +166,69 @@ describe("openRecording", () => {
       expect(s.message).toBe(
         "This recording is damaged: tensors/x.safetensors doesn't match its checksum.",
       );
+  });
+});
+
+describe("deferred screen switches", () => {
+  it("a late loading update never overwrites a newer open", async () => {
+    vt.defer = true;
+    await openRecording({ file: fileOf("tiny-valid.natlas") });
+    expect(getSession().status).toBe("open");
+    flushLate();
+    expect(getSession().status).toBe("open");
+    expect(window.location.hash).toBe("#/view");
+  });
+
+  it("a late loading update does not clobber progress", async () => {
+    const bytes = fixture("tiny-valid.natlas");
+    vi.stubGlobal("Blob", NodeBlob);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: string) => {
+        const r = new Response(bytes as BodyInit, {
+          headers: { "content-length": String(bytes.length) },
+        });
+        Object.defineProperty(r, "url", { value: new URL(u, location.href) });
+        return r;
+      }),
+    );
+    vt.defer = true;
+    const seen: (number | null)[] = [];
+    const unsub = subscribe(() => {
+      const s = getSession();
+      if (s.status === "loading") seen.push(s.progress);
+    });
+    await openRecording({ url: "./examples/a.natlas", name: "a" });
+    const before = seen.length;
+    flushLate();
+    unsub();
+    expect(seen.length).toBe(before);
+    expect(getSession().status).toBe("open");
+  });
+
+  it("a late update from a superseded open is dropped", async () => {
+    vt.defer = true;
+    const p = openRecording({ file: fileOf("tiny-valid.natlas") });
+    closeSession();
+    flushLate();
+    await p;
+    expect(getSession().status).toBe("idle");
+    expect(window.location.hash).toBe("#/");
+  });
+
+  it("failSession switches to the error screen through withViewTransition", () => {
+    vi.mocked(withViewTransition).mockClear();
+    failSession(new Error("boom"), "x");
+    expect(withViewTransition).toHaveBeenCalledTimes(1);
+    expect(getSession().status).toBe("error");
+  });
+
+  it("a late error update does not overwrite a newer close", () => {
+    vt.defer = true;
+    failSession(new Error("boom"), "x");
+    closeSession();
+    flushLate();
+    expect(getSession().status).toBe("idle");
   });
 });
 
