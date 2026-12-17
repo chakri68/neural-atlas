@@ -192,6 +192,48 @@ def _inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+HOST_MESSAGE = (
+    "neural-atlas serve only binds to this computer (127.0.0.1); remote access is not supported."
+)
+BUILD_MESSAGE = "Build the web app first: pnpm --filter web build"
+DEFAULT_UI = Path(__file__).resolve().parents[2] / "apps" / "web" / "dist"
+
+
+def _serve(args: argparse.Namespace) -> int:
+    if args.host not in LOOPBACK_HOSTS:
+        print(HOST_MESSAGE, file=sys.stderr)
+        return 2
+    ui = Path(args.ui)
+    if not (ui / "index.html").is_file():
+        print(BUILD_MESSAGE, file=sys.stderr)
+        return 2
+    import secrets
+
+    import uvicorn
+    from huggingface_hub.constants import HF_HUB_CACHE
+
+    from .server.app import create_app
+    from .server.jobs import JobManager
+    from .server.models import ModelRegistry
+
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    registry = ModelRegistry([Path(p) for p in args.models_root], hf_cache=Path(HF_HUB_CACHE))
+    jobs = JobManager(registry, out_dir, dtype=args.dtype)
+    token = secrets.token_urlsafe(32)  # never printed, logged or written to disk
+    app = create_app(registry, jobs, ui, token, args.port)
+    shown = "[::1]" if args.host == "::1" else "127.0.0.1"
+    print(f"Neural Atlas lab: http://{shown}:{args.port}/")
+    print(f"Recordings are saved in {out_dir}", flush=True)
+    try:
+        # The app's lifespan shuts the job manager down; open event streams get 3 s to close.
+        uvicorn.run(app, host=args.host, port=args.port, timeout_graceful_shutdown=3)
+    finally:
+        jobs.shutdown()  # idempotent; covers a failed bind, where the lifespan never ran
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="neural-atlas")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -218,6 +260,19 @@ def build_parser() -> argparse.ArgumentParser:
     val.add_argument("path")
     insp = sub.add_parser("inspect", help="summarise a .natlas archive")
     insp.add_argument("path")
+    srv = sub.add_parser("serve", help="start the local model lab on this computer")
+    srv.add_argument("--host", default="127.0.0.1", help="127.0.0.1, ::1 or localhost only")
+    srv.add_argument("--port", type=_bounded_int(1, 65535), default=8765)
+    srv.add_argument(
+        "--models-root",
+        action="append",
+        default=[],
+        metavar="DIR",
+        help="folder holding model folders (repeatable)",
+    )
+    srv.add_argument("--out-dir", default="neural-atlas-recordings", metavar="DIR")
+    srv.add_argument("--ui", default=str(DEFAULT_UI), metavar="DIR", help="built web app")
+    srv.add_argument("--dtype", choices=DTYPES, default="float32")
     return parser
 
 
@@ -231,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
         return _validate(args)
     if args.command == "inspect":
         return _inspect(args)
+    if args.command == "serve":
+        return _serve(args)
     return 1
 
 
