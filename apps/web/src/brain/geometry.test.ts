@@ -434,3 +434,30 @@ describe("placeholderUV coverage", () => {
     });
   }
 });
+
+describe("cerebrum underside", () => {
+  it("is curved in side view: temporal lobes hang below the front and back", () => {
+    const c = PARTS.cerebrum;
+    const bins = 10;
+    const lowest = Array<number>(bins).fill(Infinity);
+    for (let i = 0; i < 200; i++) {
+      for (let j = 0; j < 400; j++) {
+        const th = (Math.PI * (i + 0.5)) / 200;
+        const ph = (2 * Math.PI * j) / 400;
+        const dx = Math.sin(th) * Math.cos(ph);
+        const dy = Math.cos(th);
+        const dz = Math.sin(th) * Math.sin(ph);
+        const R = surfaceRadius("cerebrum", dx, dy, dz);
+        const y = c.centre[1] + dy * R;
+        const z = c.centre[2] + dz * R;
+        const b = Math.floor(((z - (c.centre[2] - c.rz)) / (2 * c.rz)) * bins);
+        if (b >= 0 && b < bins) lowest[b] = Math.min(lowest[b]!, y);
+      }
+    }
+    const mid = Math.min(...lowest.slice(3, 7));
+    const front = Math.min(...lowest.slice(0, 2));
+    const back = Math.min(...lowest.slice(8));
+    expect(mid).toBeLessThan(front - 0.12);
+    expect(mid).toBeLessThan(back - 0.12);
+  });
+});

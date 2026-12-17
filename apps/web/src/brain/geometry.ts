@@ -49,10 +49,12 @@ const Z_EVEN = 0.5;
 /** Groove waviness: band shift along its axis, as a share of the band's slot. */
 const WAVE = 0.08;
 /** Cerebrum base: flattened below y = −FLAT·ry (local), with a soft corner. */
-const FLAT = 0.35;
-const FLAT_SOFT = 0.12;
+const FLAT = 0.4;
+/** Extra depth of the base plane in the middle third, so the underside sags there. */
+const SAG = 0.2;
+const FLAT_SOFT = 0.6;
 /** Temporal lobes: bulge at the lower sides, middle third, a little forward. */
-const TEMPORAL = { amp: 0.22, e: [0.85, -0.55, -0.05] as Vec3, width: 0.36 };
+const TEMPORAL = { amp: 0.28, e: [0.85, -0.72, -0.05] as Vec3, width: 0.36 };
 /** The hemispheres dip toward the midline fissure. */
 const FISSURE = { depth: 0.07, width: 0.16 };
 /** Front taper: the frontal lobe is narrower and lower than the back. */
@@ -166,7 +168,8 @@ export function surfaceRadius(
     g *= 1 - FISSURE.depth * Math.exp(-((ex / FISSURE.width) ** 2));
     // Flatten the base: the ray hits the plane y = −FLAT·ry at scale yPlane.
     const yDown = -dy * r0 * g;
-    if (yDown > 0) g = smin(g, (g * FLAT * ry) / yDown, FLAT_SOFT);
+    const plane = (FLAT + SAG * (1 - ez * ez) ** 2) * ry;
+    if (yDown > 0) g = smin(g, (g * plane) / yDown, FLAT_SOFT);
     // Temporal lobes hang at the lower sides of the middle third.
     const [tx, ty, tz] = TEMPORAL.e;
     const d2 = (Math.abs(ex) - tx) ** 2 + (ey - ty) ** 2 + (ez - tz) ** 2;
